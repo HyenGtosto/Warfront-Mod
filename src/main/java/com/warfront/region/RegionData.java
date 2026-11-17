@@ -1904,11 +1904,18 @@ public final class RegionData extends SavedData {
     }
 
     /**
+     * Returns the authoritative raw world seed for unsalted worldgen & base structure contracts.
+     */
+    public long getWorldSeed() {
+        return (level != null) ? level.getSeed() : worldSeed;
+    }
+
+    /**
      * Calculates the deterministic mission seed for a region, factoring in world seed,
      * regional coordinates, and an active reinforcement salt if in a post-war reinforcement state.
      */
     public long calculateMissionSeed(int regionX, int regionZ) {
-        long seed = (level != null) ? level.getSeed() : worldSeed;
+        long seed = getWorldSeed();
         long salt = 0L;
         ReinforcementState reinf = activeReinforcements.get(ChunkPos.asLong(regionX, regionZ));
         if (reinf != null) {

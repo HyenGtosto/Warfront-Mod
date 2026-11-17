@@ -33,7 +33,6 @@ import java.util.UUID;
  * - FOREST_LOGGING_DEPOT (Easy)
  * - FOREST_HUNTING_STASH (Easy)
  * - FOREST_CANOPY_BLINDS (Hard)
- * - FOREST_COMMAND_CAMP (Hard)
  */
 public final class ForestMissionsHandler implements MissionObjectiveHandler {
 
@@ -75,13 +74,9 @@ public final class ForestMissionsHandler implements MissionObjectiveHandler {
             result = TemporaryStructureBuilder.buildForestHuntingStash(level, anchor, snapshot);
             spawnSquad(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, 3, 3, 0, 0, 0);
             progress.setTargetProgress(result.targetPositions().size());
-        } else if (type == MissionType.FOREST_CANOPY_BLINDS) {
+        } else { // FOREST_CANOPY_BLINDS
             result = TemporaryStructureBuilder.buildForestCanopyBlinds(level, anchor, snapshot);
             spawnSquad(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, 3, 3, 0, 0, 1);
-            progress.setTargetProgress(1);
-        } else { // FOREST_COMMAND_CAMP
-            result = TemporaryStructureBuilder.buildForestCommandCamp(level, anchor, snapshot);
-            spawnSquad(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, 2, 4, 1, 1, 1);
             progress.setTargetProgress(1);
         }
 
@@ -131,13 +126,6 @@ public final class ForestMissionsHandler implements MissionObjectiveHandler {
     ) {
         if (progress == null || progress.isCompleted()) return false;
         if (mob != null && progress.trackedEntityUuids().remove(mob.getUUID())) {
-            if (progress.missionType() == MissionType.FOREST_COMMAND_CAMP) {
-                if (mob.getType() == ModEntities.PILLAGER_COMMANDER.get() || progress.trackedEntityUuids().isEmpty()) {
-                    dropRewards(level, progress.missionSiteAnchor(), progress.missionType());
-                    ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
-                    return true;
-                }
-            }
             RegionData regions = RegionData.get(level);
             if (regions != null) regions.setDirty();
             return true;
@@ -194,9 +182,6 @@ public final class ForestMissionsHandler implements MissionObjectiveHandler {
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.CURED_SIEGE_TIMBER.get(), 8)));
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.GIANT_BOLT_BUNDLE.get(), 4)));
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.REINFORCED_REDOUBT_PLATE.get())));
-        } else if (type == MissionType.FOREST_COMMAND_CAMP) {
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.COMMANDER_BATTLE_STANDARD.get())));
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.CURED_SIEGE_TIMBER.get(), 6)));
         }
     }
 

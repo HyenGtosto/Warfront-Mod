@@ -64,10 +64,19 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.MissionEntityTracker::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.MissionSiteSnapshotManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.AttackRoamerManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.spawn.AttackRoamerManager::onLivingChangeTarget);
+        NeoForge.EVENT_BUS.addListener(com.warfront.spawn.AttackRoamerManager::onMobDespawn);
+        NeoForge.EVENT_BUS.addListener(com.warfront.spawn.AttackRoamerManager::onEntityLeaveLevel);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.SubregionPatrolManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.SubregionPatrolManager::onLivingChangeTarget);
+        NeoForge.EVENT_BUS.addListener(com.warfront.spawn.SubregionPatrolManager::onMobDespawn);
+        NeoForge.EVENT_BUS.addListener(com.warfront.spawn.SubregionPatrolManager::onEntityLeaveLevel);
         NeoForge.EVENT_BUS.addListener(com.warfront.region.base.hq.HQSquadPatrolManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.region.base.hq.HQSquadPatrolManager::onLivingChangeTarget);
+        NeoForge.EVENT_BUS.addListener(com.warfront.region.base.hq.HQSquadPatrolManager::onMobDespawn);
+        NeoForge.EVENT_BUS.addListener(com.warfront.region.base.hq.HQSquadPatrolManager::onEntityLeaveLevel);
         NeoForge.EVENT_BUS.addListener(com.warfront.region.bridge.SubregionBridgeManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.spawn.WinterHazardHelper::onEntityTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onProjectileImpact);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) -> {
@@ -86,6 +95,9 @@ public final class Warfront {
                 com.warfront.region.base.PersistentBaseProtectionManager.clearCache();
                 com.warfront.region.base.hq.HQGatePortcullisController.cleanup();
                 com.warfront.region.base.hq.HQSquadPatrolManager.cleanup();
+                com.warfront.spawn.AttackRoamerManager.resetSessionState();
+                com.warfront.spawn.SubregionPatrolManager.resetSessionState();
+                com.warfront.spawn.RoamingEntityTracker.clearAll();
             }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Unload event) -> {
@@ -96,6 +108,9 @@ public final class Warfront {
                 com.warfront.region.base.PersistentBaseProtectionManager.clearCache();
                 com.warfront.region.base.hq.HQGatePortcullisController.cleanup();
                 com.warfront.region.base.hq.HQSquadPatrolManager.cleanup();
+                com.warfront.spawn.AttackRoamerManager.resetSessionState();
+                com.warfront.spawn.SubregionPatrolManager.resetSessionState();
+                com.warfront.spawn.RoamingEntityTracker.clearAll();
             }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent event) -> {
@@ -104,6 +119,7 @@ public final class Warfront {
             com.warfront.region.base.PersistentBaseProtectionManager.clearCache();
             com.warfront.region.base.hq.HQGatePortcullisController.cleanup();
             com.warfront.region.base.hq.HQSquadPatrolManager.cleanup();
+            com.warfront.spawn.AttackRoamerManager.resetSessionState();
 
             net.minecraft.server.level.ServerLevel overworld = event.getServer().overworld();
             if (overworld != null) {

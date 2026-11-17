@@ -94,8 +94,16 @@ public final class ProceduralArchBridgeBuilder {
             double yLin = startY + t * (endY - startY);
             double hArch = 4.0D * hRise * t * (1.0D - t);
             int yCalc = (int) Math.round(yLin + hArch);
-            deckY[idx] = Math.max(yCalc, waterY + 2);
+            // Over the river water (mid span), ensure deck clears water level; keep banks grounded
+            if (t > 0.15D && t < 0.85D) {
+                deckY[idx] = Math.max(yCalc, waterY + 2);
+            } else {
+                deckY[idx] = yCalc;
+            }
         }
+        // Guarantee bank landings anchor 100% flush to natural solid ground level
+        deckY[0] = startY;
+        deckY[totalLen - 1] = endY;
 
         // Clamp adjacent elevation steps to maximum 1 block to guarantee smooth mob walking
         for (int i = 1; i < totalLen; i++) {
@@ -208,8 +216,8 @@ public final class ProceduralArchBridgeBuilder {
         buildSteppedAbutment(level, Math.max(maxX - 2, midX + 2), maxX, centerZ, minX, deckY);
 
         // 4. Natural Seamless Exit Clearance (3 blocks wide x 3 blocks tall x 2 blocks deep)
-        clearExitCorridorX(level, minX - 1, minX - 2, centerZ, deckY[0]);
-        clearExitCorridorX(level, maxX + 1, maxX + 2, centerZ, deckY[totalLen - 1]);
+        clearExitCorridorX(level, minX - 1, minX - 2, centerZ);
+        clearExitCorridorX(level, maxX + 1, maxX + 2, centerZ);
 
         BlockPos approachA = new BlockPos(minX, deckY[0], centerZ);
         BlockPos approachB = new BlockPos(maxX, deckY[totalLen - 1], centerZ);
@@ -259,8 +267,15 @@ public final class ProceduralArchBridgeBuilder {
             double yLin = startY + t * (endY - startY);
             double hArch = 4.0D * hRise * t * (1.0D - t);
             int yCalc = (int) Math.round(yLin + hArch);
-            deckY[idx] = Math.max(yCalc, waterY + 2);
+            if (t > 0.15D && t < 0.85D) {
+                deckY[idx] = Math.max(yCalc, waterY + 2);
+            } else {
+                deckY[idx] = yCalc;
+            }
         }
+        // Guarantee bank landings anchor 100% flush to natural solid ground level
+        deckY[0] = startY;
+        deckY[totalLen - 1] = endY;
 
         // Clamp adjacent elevation steps
         for (int i = 1; i < totalLen; i++) {
@@ -363,8 +378,8 @@ public final class ProceduralArchBridgeBuilder {
         buildSteppedAbutmentZ(level, Math.max(maxZ - 2, midZ + 2), maxZ, centerX, minZ, deckY);
 
         // 4. Natural Seamless Exit Clearance
-        clearExitCorridorZ(level, minZ - 1, minZ - 2, centerX, deckY[0]);
-        clearExitCorridorZ(level, maxZ + 1, maxZ + 2, centerX, deckY[totalLen - 1]);
+        clearExitCorridorZ(level, minZ - 1, minZ - 2, centerX);
+        clearExitCorridorZ(level, maxZ + 1, maxZ + 2, centerX);
 
         BlockPos approachA = new BlockPos(centerX, deckY[0], minZ);
         BlockPos approachB = new BlockPos(centerX, deckY[totalLen - 1], maxZ);
@@ -375,14 +390,15 @@ public final class ProceduralArchBridgeBuilder {
         return new SubregionBridge(subKey, rx, rz, sx, sz, Direction.Axis.Z, approachA, centerAnchor, approachB, span, 5);
     }
 
-    private static void clearExitCorridorX(ServerLevel level, int fromX, int toX, int centerZ, int floorY) {
+    private static void clearExitCorridorX(ServerLevel level, int fromX, int toX, int centerZ) {
         int xStart = Math.min(fromX, toX);
         int xEnd = Math.max(fromX, toX);
         for (int ex = xStart; ex <= xEnd; ex++) {
             for (int w = -1; w <= 1; w++) {
                 int ez = centerZ + w;
+                int groundY = SubregionBridgeManager.findTrueGroundSurfaceY(level, ex, ez);
                 for (int h = 1; h <= 3; h++) {
-                    BlockPos airPos = new BlockPos(ex, floorY + h, ez);
+                    BlockPos airPos = new BlockPos(ex, groundY + h, ez);
                     if (!level.getBlockState(airPos).isAir()) {
                         level.setBlock(airPos, Blocks.AIR.defaultBlockState(), 3);
                     }
@@ -391,14 +407,15 @@ public final class ProceduralArchBridgeBuilder {
         }
     }
 
-    private static void clearExitCorridorZ(ServerLevel level, int fromZ, int toZ, int centerX, int floorY) {
+    private static void clearExitCorridorZ(ServerLevel level, int fromZ, int toZ, int centerX) {
         int zStart = Math.min(fromZ, toZ);
         int zEnd = Math.max(fromZ, toZ);
         for (int ez = zStart; ez <= zEnd; ez++) {
             for (int w = -1; w <= 1; w++) {
                 int ex = centerX + w;
+                int groundY = SubregionBridgeManager.findTrueGroundSurfaceY(level, ex, ez);
                 for (int h = 1; h <= 3; h++) {
-                    BlockPos airPos = new BlockPos(ex, floorY + h, ez);
+                    BlockPos airPos = new BlockPos(ex, groundY + h, ez);
                     if (!level.getBlockState(airPos).isAir()) {
                         level.setBlock(airPos, Blocks.AIR.defaultBlockState(), 3);
                     }

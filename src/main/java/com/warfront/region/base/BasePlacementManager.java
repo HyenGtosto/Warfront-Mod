@@ -148,14 +148,15 @@ public final class BasePlacementManager {
             return false;
         }
 
-        int halfX = generator.getSizeX() / 2;
-        int halfZ = generator.getSizeZ() / 2;
+        int perimeterMargin = (baseType == BaseType.HEADQUARTERS) ? 8 : 0;
+        int halfX = generator.getSizeX() / 2 + perimeterMargin;
+        int halfZ = generator.getSizeZ() / 2 + perimeterMargin;
         int minChunkX = (anchor.getX() - halfX) >> 4;
         int maxChunkX = (anchor.getX() + halfX) >> 4;
         int minChunkZ = (anchor.getZ() - halfZ) >> 4;
         int maxChunkZ = (anchor.getZ() + halfZ) >> 4;
 
-        // 5. Ensure all chunks covering footprint are loaded on server thread before client view distance renders them
+        // 5. Ensure all chunks covering footprint (and HQ perimeter clearing apron) are loaded on server thread before client view distance renders them
         for (int cx = minChunkX; cx <= maxChunkX; cx++) {
             for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
                 if (!force && !level.getChunkSource().hasChunk(cx, cz)) {

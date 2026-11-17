@@ -135,8 +135,7 @@ public final class RegionTriggerEvents {
                     event.setCanceled(true);
                     return;
                 }
-            }
-            if (mob.getPersistentData().getBoolean("isMissionMob")) {
+            } else if (mob.getPersistentData().getBoolean("isMissionMob")) {
                 java.util.UUID missionId = mob.getPersistentData().getUUID("missionInstanceId");
                 int rx = mob.getPersistentData().getInt("originRegionX");
                 int rz = mob.getPersistentData().getInt("originRegionZ");
@@ -147,6 +146,17 @@ public final class RegionTriggerEvents {
                     com.warfront.region.Faction faction = com.warfront.region.Faction.byId(factionId);
                     com.warfront.spawn.MissionEntityTracker.registerMissionEntity(mob, missionId, rx, rz, sx, sz, faction);
                 }
+            } else if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                if (com.warfront.region.base.hq.HQSquadPatrolManager.onManagedMobJoin(mob, serverLevel)
+                        || com.warfront.spawn.AttackRoamerManager.onManagedMobJoin(mob, serverLevel)
+                        || com.warfront.spawn.SubregionPatrolManager.onManagedMobJoin(mob, serverLevel)) {
+                    event.setCanceled(true);
+                    mob.discard();
+                    return;
+                }
+            }
+            if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                com.warfront.spawn.WinterHazardHelper.onMobJoin(mob, serverLevel);
             }
         }
 

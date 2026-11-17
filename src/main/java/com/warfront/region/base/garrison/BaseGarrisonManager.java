@@ -62,6 +62,9 @@ public final class BaseGarrisonManager {
         data.putGarrison(state);
 
         for (int i = 0; i < slotCount; i++) {
+            if (!def.isSlotApplicable(level, anchor, i)) {
+                continue;
+            }
             String roleId = def.getSlotRoleId(i);
             Mob mob = def.spawnSlot(level, anchor, i);
             if (mob != null) {
@@ -137,8 +140,11 @@ public final class BaseGarrisonManager {
             boolean baseCompletelyEmpty = (livingCount == 0);
 
             for (GarrisonSlot slot : state.getSlots()) {
+                if (!def.isSlotApplicable(level, state.baseAnchor(), slot.slotIndex())) {
+                    continue;
+                }
                 UUID uuid = slot.getEntityUuid();
-                BlockPos spawnPos = def.getSlotSpawnPos(state.baseAnchor(), slot.slotIndex());
+                BlockPos spawnPos = def.getSlotSpawnPos(level, state.baseAnchor(), slot.slotIndex());
 
                 if (uuid != null) {
                     if (level.hasChunkAt(spawnPos)) {
@@ -227,7 +233,10 @@ public final class BaseGarrisonManager {
         int instantRespawned = 0;
 
         for (GarrisonSlot slot : state.getSlots()) {
-            // Tri-Partite HQ Filtering: BASE_KILL_COMMANDER only activates Wing A and fortress shell walls
+            if (!def.isSlotApplicable(level, anchor, slot.slotIndex())) {
+                continue;
+            }
+            // Tri-Partite HQ Filtering: BASE_KILL_COMMANDER only activates Keep wing and fortress shell walls
             if (isKeepMission && !slot.roleId().startsWith("WING_A_") && !slot.roleId().startsWith("WALL_")) {
                 continue;
             }
@@ -375,21 +384,17 @@ public final class BaseGarrisonManager {
             }
         }
 
-        // Ensure marksmen that re-load from chunk save have their OutpostMarksmanPatrolGoal attached
-        if (mob instanceof com.warfront.entity.PillagerMarksmanEntity sniper) {
-            int slotIndex = data.getInt("garrisonSlotIndex");
-            BaseGarrisonState state = garrisonData.getGarrison(rx, rz);
-            if (state != null && slotIndex >= 0 && slotIndex <= 8) {
-                boolean hasGoal = false;
-                for (net.minecraft.world.entity.ai.goal.WrappedGoal wg : sniper.goalSelector.getAvailableGoals()) {
-                    if (wg.getGoal() instanceof com.warfront.entity.ai.goal.OutpostMarksmanPatrolGoal) {
-                        hasGoal = true;
-                        break;
-                    }
+        // Rehydrate AI guard/patrol goals for any garrison mob returning from chunk unload
+        int slotIndex = data.getInt("garrisonSlotIndex");
+        BaseGarrisonState state = garrisonData.getGarrison(rx, rz);
+        if (state != null) {
+            BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(state.faction(), state.baseType());
+            if (def != null) {
+                if (!def.isSlotApplicable(serverLevel, state.baseAnchor(), slotIndex)) {
+                    mob.discard();
+                    return true;
                 }
-                if (!hasGoal) {
-                    sniper.goalSelector.addGoal(1, OutpostGarrisonDefinition.createMarksmanPatrolGoal(sniper, state.baseAnchor(), slotIndex));
-                }
+                def.rehydrateGoals(serverLevel, mob, state.baseAnchor(), slotIndex);
             }
         }
 

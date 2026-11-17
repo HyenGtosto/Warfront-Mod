@@ -39,7 +39,7 @@ import java.util.UUID;
  * Characteristics:
  * - Travels at 7.0 blocks/tick (140 m/s) with flat 0.005 gravity.
  * - Uses 4 sub-steps per tick along its flight vector to prevent high-speed entity/block tunneling.
- * - Slices through multiple living targets without stopping (20.0F piercing damage, bypasses invulnerableTime).
+ * - Slices through multiple living targets without stopping (15.0F piercing damage, bypasses invulnerableTime).
  * - Generates expanding sonic boom rings and applies perpendicular outward knockback (no status effects)
  *   to non-impaled hostile entities within a 2.0m shockwave radius.
  * - Bypasses non-blocking foliage (grass, flowers, ferns) and halts immediately upon hitting a solid block.
@@ -47,7 +47,7 @@ import java.util.UUID;
 public class BallistaBoltEntity extends Projectile implements GeoEntity {
 
     public static final double GRAVITY = 0.005D;
-    public static final float PIERCING_DAMAGE = 30.0F;
+    public static final float PIERCING_DAMAGE = 15.0F;
     public static final double SHOCKWAVE_RADIUS = 4.0D;
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);

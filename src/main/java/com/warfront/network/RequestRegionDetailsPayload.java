@@ -164,6 +164,7 @@ public record RequestRegionDetailsPayload(int regionX, int regionZ, int subX, in
                     remainingTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask,
                     attackerFactionId, isAwaitingReinf, reinfRemainingTicks, isEncircled,
                     baseAnchor, missionSeed,
+                    com.warfront.mission.MissionProfile.calculateBaseSeed(regions.getWorldSeed(), region.x(), region.z(), baseAnchor),
                     playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress,
                     playerInFactionRegion, terrainName,
                     subTerrainsPacked, subElevationsPacked,

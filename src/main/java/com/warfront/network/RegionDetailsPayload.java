@@ -24,6 +24,7 @@ public record RegionDetailsPayload(
         boolean isEncircled,
         BlockPos baseAnchor,
         long missionSeed,
+        long baseSeed,
         String playerFactionName,
         String attackerFactionName,
         boolean isFieldBattle,
@@ -61,7 +62,36 @@ public record RegionDetailsPayload(
             int subTerrainsPacked,
             int subElevationsPacked
     ) {
-        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, false, 0, 0);
+        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, 0L, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, false, 0, 0);
+    }
+
+    public RegionDetailsPayload(
+            int regionX, int regionZ, int subX, int subZ,
+            int factionId, float stability, float resistance,
+            int baseTypeId, boolean underSiege, boolean isVisited,
+            long remainingSiegeTicks, int dominoThreshold,
+            int reachableMask, boolean regionReachable,
+            int existingSiegeMask, int conqueredMask,
+            int attackerFactionId,
+            boolean isAwaitingReinforcements,
+            long reinforcementRemainingTicks,
+            boolean isEncircled,
+            BlockPos baseAnchor,
+            long missionSeed,
+            String playerFactionName,
+            String attackerFactionName,
+            boolean isFieldBattle,
+            float attackerProgress,
+            float defenderProgress,
+            boolean playerInFactionRegion,
+            String terrainName,
+            int subTerrainsPacked,
+            int subElevationsPacked,
+            boolean hasArmy,
+            int armyOrdinalIndex,
+            int armyEpithetIndex
+    ) {
+        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, 0L, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex);
     }
 
     public RegionDetailsPayload(int regionX, int regionZ, int subX, int subZ, int factionId, float stability, float resistance, int baseTypeId, boolean underSiege, boolean isVisited) {
@@ -162,6 +192,7 @@ public record RegionDetailsPayload(
             boolean hasAnchor = buf.readBoolean();
             BlockPos baseAnchor = hasAnchor ? buf.readBlockPos() : null;
             long missionSeed = ByteBufCodecs.VAR_LONG.decode(buf);
+            long baseSeed = ByteBufCodecs.VAR_LONG.decode(buf);
 
             String playerFactionName = ByteBufCodecs.STRING_UTF8.decode(buf);
             String attackerFactionName = ByteBufCodecs.STRING_UTF8.decode(buf);
@@ -189,6 +220,7 @@ public record RegionDetailsPayload(
                     isEncircled,
                     baseAnchor,
                     missionSeed,
+                    baseSeed,
                     playerFactionName,
                     attackerFactionName,
                     isFieldBattle,
@@ -232,6 +264,7 @@ public record RegionDetailsPayload(
                 buf.writeBlockPos(payload.baseAnchor());
             }
             ByteBufCodecs.VAR_LONG.encode(buf, payload.missionSeed());
+            ByteBufCodecs.VAR_LONG.encode(buf, payload.baseSeed());
 
             ByteBufCodecs.STRING_UTF8.encode(buf, payload.playerFactionName() != null ? payload.playerFactionName() : "");
             ByteBufCodecs.STRING_UTF8.encode(buf, payload.attackerFactionName() != null ? payload.attackerFactionName() : "");

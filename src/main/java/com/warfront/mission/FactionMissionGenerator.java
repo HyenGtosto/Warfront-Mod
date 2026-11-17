@@ -104,4 +104,28 @@ public interface FactionMissionGenerator {
     ) {
         return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, seed, baseAnchor, isDefense);
     }
+
+    /**
+     * Authoritative entry point separating the salted/regional {@code seed} (for regular Pass 2 missions)
+     * from the unsalted {@code baseSeed} derived from raw {@code worldSeed} (for Pass 1 base subregions,
+     * HQ wing contracts, and Mega Base variant assignments).
+     */
+    default SubRegionMission[] generateMissionsWithTerrainElevationAndBaseSeed(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseType baseType,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            com.warfront.region.terrain.TerrainType[] subTerrains,
+            int[] subElevations,
+            long seed,
+            long baseSeed,
+            BlockPos baseAnchor,
+            boolean isDefense
+    ) {
+        return generateMissionsWithTerrainAndElevation(
+                regionX, regionZ, faction, baseType, resistance, stability,
+                biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense);
+    }
 }

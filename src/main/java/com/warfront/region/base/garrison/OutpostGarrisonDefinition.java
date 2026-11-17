@@ -12,6 +12,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.neoforged.neoforge.event.EventHooks;
 
 import javax.annotation.Nullable;
@@ -130,12 +132,39 @@ public final class OutpostGarrisonDefinition implements BaseGarrisonDefinition {
     }
 
     @Override
+    public void rehydrateGoals(ServerLevel level, Mob mob, BlockPos anchor, int slotIndex) {
+        if (mob == null || anchor == null) {
+            return;
+        }
+        mob.goalSelector.getAvailableGoals().removeIf(w ->
+                w.getGoal() instanceof WaterAvoidingRandomStrollGoal
+                        || w.getGoal() instanceof RandomStrollGoal);
+
+        if (slotIndex >= 0 && slotIndex <= 8 && mob instanceof PillagerMarksmanEntity sniper) {
+            boolean hasGoal = sniper.goalSelector.getAvailableGoals().stream()
+                    .anyMatch(w -> w.getGoal() instanceof OutpostMarksmanPatrolGoal);
+            if (!hasGoal) {
+                sniper.goalSelector.addGoal(1, createMarksmanPatrolGoal(sniper, anchor, slotIndex));
+            }
+        } else if (slotIndex >= 9 && slotIndex <= 16) {
+            boolean hasGoal = mob.goalSelector.getAvailableGoals().stream()
+                    .anyMatch(w -> w.getGoal() instanceof MissionPostGuardGoal);
+            if (!hasGoal) {
+                BlockPos pos = getSlotSpawnPos(anchor, slotIndex);
+                double leash = (slotIndex <= 12) ? 6.0D : (slotIndex == 14 ? 10.0D : 8.0D);
+                double speed = (slotIndex <= 12) ? 1.0D : (slotIndex == 14 ? 1.15D : 1.10D);
+                mob.goalSelector.addGoal(1, new MissionPostGuardGoal(mob, pos, leash, speed));
+            }
+        }
+        mob.setPersistenceRequired();
+    }
+
+    @Override
     @Nullable
     public Mob spawnSlot(ServerLevel level, BlockPos anchor, int slotIndex) {
         BlockPos pos = getSlotSpawnPos(anchor, slotIndex);
 
         if (slotIndex >= 0 && slotIndex <= 8) {
-            // Marksmen
             Direction facing = getMarksmanFacing(slotIndex);
 
             PillagerMarksmanEntity sniper = ModEntities.PILLAGER_MARKSMAN.get().create(level);
@@ -146,40 +175,32 @@ public final class OutpostGarrisonDefinition implements BaseGarrisonDefinition {
                 sniper.setYHeadRot(yaw);
                 sniper.setYBodyRot(yaw);
                 EventHooks.finalizeMobSpawn(sniper, level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null);
-                sniper.goalSelector.addGoal(1, createMarksmanPatrolGoal(sniper, anchor, slotIndex));
-                sniper.setPersistenceRequired();
+                rehydrateGoals(level, sniper, anchor, slotIndex);
                 return sniper;
             }
         } else if (slotIndex >= 9 && slotIndex <= 12) {
-            // Courtyard Roaming Warriors (Quadrants: North, West, South, East)
             PillagerWarriorEntity warrior = ModEntities.PILLAGER_WARRIOR.get().create(level);
             if (warrior != null) {
                 float yaw = level.getRandom().nextFloat() * 360.0F;
                 warrior.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, yaw, 0.0F);
                 EventHooks.finalizeMobSpawn(warrior, level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null);
-                // Leash courtyard warrior to their quadrant (radius 6.0m) preventing climbing towers or exiting gate
-                warrior.goalSelector.addGoal(1, new MissionPostGuardGoal(warrior, pos, 6.0D, 1.0D));
-                warrior.setPersistenceRequired();
+                rehydrateGoals(level, warrior, anchor, slotIndex);
                 return warrior;
             }
         } else if (slotIndex == 13 || slotIndex == 15 || slotIndex == 16) {
-            // Guarded Interior Warriors (Floor 1 Barracks + Floor 2 Commander Bodyguards)
             PillagerWarriorEntity warrior = ModEntities.PILLAGER_WARRIOR.get().create(level);
             if (warrior != null) {
                 warrior.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 0.0F, 0.0F);
                 EventHooks.finalizeMobSpawn(warrior, level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null);
-                warrior.goalSelector.addGoal(1, new MissionPostGuardGoal(warrior, pos, 8.0D, 1.10D));
-                warrior.setPersistenceRequired();
+                rehydrateGoals(level, warrior, anchor, slotIndex);
                 return warrior;
             }
         } else if (slotIndex == 14) {
-            // Commander beside War Desks (10, 5, 12)
             PillagerCommanderEntity commander = ModEntities.PILLAGER_COMMANDER.get().create(level);
             if (commander != null) {
                 commander.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 0.0F, 0.0F);
                 EventHooks.finalizeMobSpawn(commander, level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null);
-                commander.goalSelector.addGoal(1, new MissionPostGuardGoal(commander, pos, 10.0D, 1.15D));
-                commander.setPersistenceRequired();
+                rehydrateGoals(level, commander, anchor, slotIndex);
                 return commander;
             }
         }

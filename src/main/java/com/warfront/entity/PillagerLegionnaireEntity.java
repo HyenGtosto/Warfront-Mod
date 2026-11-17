@@ -897,10 +897,7 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
                 || (this.getX() != this.xo || this.getZ() != this.zo);
 
         if (isMoving) {
-            if (getStance() == STANCE_SPEARLESS_SHIELD) {
-                return state.setAndContinue(WALK);
-            }
-            if (this.isSprinting() || this.isAggressive() || (this.getTarget() != null && this.getTarget().isAlive())) {
+            if (getStance() == STANCE_SPEARLESS_SHIELD || this.isSprinting() || this.isAggressive() || (this.getTarget() != null && this.getTarget().isAlive())) {
                 return state.setAndContinue(RUN);
             }
             return state.setAndContinue(WALK);
@@ -1050,6 +1047,7 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
      * to retrieve the thrown javelin projectile, with unreachable fallback & close-range shove.
      */
     static class LegionnaireSpearRetrievalGoal extends Goal {
+        private static final double PLAYER_WALK_IMPULSE = 0.098D;
         private final PillagerLegionnaireEntity legionnaire;
 
         public LegionnaireSpearRetrievalGoal(PillagerLegionnaireEntity legionnaire) {
@@ -1093,7 +1091,9 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
                 return;
             }
 
-            this.legionnaire.getNavigation().moveTo(javelin.getX(), javelin.getY(), javelin.getZ(), 0.90D);
+            double baseSpeed = Math.max(0.05D, this.legionnaire.getAttributeValue(Attributes.MOVEMENT_SPEED));
+            double retrievalSpeedMod = Math.sqrt(PLAYER_WALK_IMPULSE) / baseSpeed;
+            this.legionnaire.getNavigation().moveTo(javelin.getX(), javelin.getY(), javelin.getZ(), retrievalSpeedMod);
             if (target != null && target.isAlive()) {
                 this.legionnaire.getLookControl().setLookAt(target, 35.0F, 35.0F);
                 if (this.legionnaire.shoveCooldownTicks <= 0 && this.legionnaire.distanceToSqr(target) <= 2.6D * 2.6D) {

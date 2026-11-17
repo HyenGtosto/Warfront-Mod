@@ -43,6 +43,9 @@ public final class RegionMapRenderer {
     private static ResourceLocation warDefenseLoc;
 
     private static ResourceLocation getBaseTexture(Faction owner, BaseType baseType, boolean hasArmy) {
+        if (owner == null || !owner.isAI()) {
+            return null;
+        }
         ensureBaseTexturesLoaded();
         boolean isZombie = (owner == Faction.ZOMBIE_HORDE);
         if (hasArmy && baseType == BaseType.NONE) {
@@ -459,8 +462,10 @@ public final class RegionMapRenderer {
                 BaseType baseType = state.getRegionBase(rx, rz);
                 if (baseType != null) {
                     Faction owner = state.getRegionOwner(rx, rz);
-                    boolean hasArmy = state.hasRegionArmy(rx, rz);
-                    renderBaseIcon(graphics, viewport, camera, rx, rz, owner, baseType, hasArmy);
+                    if (owner != null && owner.isAI()) {
+                        boolean hasArmy = state.hasRegionArmy(rx, rz);
+                        renderBaseIcon(graphics, viewport, camera, rx, rz, owner, baseType, hasArmy);
+                    }
                 }
             }
         }
@@ -468,6 +473,9 @@ public final class RegionMapRenderer {
 
     private void renderBaseIcon(GuiGraphics graphics, MapViewport viewport, RegionMapCamera camera, int regionX, int regionZ, Faction owner, BaseType baseType, boolean hasArmy) {
         ResourceLocation texture = getBaseTexture(owner, baseType, hasArmy);
+        if (texture == null) {
+            return;
+        }
         double chunkSize;
         int minPixels;
         int maxPixels;
@@ -799,6 +807,7 @@ public final class RegionMapRenderer {
         // If region houses an active Army, render the army icon as a whole centered on the region
         if (sel.hasArmy() && sel.baseType() == BaseType.NONE) {
             ResourceLocation armyLoc = getBaseTexture(sel.owner(), BaseType.NONE, true);
+            if (armyLoc == null) return;
             double centerCX = sel.regionX() * 8 + 4.0D;
             double centerCZ = sel.regionZ() * 8 + 4.0D;
             double iconChunks = 4.0D; // 50% of the 8x8 region footprint

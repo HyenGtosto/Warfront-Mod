@@ -8,7 +8,12 @@ import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.entity.ModEntities;
 import com.warfront.entity.PillagerScoutEntity;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,12 +27,17 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.MobDespawnEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -60,9 +70,11 @@ public final class SubregionPatrolManager {
     public static final double MIN_WAYPOINT_DIST = 48.0D;
     public static final int HOLD_GROUND_DURATION_TICKS = 15 * 20; // 15 seconds = 300 ticks
 
-    public static final double AMBIENT_CHASE_LEASH_BLOCKS = 96.0D;
-    public static final double HOMING_CHASE_LEASH_BLOCKS = 128.0D;
-    public static final long LEASH_NO_COMBAT_DISENGAGE_TICKS = 10L * 20L; // 10 seconds without combat exchanged
+    public static final double BORDER_SOFT_LEASH_BLOCKS = 32.0D;
+    public static final double BORDER_HARD_LEASH_BLOCKS = 48.0D;
+    public static final double HOMING_BORDER_SOFT_LEASH_BLOCKS = 48.0D;
+    public static final double HOMING_BORDER_HARD_LEASH_BLOCKS = 64.0D;
+    public static final long LEASH_NO_COMBAT_DISENGAGE_TICKS = 3L * 20L; // 3 seconds without combat exchanged beyond border leash
     public static final long LEASH_RETURN_COOLDOWN_TICKS = 10L * 20L; // 10 seconds disengage return grace
 
     public static final long SCOUT_SPAWN_COOLDOWN_TICKS = 5L * 60L * 20L; // 5 minutes = 6000 ticks
@@ -70,6 +82,41 @@ public final class SubregionPatrolManager {
 
     private static final int EVAL_INTERVAL_TICKS = 20; // 1 second evaluation cadence
     private static final int PLAYER_SCAN_RADIUS_BLOCKS = 64; // 64 blocks in each direction (128x128 footprint)
+
+    /** Continuous unloaded duration before an entire squad/scout is retired (30 seconds = 600 ticks). */
+    public static final long UNLOADED_EXPIRY_TICKS = 30L * 20L;
+    /** Horizontal radius within which vanilla despawn is denied for Warfront-managed patrol/scout/roaming mobs. */
+    public static final double CONTROLLED_DESPAWN_RADIUS_BLOCKS = 160.0D;
+    public static final double CONTROLLED_DESPAWN_RADIUS_SQ = CONTROLLED_DESPAWN_RADIUS_BLOCKS * CONTROLLED_DESPAWN_RADIUS_BLOCKS;
+
+    /** Cohesion and quorum constants (Part B). */
+    public static final long CENTROID_REFRESH_INTERVAL_TICKS = 20L;
+    public static final double CENTROID_OUTLIER_MAX_DIST = 24.0D;
+    public static final long POST_COMBAT_RALLY_TICKS = 8L * 20L;
+    public static final double RALLY_COHESION_RADIUS_BLOCKS = 10.0D;
+    public static final double RALLY_COMPLETION_FRACTION = 0.75D;
+    public static final double WAYPOINT_QUORUM_RADIUS_BLOCKS = 8.0D;
+    public static final double WAYPOINT_QUORUM_FRACTION = 0.65D;
+
+    /** Session token identifying entities spawned in the current active world session. */
+    private static volatile UUID SESSION_ID = UUID.randomUUID();
+
+    public static UUID getSessionId() {
+        return SESSION_ID;
+    }
+
+    public static int[][] getSpreadOffsets() {
+        return SQUAD_SPREAD_OFFSETS;
+    }
+
+    /**
+     * Checks horizontal distance from an axis-aligned box perimeter [minX..maxX, minZ..maxZ].
+     */
+    public static boolean isWithinBoxLeash(double x, double z, double minX, double maxX, double minZ, double maxZ, double maxBorderDist) {
+        double dx = Math.max(0.0D, Math.max(minX - x, x - maxX));
+        double dz = Math.max(0.0D, Math.max(minZ - z, z - maxZ));
+        return (dx * dx + dz * dz) <= (maxBorderDist * maxBorderDist);
+    }
 
     private static final int[][] SQUAD_SPREAD_OFFSETS = new int[][] {
             {  0,  0 }, // Center (Leader)
@@ -99,15 +146,27 @@ public final class SubregionPatrolManager {
         private final int regionZ;
         private final int subX;
         private final int subZ;
-        private final List<UUID> memberUuids = new CopyOnWriteArrayList<>();
+        private final Set<UUID> memberUuids = ConcurrentHashMap.newKeySet();
+        private final Set<UUID> arrivedMembers = ConcurrentHashMap.newKeySet();
 
         private BlockPos currentWaypoint;
         private boolean holdingGround = false;
         private int holdTicksRemaining = 0;
         private volatile boolean engagedInCombat = false;
+        private volatile boolean cooldownRefunded = false;
+        private volatile boolean retired = false;
+        private long unloadedSinceGameTime = -1L;
+        private long rallyUntilGameTime = 0L;
+        private boolean combatWasActiveLastEval = false;
+        private volatile double centroidX = Double.NaN;
+        private volatile double centroidZ = Double.NaN;
+        private volatile double marchDirX = 0.0D;
+        private volatile double marchDirZ = 0.0D;
+        private long lastCentroidRefreshGameTime = Long.MIN_VALUE;
         private long lastDirectCombatGameTime = 0L;
         private long leashDisengagedUntilGameTime = 0L;
         private boolean wasTargetingLastCheck = false;
+        private volatile long bridgeBlacklistUntilGameTime = 0L;
 
         public PatrolSquad(UUID squadId, int regionX, int regionZ, int subX, int subZ, BlockPos initialWaypoint) {
             this.squadId = squadId;
@@ -127,6 +186,43 @@ public final class SubregionPatrolManager {
         public boolean isHoldingGround() { return holdingGround; }
         public boolean wasEngagedInCombat() { return engagedInCombat; }
         public void markEngaged() { this.engagedInCombat = true; }
+        public boolean isRetired() { return retired; }
+        public synchronized void markRetired() { this.retired = true; }
+        public boolean containsMember(UUID uuid) { return uuid != null && memberUuids.contains(uuid); }
+        public long getUnloadedSinceGameTime() { return unloadedSinceGameTime; }
+        public boolean isRallying(long gameTime) { return rallyUntilGameTime > 0L && gameTime < rallyUntilGameTime; }
+        public double getCentroidX() { return centroidX; }
+        public double getCentroidZ() { return centroidZ; }
+        public double getMarchDirX() { return marchDirX; }
+        public double getMarchDirZ() { return marchDirZ; }
+        public boolean isBridgeBlacklisted(long gameTime) { return gameTime < bridgeBlacklistUntilGameTime; }
+        public synchronized void blacklistBridge(long untilGameTime) {
+            this.bridgeBlacklistUntilGameTime = Math.max(this.bridgeBlacklistUntilGameTime, untilGameTime);
+        }
+
+        public synchronized boolean claimCooldownRefund() {
+            if (cooldownRefunded) {
+                return false;
+            }
+            cooldownRefunded = true;
+            return true;
+        }
+
+        public synchronized void onMemberLoaded() {
+            this.unloadedSinceGameTime = -1L;
+        }
+
+        public synchronized boolean onMemberPermanentlyRemoved(UUID uuid, boolean killed) {
+            if (uuid == null) {
+                return memberUuids.isEmpty();
+            }
+            memberUuids.remove(uuid);
+            arrivedMembers.remove(uuid);
+            if (killed) {
+                engagedInCombat = true;
+            }
+            return memberUuids.isEmpty();
+        }
 
         public double getHomeCenterX() {
             return regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE_BLOCKS + (SUBREGION_SIZE_BLOCKS * 0.5D);
@@ -137,19 +233,35 @@ public final class SubregionPatrolManager {
         }
 
         public double getActiveChaseLeashBlocks() {
-            return homingPlayerUuid != null ? HOMING_CHASE_LEASH_BLOCKS : AMBIENT_CHASE_LEASH_BLOCKS;
+            return homingPlayerUuid != null ? HOMING_BORDER_SOFT_LEASH_BLOCKS : BORDER_SOFT_LEASH_BLOCKS;
+        }
+
+        public double getHardChaseLeashBlocks() {
+            return homingPlayerUuid != null ? HOMING_BORDER_HARD_LEASH_BLOCKS : BORDER_HARD_LEASH_BLOCKS;
         }
 
         public boolean isWithinChaseLeash(LivingEntity target) {
+            return isWithinSubregionBorder(target, getActiveChaseLeashBlocks());
+        }
+
+        public boolean isWithinHardChaseLeash(LivingEntity target) {
+            return isWithinSubregionBorder(target, getHardChaseLeashBlocks());
+        }
+
+        private boolean isWithinSubregionBorder(LivingEntity target, double borderMargin) {
             if (target == null) return true;
-            double leash = getActiveChaseLeashBlocks();
-            double dx = target.getX() - getHomeCenterX();
-            double dz = target.getZ() - getHomeCenterZ();
-            return (dx * dx + dz * dz) <= (leash * leash);
+            double subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE_BLOCKS;
+            double subMaxX = subMinX + SUBREGION_SIZE_BLOCKS;
+            double subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE_BLOCKS;
+            double subMaxZ = subMinZ + SUBREGION_SIZE_BLOCKS;
+            return isWithinBoxLeash(target.getX(), target.getZ(), subMinX, subMaxX, subMinZ, subMaxZ, borderMargin);
         }
 
         public boolean shouldSuppressTargetAcquisition(Level level, LivingEntity mob, LivingEntity newTarget) {
             if (level == null || newTarget == null) return false;
+            if (!isWithinHardChaseLeash(newTarget)) {
+                return true;
+            }
             boolean directlyHurtMob = mob instanceof Mob m
                     && m.getLastHurtByMob() == newTarget
                     && m.getLastHurtByMobTimestamp() > 0
@@ -163,44 +275,214 @@ public final class SubregionPatrolManager {
             return !isWithinChaseLeash(newTarget);
         }
 
-        public void addMember(UUID uuid) {
+        public synchronized void addMember(UUID uuid) {
             memberUuids.add(uuid);
             MOB_TO_SQUAD.put(uuid, this);
         }
 
-        public int countLiving(ServerLevel level) {
-            int living = 0;
-            int unloaded = 0;
-            int minChunkX = (regionX * 8) + (subX * 4);
-            int minChunkZ = (regionZ * 8) + (subZ * 4);
-            boolean anyLoaded = false;
-            for (int cx = minChunkX; cx < minChunkX + 4; cx++) {
-                for (int cz = minChunkZ; cz < minChunkZ + 4; cz++) {
-                    if (level.getChunkSource().hasChunk(cx, cz)) {
-                        anyLoaded = true;
-                        break;
-                    }
-                }
-                if (anyLoaded) break;
-            }
+        public synchronized void removeMember(UUID uuid) {
+            memberUuids.remove(uuid);
+            arrivedMembers.remove(uuid);
+            MOB_TO_SQUAD.remove(uuid, this);
+        }
 
-            for (UUID id : memberUuids) {
+        /**
+         * Evaluates live/unloaded/dead membership of this squad and returns true when the squad
+         * should be permanently retired (empty or continuously unloaded for >= UNLOADED_EXPIRY_TICKS).
+         */
+        public synchronized boolean evaluateLifecycle(ServerLevel level, long gameTime) {
+            if (retired) {
+                return true;
+            }
+            int loadedLiving = 0;
+            int unloadedLiving = 0;
+
+            for (UUID id : new ArrayList<>(memberUuids)) {
                 Entity e = level.getEntity(id);
                 if (e instanceof Mob mob) {
-                    if (mob.isAlive()) {
-                        living++;
+                    Entity.RemovalReason removalReason = mob.getRemovalReason();
+                    if (!mob.isAlive() || removalReason == Entity.RemovalReason.KILLED) {
+                        memberUuids.remove(id);
+                        arrivedMembers.remove(id);
+                        MOB_TO_SQUAD.remove(id, this);
+                        engagedInCombat = true;
+                    } else if (mob.isRemoved() && (removalReason == null || removalReason.shouldDestroy())) {
+                        memberUuids.remove(id);
+                        arrivedMembers.remove(id);
+                        MOB_TO_SQUAD.remove(id, this);
+                    } else {
+                        loadedLiving++;
                         if (mob.getTarget() != null || mob.getLastHurtByMob() != null) {
                             this.engagedInCombat = true;
                         }
-                    } else {
-                        // Combat casualty occurred
-                        this.engagedInCombat = true;
                     }
-                } else if (e == null && !anyLoaded) {
-                    unloaded++;
+                } else if (e == null) {
+                    // Temporarily unloaded: keep membership intact; expiry is governed solely by continuous unload timer.
+                    unloadedLiving++;
+                } else {
+                    memberUuids.remove(id);
+                    arrivedMembers.remove(id);
+                    MOB_TO_SQUAD.remove(id, this);
                 }
             }
-            return living + unloaded;
+
+            if (memberUuids.isEmpty()) {
+                this.retired = true;
+                return true;
+            }
+
+            if (loadedLiving > 0) {
+                this.unloadedSinceGameTime = -1L;
+                return false;
+            }
+
+            // All remaining living members (unloadedLiving > 0) are unloaded
+            if (this.unloadedSinceGameTime < 0L) {
+                this.unloadedSinceGameTime = gameTime;
+            }
+            if ((gameTime - this.unloadedSinceGameTime) >= UNLOADED_EXPIRY_TICKS) {
+                this.retired = true;
+                return true;
+            }
+            return false;
+        }
+
+        /**
+         * Counts living members (both currently loaded and valid temporarily unloaded members),
+         * excluding any dead or permanently destroyed entities.
+         */
+        public synchronized int countLiving(ServerLevel level) {
+            if (retired) {
+                return 0;
+            }
+            for (UUID id : new ArrayList<>(memberUuids)) {
+                Entity e = level.getEntity(id);
+                if (e instanceof Mob mob) {
+                    Entity.RemovalReason removalReason = mob.getRemovalReason();
+                    if (!mob.isAlive() || removalReason == Entity.RemovalReason.KILLED) {
+                        memberUuids.remove(id);
+                        arrivedMembers.remove(id);
+                        MOB_TO_SQUAD.remove(id, this);
+                        this.engagedInCombat = true;
+                    } else if (mob.isRemoved() && (removalReason == null || removalReason.shouldDestroy())) {
+                        memberUuids.remove(id);
+                        arrivedMembers.remove(id);
+                        MOB_TO_SQUAD.remove(id, this);
+                    }
+                }
+            }
+            return memberUuids.size();
+        }
+
+        /**
+         * Refreshes the squad's outlier-resistant horizontal centroid, march axis, and post-combat rally state.
+         */
+        public synchronized void refreshCohesionState(ServerLevel level, long gameTime) {
+            if (retired) return;
+            if (gameTime - lastCentroidRefreshGameTime < CENTROID_REFRESH_INTERVAL_TICKS && !Double.isNaN(centroidX)) {
+                return;
+            }
+            List<Mob> living = getLivingMembers(level);
+            boolean anyActiveCombat = false;
+            for (Mob mob : living) {
+                if ((mob.getTarget() != null && mob.getTarget().isAlive() && !shouldSuppressTargetAcquisition(level, mob, mob.getTarget()))
+                        || (mob.getLastHurtByMobTimestamp() > 0 && (mob.tickCount - mob.getLastHurtByMobTimestamp()) <= 40)) {
+                    anyActiveCombat = true;
+                    this.engagedInCombat = true;
+                }
+            }
+
+            if (combatWasActiveLastEval && !anyActiveCombat && living.size() >= 2 && homingPlayerUuid == null) {
+                this.rallyUntilGameTime = gameTime + POST_COMBAT_RALLY_TICKS;
+                this.holdingGround = false;
+                this.holdTicksRemaining = 0;
+                this.arrivedMembers.clear();
+            }
+            combatWasActiveLastEval = anyActiveCombat;
+
+            if (living.isEmpty()) {
+                this.centroidX = Double.NaN;
+                this.centroidZ = Double.NaN;
+                this.marchDirX = 0.0D;
+                this.marchDirZ = 0.0D;
+                this.lastCentroidRefreshGameTime = gameTime;
+                return;
+            }
+
+            if (living.size() == 1) {
+                this.centroidX = living.get(0).getX();
+                this.centroidZ = living.get(0).getZ();
+            } else {
+                int n = living.size();
+                double[] xs = new double[n];
+                double[] zs = new double[n];
+                for (int i = 0; i < n; i++) {
+                    xs[i] = living.get(i).getX();
+                    zs[i] = living.get(i).getZ();
+                }
+                Arrays.sort(xs);
+                Arrays.sort(zs);
+                double medX = xs[n / 2];
+                double medZ = zs[n / 2];
+
+                double maxOutlierDistSq = CENTROID_OUTLIER_MAX_DIST * CENTROID_OUTLIER_MAX_DIST;
+                double sumX = 0.0D;
+                double sumZ = 0.0D;
+                int inliers = 0;
+                for (Mob mob : living) {
+                    double dx = mob.getX() - medX;
+                    double dz = mob.getZ() - medZ;
+                    if (dx * dx + dz * dz <= maxOutlierDistSq) {
+                        sumX += mob.getX();
+                        sumZ += mob.getZ();
+                        inliers++;
+                    }
+                }
+                if (inliers > 0) {
+                    this.centroidX = sumX / inliers;
+                    this.centroidZ = sumZ / inliers;
+                } else {
+                    this.centroidX = medX;
+                    this.centroidZ = medZ;
+                }
+            }
+
+            if (rallyUntilGameTime > 0L) {
+                if (gameTime >= rallyUntilGameTime || living.size() <= 1) {
+                    rallyUntilGameTime = 0L;
+                } else {
+                    double rallyRadSq = RALLY_COHESION_RADIUS_BLOCKS * RALLY_COHESION_RADIUS_BLOCKS;
+                    int within = 0;
+                    for (Mob mob : living) {
+                        double dx = mob.getX() - centroidX;
+                        double dz = mob.getZ() - centroidZ;
+                        if (dx * dx + dz * dz <= rallyRadSq) {
+                            within++;
+                        }
+                    }
+                    int required = (int) Math.ceil(living.size() * RALLY_COMPLETION_FRACTION);
+                    if (within >= required) {
+                        rallyUntilGameTime = 0L;
+                    }
+                }
+            }
+
+            if (currentWaypoint != null && !Double.isNaN(centroidX)) {
+                double dx = (currentWaypoint.getX() + 0.5D) - centroidX;
+                double dz = (currentWaypoint.getZ() + 0.5D) - centroidZ;
+                double len = Math.hypot(dx, dz);
+                if (len > 1.0D) {
+                    this.marchDirX = dx / len;
+                    this.marchDirZ = dz / len;
+                } else {
+                    this.marchDirX = 0.0D;
+                    this.marchDirZ = 0.0D;
+                }
+            } else {
+                this.marchDirX = 0.0D;
+                this.marchDirZ = 0.0D;
+            }
+            this.lastCentroidRefreshGameTime = gameTime;
         }
 
         public List<Mob> getLivingMembers(Level level) {
@@ -220,6 +502,8 @@ public final class SubregionPatrolManager {
             this.homingPlayerUuid = playerUuid;
             this.holdingGround = false;
             this.holdTicksRemaining = 0;
+            this.arrivedMembers.clear();
+            this.rallyUntilGameTime = 0L;
             this.leashDisengagedUntilGameTime = 0L;
         }
 
@@ -232,12 +516,40 @@ public final class SubregionPatrolManager {
         }
 
         /**
-         * Called when members arrive at the current waypoint. Transitions squad to 15s hold ground.
+         * Registers a living squad member's arrival within 8 horizontal blocks of the waypoint.
+         * Transitions the squad to holdingGround only once quorum is reached:
+         * ceil(living * 0.65), minimum 2 when living >= 2.
          */
-        public synchronized void notifyArrival(Level level) {
-            if (!holdingGround && homingPlayerUuid == null) {
+        public synchronized void notifyArrival(Level level, Mob arrivingMob) {
+            if (holdingGround || homingPlayerUuid != null || arrivingMob == null || !arrivingMob.isAlive() || currentWaypoint == null) {
+                return;
+            }
+            UUID mobId = arrivingMob.getUUID();
+            if (!memberUuids.contains(mobId)) {
+                return;
+            }
+            double dx = arrivingMob.getX() - (currentWaypoint.getX() + 0.5D);
+            double dz = arrivingMob.getZ() - (currentWaypoint.getZ() + 0.5D);
+            if ((dx * dx + dz * dz) > (WAYPOINT_QUORUM_RADIUS_BLOCKS * WAYPOINT_QUORUM_RADIUS_BLOCKS)) {
+                return;
+            }
+
+            arrivedMembers.add(mobId);
+
+            int livingCount = level instanceof ServerLevel sl ? countLiving(sl) : memberUuids.size();
+            arrivedMembers.removeIf(id -> !memberUuids.contains(id));
+
+            if (livingCount <= 0) {
+                return;
+            }
+            int required = livingCount == 1
+                    ? 1
+                    : Math.max(2, (int) Math.ceil(livingCount * WAYPOINT_QUORUM_FRACTION));
+
+            if (arrivedMembers.size() >= required) {
                 holdingGround = true;
                 holdTicksRemaining = HOLD_GROUND_DURATION_TICKS;
+                arrivedMembers.clear();
             }
         }
 
@@ -260,6 +572,8 @@ public final class SubregionPatrolManager {
                 if (holdTicksRemaining <= 0) {
                     holdingGround = false;
                     holdTicksRemaining = 0;
+                    arrivedMembers.clear();
+                    lastCentroidRefreshGameTime = Long.MIN_VALUE;
                     BlockPos nextWaypoint = pickNextBorderWaypoint(level, regionX, regionZ, subX, subZ, currentWaypoint);
                     if (nextWaypoint != null && !nextWaypoint.equals(currentWaypoint)) {
                         currentWaypoint = nextWaypoint;
@@ -353,11 +667,16 @@ public final class SubregionPatrolManager {
                 this.lastDirectCombatGameTime = Math.max(this.lastDirectCombatGameTime, gameTime);
             }
 
-            if (!isWithinChaseLeash(activeTarget)
-                    && (gameTime - this.lastDirectCombatGameTime >= LEASH_NO_COMBAT_DISENGAGE_TICKS)) {
+            if (!isWithinHardChaseLeash(activeTarget)
+                    || (!isWithinChaseLeash(activeTarget)
+                        && (gameTime - this.lastDirectCombatGameTime >= LEASH_NO_COMBAT_DISENGAGE_TICKS))) {
                 this.homingPlayerUuid = null;
                 this.holdingGround = false;
                 this.holdTicksRemaining = 0;
+                this.arrivedMembers.clear();
+                this.rallyUntilGameTime = gameTime + POST_COMBAT_RALLY_TICKS;
+                this.combatWasActiveLastEval = false;
+                this.lastCentroidRefreshGameTime = Long.MIN_VALUE;
                 this.leashDisengagedUntilGameTime = gameTime + LEASH_RETURN_COOLDOWN_TICKS;
                 this.wasTargetingLastCheck = false;
 
@@ -381,8 +700,8 @@ public final class SubregionPatrolManager {
                     mob.getNavigation().stop();
                 }
 
-                Warfront.LOGGER.debug("[PATROL] Squad {} exceeded {}m home leash without combat for 10s; disengaging.",
-                        squadId, (int) AMBIENT_CHASE_LEASH_BLOCKS);
+                Warfront.LOGGER.debug("[PATROL] Squad {} exceeded {}m border leash; disengaging.",
+                        squadId, (int) getActiveChaseLeashBlocks());
             }
         }
 
@@ -417,17 +736,62 @@ public final class SubregionPatrolManager {
     /** Active squads per subregion: SubKey -> List of PatrolSquads */
     private static final Map<Long, List<PatrolSquad>> ACTIVE_PATROLS = new ConcurrentHashMap<>();
 
+    /** Fast lookup by squad ID */
+    private static final Map<UUID, PatrolSquad> SQUAD_BY_ID = new ConcurrentHashMap<>();
+
     /** Reverse index from living patrol member UUID to owning PatrolSquad */
     private static final Map<UUID, PatrolSquad> MOB_TO_SQUAD = new ConcurrentHashMap<>();
 
     /** Last spawn game time per subregion: SubKey -> GameTime */
     private static final Map<Long, Long> LAST_SPAWN_TIME = new ConcurrentHashMap<>();
 
-    /** Active autonomous scout per subregion: SubKey -> Scout Mob UUID */
-    private static final Map<Long, UUID> ACTIVE_SCOUTS = new ConcurrentHashMap<>();
+    /** Runtime lifecycle record for an autonomous region scout */
+    public static final class ScoutEntry {
+        public final UUID scoutUuid;
+        public final int regionX;
+        public final int regionZ;
+        public final int subX;
+        public final int subZ;
+        public long unloadedSinceGameTime = -1L;
+        public volatile boolean retired = false;
 
-    /** Last autonomous scout spawn game time per subregion: SubKey -> GameTime */
+        public ScoutEntry(UUID scoutUuid, int regionX, int regionZ, int subX, int subZ) {
+            this.scoutUuid = scoutUuid;
+            this.regionX = regionX;
+            this.regionZ = regionZ;
+            this.subX = subX;
+            this.subZ = subZ;
+        }
+    }
+
+    /** Active autonomous scout per region: RegionKey -> ScoutEntry */
+    private static final Map<Long, ScoutEntry> ACTIVE_SCOUTS = new ConcurrentHashMap<>();
+
+    /** Reverse lookup from scout UUID to region RegionKey */
+    private static final Map<UUID, Long> SCOUT_UUID_TO_REGION_KEY = new ConcurrentHashMap<>();
+
+    /** Last autonomous scout spawn game time per region: RegionKey -> GameTime */
     private static final Map<Long, Long> LAST_SCOUT_SPAWN_TIME = new ConcurrentHashMap<>();
+
+    /**
+     * Resets all runtime patrol/scout tracking and rotates the session token.
+     * Called on Overworld load/unload so stale entities from earlier sessions or worlds are rejected.
+     */
+    public static void resetSessionState() {
+        ACTIVE_PATROLS.clear();
+        SQUAD_BY_ID.clear();
+        MOB_TO_SQUAD.clear();
+        LAST_SPAWN_TIME.clear();
+        ACTIVE_SCOUTS.clear();
+        SCOUT_UUID_TO_REGION_KEY.clear();
+        LAST_SCOUT_SPAWN_TIME.clear();
+        NATURAL_SPAWN_SUPPRESSION_UNTIL.clear();
+        LAST_REINFORCEMENT_HORN_TIME.clear();
+        PENDING_REINFORCEMENTS.clear();
+        TERMINAL_PATROL_MOBS.clear();
+        lastTerminalDespawnTick = 0L;
+        SESSION_ID = UUID.randomUUID();
+    }
 
     /** Natural patrol spawn suppression until game time: SubKey -> GameTime */
     private static final Map<Long, Long> NATURAL_SPAWN_SUPPRESSION_UNTIL = new ConcurrentHashMap<>();
@@ -460,8 +824,57 @@ public final class SubregionPatrolManager {
     private SubregionPatrolManager() {
     }
 
+    public static long makeRegionKey(int rx, int rz) {
+        return ChunkPos.asLong(rx, rz);
+    }
+
     public static long makeSubKey(int rx, int rz, int sx, int sz) {
         return (ChunkPos.asLong(rx, rz) << 2) | ((sz & 1) << 1) | (sx & 1);
+    }
+
+    /**
+     * Returns true if the specified subregion belongs to {@link Faction#PILLAGER_CONQUERORS}
+     * and lies outside suppressed Headquarters / Mega Base footprints.
+     */
+    public static boolean isEligibleScoutSubRegion(RegionData regions, int rx, int rz, int sx, int sz) {
+        if (regions == null) {
+            return false;
+        }
+        RegionData.SubRegionState state = regions.subRegionAt(rx, rz, sx, sz);
+        if (state.owner() != Faction.PILLAGER_CONQUERORS) {
+            return false;
+        }
+        RegionData.Region parentReg = regions.regionAt(rx, rz);
+        if (parentReg.baseType() == BaseType.HEADQUARTERS || parentReg.baseType() == BaseType.MEGA_BASE) {
+            int occupiedMask = MissionProfile.getOccupiedBaseSubRegionsMask(
+                    rx, rz, parentReg.baseType(), parentReg.baseAnchor());
+            int subBit = (sz & 1) * 2 + (sx & 1);
+            if (parentReg.baseAnchor() == null || (occupiedMask & (1 << subBit)) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasAnyEligibleScoutSubRegion(RegionData regions, int rx, int rz) {
+        for (int sx = 0; sx <= 1; sx++) {
+            for (int sz = 0; sz <= 1; sz++) {
+                if (isEligibleScoutSubRegion(regions, rx, rz, sx, sz)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void retireRegionScout(int rx, int rz) {
+        long regionKey = makeRegionKey(rx, rz);
+        ScoutEntry scoutEntry = ACTIVE_SCOUTS.remove(regionKey);
+        if (scoutEntry != null) {
+            scoutEntry.retired = true;
+            SCOUT_UUID_TO_REGION_KEY.remove(scoutEntry.scoutUuid, regionKey);
+        }
+        LAST_SCOUT_SPAWN_TIME.remove(regionKey);
     }
 
     /** Despawn interval for captured sector patrols: 50 ticks = 2.5 seconds per mob. */
@@ -476,12 +889,15 @@ public final class SubregionPatrolManager {
         long subKey = makeSubKey(rx, rz, sx, sz);
         List<PatrolSquad> squads = ACTIVE_PATROLS.remove(subKey);
         LAST_SPAWN_TIME.remove(subKey);
-        ACTIVE_SCOUTS.remove(subKey);
-        LAST_SCOUT_SPAWN_TIME.remove(subKey);
+        if (level == null || !hasAnyEligibleScoutSubRegion(RegionData.get(level), rx, rz)) {
+            retireRegionScout(rx, rz);
+        }
         NATURAL_SPAWN_SUPPRESSION_UNTIL.remove(subKey);
         PENDING_REINFORCEMENTS.removeIf(task -> task.rx == rx && task.rz == rz && task.sx == sx && task.sz == sz);
         if (squads != null) {
             for (PatrolSquad squad : squads) {
+                squad.markRetired();
+                SQUAD_BY_ID.remove(squad.getSquadId(), squad);
                 removeSquadMembersFromLookup(squad);
                 for (UUID id : squad.memberUuids) {
                     if (!TERMINAL_PATROL_MOBS.contains(id)) {
@@ -496,6 +912,25 @@ public final class SubregionPatrolManager {
         if (squad == null) return;
         for (UUID id : squad.memberUuids) {
             MOB_TO_SQUAD.remove(id, squad);
+        }
+    }
+
+    private static void retireSquad(ServerLevel level, long subKey, PatrolSquad squad, String reason) {
+        if (squad == null) return;
+        squad.markRetired();
+        SQUAD_BY_ID.remove(squad.getSquadId(), squad);
+        List<PatrolSquad> squads = ACTIVE_PATROLS.get(subKey);
+        if (squads != null) {
+            squads.remove(squad);
+        }
+        removeSquadMembersFromLookup(squad);
+        if (level != null
+                && !squad.wasEngagedInCombat()
+                && level.getDifficulty() != Difficulty.PEACEFUL
+                && squad.claimCooldownRefund()) {
+            LAST_SPAWN_TIME.remove(subKey);
+            Warfront.LOGGER.debug("[PATROL] Squad {} retired ({}) without combat in Subregion ({}, {} - {}, {}). Cooldown refunded.",
+                    squad.getSquadId(), reason, squad.getRegionX(), squad.getRegionZ(), squad.getSubX(), squad.getSubZ());
         }
     }
 
@@ -518,24 +953,221 @@ public final class SubregionPatrolManager {
                 onSubregionCaptured(level, rx, rz, sx, sz);
             }
         }
+        retireRegionScout(rx, rz);
     }
 
     /**
-     * Called when a roaming patrol mob is discarded due to distance despawn (e.g. player flew away).
-     * If the squad was never engaged in combat, this refunds the subregion's spawn cooldown.
+     * Controlled vanilla despawning for Warfront patrol, scout, and roaming mobs (Part A2).
+     *
+     * NeoForge 21.1.234 EventHooks.checkMobDespawn semantics:
+     *   - DENY resets noActionTime and aborts both soft (>32m idle) and immediate (>128m) vanilla despawns.
+     *   - DEFAULT lets vanilla Mob.checkDespawn() evaluate Peaceful, >128m hard despawn, and >32m+600t soft despawn.
+     *   - Never use ALLOW here because ALLOW unconditionally executes mob.discard().
      */
-    public static void notifySquadDistanceDespawned(UUID squadId, int rx, int rz, int sx, int sz) {
+    public static void onMobDespawn(MobDespawnEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        Mob mob = event.getEntity();
+        CompoundTag data = mob.getPersistentData();
+        boolean isManaged = data.getBoolean("isPatrolMob")
+                || data.getBoolean("isScoutMob")
+                || (data.getBoolean("warfront_roaming")
+                    && !data.getBoolean("warfront_garrison")
+                    && !data.getBoolean("isMissionMob"));
+        if (!isManaged) {
+            return;
+        }
+        // Never suppress Peaceful mode despawning
+        if (level.getDifficulty() == Difficulty.PEACEFUL) {
+            return;
+        }
+        // Preserve player-named entity protection
+        if (mob.hasCustomName()) {
+            event.setResult(MobDespawnEvent.Result.DENY);
+            return;
+        }
+        for (ServerPlayer player : level.players()) {
+            double dx = mob.getX() - player.getX();
+            double dz = mob.getZ() - player.getZ();
+            if ((dx * dx + dz * dz) <= CONTROLLED_DESPAWN_RADIUS_SQ) {
+                event.setResult(MobDespawnEvent.Result.DENY);
+                return;
+            }
+        }
+        // Beyond 160 horizontal blocks from all players: leave DEFAULT so vanilla checkDespawn() runs naturally
+    }
+
+    /**
+     * Tracks permanent entity removals (death or despawn/discard) separately from chunk unloads.
+     * Chunk unloads (UNLOADED_TO_CHUNK) must NOT remove members or refund cooldowns.
+     */
+    public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        if (!(event.getEntity() instanceof Mob mob)) {
+            return;
+        }
+        Entity.RemovalReason reason = mob.getRemovalReason();
+        if (reason == null || !reason.shouldDestroy()) {
+            // Chunk unload / player unload / dimension change: leave squad & scout membership intact
+            return;
+        }
+
+        UUID mobId = mob.getUUID();
+        RoamingEntityTracker.unregister(mobId);
+
+        boolean killed = (reason == Entity.RemovalReason.KILLED) || !mob.isAlive();
+        PatrolSquad squad = MOB_TO_SQUAD.remove(mobId);
+        if (squad != null) {
+            boolean emptied = squad.onMemberPermanentlyRemoved(mobId, killed);
+            if (emptied) {
+                long subKey = makeSubKey(squad.getRegionX(), squad.getRegionZ(), squad.getSubX(), squad.getSubZ());
+                retireSquad(level, subKey, squad, killed ? "casualties" : "despawned/discarded");
+            }
+        }
+
+        Long scoutRegionKey = SCOUT_UUID_TO_REGION_KEY.remove(mobId);
+        if (scoutRegionKey != null) {
+            ScoutEntry scoutEntry = ACTIVE_SCOUTS.get(scoutRegionKey);
+            if (scoutEntry != null && scoutEntry.scoutUuid.equals(mobId)) {
+                scoutEntry.retired = true;
+                ACTIVE_SCOUTS.remove(scoutRegionKey, scoutEntry);
+            }
+        }
+    }
+
+    /**
+     * Attaches or idempotently rehydrates SubregionPatrolGoal and patrol targeting goals
+     * after removing only conflicting random stroll goals.
+     */
+    public static void attachOrRehydratePatrolGoals(Mob mob, PatrolSquad squad, int offsetX, int offsetZ) {
+        mob.goalSelector.getAvailableGoals().removeIf(g ->
+                g.getGoal() instanceof WaterAvoidingRandomStrollGoal
+                        || g.getGoal() instanceof RandomStrollGoal);
+
+        boolean hasPatrolGoal = mob.goalSelector.getAvailableGoals().stream()
+                .anyMatch(g -> g.getGoal() instanceof SubregionPatrolGoal);
+        if (!hasPatrolGoal) {
+            mob.goalSelector.addGoal(2, new SubregionPatrolGoal(mob, squad, offsetX, offsetZ));
+        }
+
+        if (mob instanceof PathfinderMob pfm) {
+            boolean hasHurtBy = mob.targetSelector.getAvailableGoals().stream()
+                    .anyMatch(g -> g.getGoal() instanceof HurtByTargetGoal);
+            if (!hasHurtBy) {
+                mob.targetSelector.addGoal(1, new HurtByTargetGoal(pfm, Raider.class));
+            }
+        }
+
+        boolean hasPlayerTarget = mob.targetSelector.getAvailableGoals().stream()
+                .anyMatch(g -> g.getGoal() instanceof NearestAttackableTargetGoal<?>);
+        if (!hasPlayerTarget) {
+            mob.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, Player.class, true));
+        }
+    }
+
+    /**
+     * Handles EntityJoinLevelEvent validation and idempotent rehydration for Warfront
+     * patrol, scout, and roaming mobs.
+     *
+     * @return true if the entity is stale/expired/orphaned and must be rejected (cancelled & discarded).
+     */
+    public static boolean onManagedMobJoin(Mob mob, ServerLevel level) {
+        CompoundTag data = mob.getPersistentData();
+        if (data.getBoolean("warfront_garrison") || data.getBoolean("isMissionMob")) {
+            return false;
+        }
+
+        boolean isPatrol = data.getBoolean("isPatrolMob") || mob.getTags().contains("warfront_patrol");
+        boolean isScout = data.getBoolean("isScoutMob") || mob.getTags().contains("warfront_scout");
+        boolean isRoaming = data.getBoolean("warfront_roaming") || mob.getTags().contains("warfront_roaming");
+        if (!isPatrol && !isScout && !isRoaming) {
+            return false; // Case C: unrelated entity
+        }
+
+        if (level.getDifficulty() == Difficulty.PEACEFUL) {
+            return true;
+        }
+
+        // Case B check 1: Must belong to the current server/world session
+        if (!data.hasUUID("warfrontSession") || !SESSION_ID.equals(data.getUUID("warfrontSession"))) {
+            return true;
+        }
+
+        if (isPatrol) {
+            if (!data.hasUUID("squadId")
+                    || !data.contains("patrolOffsetX")
+                    || !data.contains("patrolOffsetZ")) {
+                return true;
+            }
+            UUID squadId = data.getUUID("squadId");
+            PatrolSquad squad = SQUAD_BY_ID.get(squadId);
+            if (squad == null || squad.isRetired() || !squad.containsMember(mob.getUUID())) {
+                return true;
+            }
+            if (!mob.isAlive()) {
+                return true;
+            }
+
+            // Case A: Valid current-session patrol member returning from chunk unload -> idempotently rehydrate
+            int offsetX = data.getInt("patrolOffsetX");
+            int offsetZ = data.getInt("patrolOffsetZ");
+            attachOrRehydratePatrolGoals(mob, squad, offsetX, offsetZ);
+            MOB_TO_SQUAD.put(mob.getUUID(), squad);
+            squad.onMemberLoaded();
+            Faction faction = Faction.byId(data.getInt("faction"));
+            RoamingEntityTracker.registerWandering(mob, squad.getRegionX(), squad.getRegionZ(), squad.getSubX(), squad.getSubZ(), faction);
+            return false;
+        }
+
+        if (isScout) {
+            if (!data.contains("originRegionX")
+                    || !data.contains("originRegionZ")
+                    || !data.contains("originSubX")
+                    || !data.contains("originSubZ")) {
+                return true;
+            }
+            int rx = data.getInt("originRegionX");
+            int rz = data.getInt("originRegionZ");
+            int sx = data.getInt("originSubX");
+            int sz = data.getInt("originSubZ");
+            long regionKey = makeRegionKey(rx, rz);
+            ScoutEntry entry = ACTIVE_SCOUTS.get(regionKey);
+            if (entry == null || entry.retired || !entry.scoutUuid.equals(mob.getUUID()) || !mob.isAlive()) {
+                return true;
+            }
+            entry.unloadedSinceGameTime = -1L;
+            SCOUT_UUID_TO_REGION_KEY.put(mob.getUUID(), regionKey);
+            Faction faction = Faction.byId(data.getInt("faction"));
+            RoamingEntityTracker.registerWandering(mob, rx, rz, sx, sz, faction);
+            return false;
+        }
+
+        // Current-session generic warfront_roaming entity (e.g., EnemyEncounterSpawner.spawnWanderingEncounter)
+        int rx = data.getInt("originRegionX");
+        int rz = data.getInt("originRegionZ");
+        int sx = data.getInt("originSubX");
+        int sz = data.getInt("originSubZ");
+        Faction faction = Faction.byId(data.getInt("faction"));
+        RoamingEntityTracker.registerWandering(mob, rx, rz, sx, sz, faction);
+        return false;
+    }
+
+    /**
+     * Called when a roaming patrol mob is discarded due to distance despawn (e.g. player moved >160m away).
+     * Removes the despawned member and refunds the subregion's spawn cooldown at most once when the squad retires
+     * without combat.
+     */
+    public static void notifySquadDistanceDespawned(ServerLevel level, UUID mobUuid, UUID squadId, int rx, int rz, int sx, int sz) {
         long subKey = makeSubKey(rx, rz, sx, sz);
-        List<PatrolSquad> squads = ACTIVE_PATROLS.get(subKey);
-        if (squads != null) {
-            for (PatrolSquad squad : squads) {
-                if (squad.getSquadId().equals(squadId)) {
-                    if (!squad.wasEngagedInCombat()) {
-                        LAST_SPAWN_TIME.remove(subKey);
-                        Warfront.LOGGER.debug("[PATROL] Squad {} distance-despawned without combat in Subregion ({}, {} - {}, {}). Cooldown refunded.",
-                                squadId, rx, rz, sx, sz);
-                    }
-                    break;
+        PatrolSquad squad = SQUAD_BY_ID.get(squadId);
+        if (squad != null) {
+            if (mobUuid != null) {
+                MOB_TO_SQUAD.remove(mobUuid, squad);
+                if (squad.onMemberPermanentlyRemoved(mobUuid, false)) {
+                    retireSquad(level, subKey, squad, "distance-despawned");
                 }
             }
         }
@@ -548,8 +1180,10 @@ public final class SubregionPatrolManager {
         // In Peaceful mode, suppress all patrol, scout, and reinforcement spawning and clean up tracking
         if (level.getDifficulty() == Difficulty.PEACEFUL) {
             if (!ACTIVE_PATROLS.isEmpty()) ACTIVE_PATROLS.clear();
+            if (!SQUAD_BY_ID.isEmpty()) SQUAD_BY_ID.clear();
             if (!MOB_TO_SQUAD.isEmpty()) MOB_TO_SQUAD.clear();
             if (!ACTIVE_SCOUTS.isEmpty()) ACTIVE_SCOUTS.clear();
+            if (!SCOUT_UUID_TO_REGION_KEY.isEmpty()) SCOUT_UUID_TO_REGION_KEY.clear();
             if (!PENDING_REINFORCEMENTS.isEmpty()) PENDING_REINFORCEMENTS.clear();
             if (!TERMINAL_PATROL_MOBS.isEmpty()) TERMINAL_PATROL_MOBS.clear();
             return;
@@ -627,7 +1261,6 @@ public final class SubregionPatrolManager {
                     RegionData regions = RegionData.get(level);
                     PatrolSquad spawned = spawnPatrolSquad(level, regions, task.rx, task.rz, task.sx, task.sz, Faction.PILLAGER_CONQUERORS);
                     if (spawned != null) {
-                        subSquads.add(spawned);
                         LAST_SPAWN_TIME.put(taskSubKey, gameTime);
                         dispatchSquadHoming(level, spawned, targetPlayer);
                         Warfront.LOGGER.info("[SCOUT REINFORCE] Spawned reinforcement squad {} against player {}",
@@ -650,25 +1283,52 @@ public final class SubregionPatrolManager {
 
         RegionData regions = RegionData.get(level);
 
-        // 1. Tick hold timers, enforce chase leashes, sync targets, and clean up empty squads
+        // 1. Evaluate squad lifecycle (loaded vs continuous unloaded expiry >= 600t), refresh cohesion, tick holds/leashes
         for (Map.Entry<Long, List<PatrolSquad>> entry : ACTIVE_PATROLS.entrySet()) {
             long subKey = entry.getKey();
             List<PatrolSquad> squads = entry.getValue();
-            squads.removeIf(squad -> {
-                if (squad.countLiving(level) == 0) {
-                    removeSquadMembersFromLookup(squad);
-                    if (!squad.wasEngagedInCombat() && level.getDifficulty() != Difficulty.PEACEFUL) {
-                        LAST_SPAWN_TIME.remove(subKey);
-                        Warfront.LOGGER.debug("[PATROL] Squad {} emptied without combat. Subregion cooldown refunded.", squad.getSquadId());
-                    }
-                    return true;
+            for (PatrolSquad squad : new ArrayList<>(squads)) {
+                if (squad.evaluateLifecycle(level, gameTime)) {
+                    retireSquad(level, subKey, squad,
+                            squad.getUnloadedSinceGameTime() >= 0L ? "unloaded-expired" : "empty");
+                    continue;
                 }
-                return false;
-            });
-            for (PatrolSquad squad : squads) {
+                squad.refreshCohesionState(level, gameTime);
                 squad.enforceChaseLeash(level, gameTime);
                 squad.tickHoldTimer(level);
                 squad.syncSquadTarget(level);
+            }
+        }
+
+        // 1b. Evaluate active region scouts for continuous unloaded expiry >= 600 ticks
+        for (Map.Entry<Long, ScoutEntry> scoutMapEntry : new ArrayList<>(ACTIVE_SCOUTS.entrySet())) {
+            long regionKey = scoutMapEntry.getKey();
+            ScoutEntry scoutEntry = scoutMapEntry.getValue();
+            Entity e = level.getEntity(scoutEntry.scoutUuid);
+            if (e instanceof PillagerScoutEntity scout) {
+                Entity.RemovalReason removalReason = scout.getRemovalReason();
+                if (!scout.isAlive() || (scout.isRemoved() && (removalReason == null || removalReason.shouldDestroy()))) {
+                    scoutEntry.retired = true;
+                    ACTIVE_SCOUTS.remove(regionKey, scoutEntry);
+                    SCOUT_UUID_TO_REGION_KEY.remove(scoutEntry.scoutUuid, regionKey);
+                } else {
+                    scoutEntry.unloadedSinceGameTime = -1L;
+                }
+            } else if (e == null) {
+                if (scoutEntry.unloadedSinceGameTime < 0L) {
+                    scoutEntry.unloadedSinceGameTime = gameTime;
+                }
+                if ((gameTime - scoutEntry.unloadedSinceGameTime) >= UNLOADED_EXPIRY_TICKS) {
+                    scoutEntry.retired = true;
+                    ACTIVE_SCOUTS.remove(regionKey, scoutEntry);
+                    SCOUT_UUID_TO_REGION_KEY.remove(scoutEntry.scoutUuid, regionKey);
+                    Warfront.LOGGER.debug("[SCOUT] Region scout {} retired after >= {} ticks continuously unloaded.",
+                            scoutEntry.scoutUuid, UNLOADED_EXPIRY_TICKS);
+                }
+            } else {
+                scoutEntry.retired = true;
+                ACTIVE_SCOUTS.remove(regionKey, scoutEntry);
+                SCOUT_UUID_TO_REGION_KEY.remove(scoutEntry.scoutUuid, regionKey);
             }
         }
 
@@ -777,7 +1437,6 @@ public final class SubregionPatrolManager {
                 if (lastSpawn == null || (gameTime - lastSpawn) >= cooldownTicks) {
                     PatrolSquad spawned = spawnPatrolSquad(level, regions, rx, rz, sx, sz, targetFaction);
                     if (spawned != null) {
-                        squads.add(spawned);
                         LAST_SPAWN_TIME.put(subKey, gameTime);
                         Warfront.LOGGER.info("[PATROL] Spawned squad {} in Subregion ({}, {} - {}, {}). Active squads: {}/{}",
                                 spawned.getSquadId(), rx, rz, sx, sz, squads.size(), maxSquads);
@@ -789,93 +1448,81 @@ public final class SubregionPatrolManager {
             }
         }
 
-        // 4. Autonomous Pillager Scout Spawning (1 per subregion, 5-minute cooldown)
+        // 4. Autonomous Pillager Scout Spawning (1 per region, 5-minute baseline / 3-minute terrain-accelerated cooldown)
+        Map<Long, List<int[]>> eligibleRegionsForScouts = new LinkedHashMap<>();
         for (int[] sub : nearbySubRegions.values()) {
             int rx = sub[0];
             int rz = sub[1];
             int sx = sub[2];
             int sz = sub[3];
+            if (isEligibleScoutSubRegion(regions, rx, rz, sx, sz)) {
+                eligibleRegionsForScouts.computeIfAbsent(makeRegionKey(rx, rz), k -> new ArrayList<>()).add(sub);
+            }
+        }
 
-            RegionData.SubRegionState state = regions.subRegionAt(rx, rz, sx, sz);
-            if (state.owner() != Faction.PILLAGER_CONQUERORS) {
-                continue; // Restrict strictly to pillager regions
+        for (Map.Entry<Long, List<int[]>> regEntry : eligibleRegionsForScouts.entrySet()) {
+            long regionKey = regEntry.getKey();
+            ScoutEntry existingScout = ACTIVE_SCOUTS.get(regionKey);
+            boolean scoutAlive = existingScout != null && !existingScout.retired;
+            if (scoutAlive) {
+                continue;
             }
 
-            // Suppress autonomous scout spawns inside Headquarters and Mega Base footprints
-            RegionData.Region scoutParentReg = regions.regionAt(rx, rz);
-            if (scoutParentReg.baseType() == BaseType.HEADQUARTERS || scoutParentReg.baseType() == BaseType.MEGA_BASE) {
-                int occupiedMask = MissionProfile.getOccupiedBaseSubRegionsMask(
-                        rx, rz, scoutParentReg.baseType(), scoutParentReg.baseAnchor());
-                int subBit = (sz & 1) * 2 + (sx & 1);
-                if (scoutParentReg.baseAnchor() == null || (occupiedMask & (1 << subBit)) != 0) {
-                    continue;
-                }
+            List<int[]> candidates = regEntry.getValue();
+            int[] chosenSub = candidates.get(level.getRandom().nextInt(candidates.size()));
+            int rx = chosenSub[0];
+            int rz = chosenSub[1];
+            int sx = chosenSub[2];
+            int sz = chosenSub[3];
+
+            Long lastSpawn = LAST_SCOUT_SPAWN_TIME.get(regionKey);
+            long minCooldown = 3L * 60L * 20L;
+            if (lastSpawn != null && (gameTime - lastSpawn) < minCooldown) {
+                continue;
+            }
+            long scoutCooldown = SCOUT_SPAWN_COOLDOWN_TICKS;
+            com.warfront.region.terrain.TerrainClassifier.SubRegionTerrainData subTerrain =
+                    com.warfront.region.terrain.TerrainClassifier.getSubRegionTerrain(level, rx, rz, sx, sz);
+            int subCenterCX = (rx * 8) + (sx * 4) + 2;
+            int subCenterCZ = (rz * 8) + (sz * 4) + 2;
+            int elevation = com.warfront.region.terrain.BiomeElevation.getChunkElevation(
+                    level, subCenterCX, subCenterCZ, com.warfront.region.generator.ProceduralRegionGenerator.sampleBiomeFast(level, subCenterCX * 16 + 8, level.getSeaLevel(), subCenterCZ * 16 + 8));
+            if (TerrainSpawnDoctrine.isScoutAcceleratedTerrain(subTerrain.primary(), elevation)) {
+                scoutCooldown = minCooldown; // 3 minutes = 3600 ticks in rugged / high elevation
             }
 
-            long subKey = makeSubKey(rx, rz, sx, sz);
-            UUID existingScoutId = ACTIVE_SCOUTS.get(subKey);
-            boolean scoutAlive = false;
-            if (existingScoutId != null) {
-                Entity e = level.getEntity(existingScoutId);
-                if (e instanceof PillagerScoutEntity scout && scout.isAlive()) {
-                    scoutAlive = true;
+            if (lastSpawn == null || (gameTime - lastSpawn) >= scoutCooldown) {
+                PillagerScoutEntity spawnedScout = spawnRegionScout(level, rx, rz, sx, sz);
+                if (spawnedScout != null) {
+                    LAST_SCOUT_SPAWN_TIME.put(regionKey, gameTime);
+                    Warfront.LOGGER.info("[SCOUT] Spawned autonomous region scout {} for Region ({}, {}) in Subregion ({}, {})",
+                            spawnedScout.getUUID(), rx, rz, sx, sz);
                 } else {
-                    ACTIVE_SCOUTS.remove(subKey);
-                }
-            }
-
-            if (!scoutAlive) {
-                Long lastSpawn = LAST_SCOUT_SPAWN_TIME.get(subKey);
-                long minCooldown = 3L * 60L * 20L;
-                if (lastSpawn != null && (gameTime - lastSpawn) < minCooldown) {
-                    continue;
-                }
-                long scoutCooldown = SCOUT_SPAWN_COOLDOWN_TICKS;
-                com.warfront.region.terrain.TerrainClassifier.SubRegionTerrainData subTerrain =
-                        com.warfront.region.terrain.TerrainClassifier.getSubRegionTerrain(level, rx, rz, sx, sz);
-                int subCenterCX = (rx * 8) + (sx * 4) + 2;
-                int subCenterCZ = (rz * 8) + (sz * 4) + 2;
-                int elevation = com.warfront.region.terrain.BiomeElevation.getChunkElevation(
-                        level, subCenterCX, subCenterCZ, com.warfront.region.generator.ProceduralRegionGenerator.sampleBiomeFast(level, subCenterCX * 16 + 8, level.getSeaLevel(), subCenterCZ * 16 + 8));
-                if (TerrainSpawnDoctrine.isScoutAcceleratedTerrain(subTerrain.primary(), elevation)) {
-                    scoutCooldown = minCooldown; // 3 minutes = 3600 ticks in rugged / high elevation
-                }
-
-                if (lastSpawn == null || (gameTime - lastSpawn) >= scoutCooldown) {
-                    PillagerScoutEntity spawnedScout = spawnSubregionScout(level, rx, rz, sx, sz);
-                    if (spawnedScout != null) {
-                        ACTIVE_SCOUTS.put(subKey, spawnedScout.getUUID());
-                        LAST_SCOUT_SPAWN_TIME.put(subKey, gameTime);
-                        Warfront.LOGGER.info("[SCOUT] Spawned autonomous scout {} in Subregion ({}, {} - {}, {})",
-                                spawnedScout.getUUID(), rx, rz, sx, sz);
-                    } else {
-                        LAST_SCOUT_SPAWN_TIME.put(subKey, gameTime - scoutCooldown + 200L);
-                    }
+                    LAST_SCOUT_SPAWN_TIME.put(regionKey, gameTime - scoutCooldown + 200L);
                 }
             }
         }
     }
 
-    private static PatrolSquad spawnPatrolSquad(
+    /**
+     * Generates a fresh roamer/patrol squad roster adhering to unified resistance-tier sizing,
+     * terrain doctrine weights, role caps, and Rifleman/Legionnaire quadratic upgrades.
+     * Returned mobs are positioned &amp; finalized cleanly without being added to the level yet.
+     */
+    public static List<Mob> generateRoamerSquadMobs(
             ServerLevel level,
             RegionData regions,
             int rx, int rz,
             int sx, int sz,
-            Faction faction) {
+            Faction faction,
+            BlockPos spawnOrigin,
+            int scatterRadius) {
 
-        if (level.getDifficulty() == Difficulty.PEACEFUL) {
-            return null;
+        if (level == null || spawnOrigin == null || level.getDifficulty() == Difficulty.PEACEFUL) {
+            return List.of();
         }
 
-        BlockPos spawnBorder = pickRandomBorderPoint(level, rx, rz, sx, sz);
-        if (spawnBorder == null) return null;
-
-        BlockPos destBorder = pickNextBorderWaypoint(level, rx, rz, sx, sz, spawnBorder);
-        if (destBorder == null) {
-            destBorder = spawnBorder;
-        }
-
-        float resistance = regions.calculateEffectiveResistance(rx, rz);
+        float resistance = (regions != null) ? regions.calculateEffectiveResistance(rx, rz) : 0.0F;
         EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
 
         // Size matches resistance tier (3 to 16 max)
@@ -893,18 +1540,17 @@ public final class SubregionPatrolManager {
         if (rolePool.isEmpty()) {
             rolePool = buildPatrolRolePool(faction, tier);
         }
-        if (rolePool.isEmpty()) return null;
+        if (rolePool.isEmpty()) {
+            return List.of();
+        }
 
-        UUID squadId = UUID.randomUUID();
-        PatrolSquad squad = new PatrolSquad(squadId, rx, rz, sx, sz, destBorder);
-
+        List<Mob> spawnedMobs = new ArrayList<>(squadSize);
         SquadUpgradeTracker upgradeTracker = SquadUpgradeTracker.forSquadSize(squadSize);
         boolean hasCommander = false;
         int eliteCount = 0;
         int rangedCount = 0;
         final int maxElites = 2;
         final int maxRanged = Math.max(1, (int) Math.ceil(squadSize * 0.55));
-        final int SCATTER = 3;
 
         for (int i = 0; i < squadSize; i++) {
             Object role = null;
@@ -921,7 +1567,6 @@ public final class SubregionPatrolManager {
                 role = rolePool.get(level.getRandom().nextInt(rolePool.size()));
                 if (role == PillagerEnemyRole.COMMANDER) {
                     if (hasCommander) {
-                        // Avoid redundant commanders
                         role = PillagerEnemyRole.FIGHTER;
                     } else {
                         hasCommander = true;
@@ -947,18 +1592,18 @@ public final class SubregionPatrolManager {
                 }
             }
 
-            // EXCLUSION: Never spawn scouts in patrol squads as requested
+            // EXCLUSION: Never spawn scouts in patrol squads
             if (role == PillagerEnemyRole.SCOUT) {
                 role = PillagerEnemyRole.FIGHTER;
             }
 
-            int spawnX = spawnBorder.getX() + level.getRandom().nextInt(2 * SCATTER + 1) - SCATTER;
-            int spawnZ = spawnBorder.getZ() + level.getRandom().nextInt(2 * SCATTER + 1) - SCATTER;
+            int spawnX = spawnOrigin.getX() + (scatterRadius > 0 ? level.getRandom().nextInt(2 * scatterRadius + 1) - scatterRadius : 0);
+            int spawnZ = spawnOrigin.getZ() + (scatterRadius > 0 ? level.getRandom().nextInt(2 * scatterRadius + 1) - scatterRadius : 0);
             int spawnY = EnemyEncounterSpawner.findDryLandSurfaceY(level, spawnX, spawnZ);
             if (spawnY == Integer.MIN_VALUE) {
-                spawnX = spawnBorder.getX();
-                spawnZ = spawnBorder.getZ();
-                spawnY = spawnBorder.getY();
+                spawnX = spawnOrigin.getX();
+                spawnZ = spawnOrigin.getZ();
+                spawnY = spawnOrigin.getY();
             }
 
             Entity entity = resolveEntity(faction, role, level, resistance, upgradeTracker);
@@ -967,43 +1612,83 @@ public final class SubregionPatrolManager {
             mob.moveTo(spawnX + 0.5D, spawnY, spawnZ + 0.5D, level.getRandom().nextFloat() * 360.0F, 0.0F);
             net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(
                     mob, level, level.getCurrentDifficultyAt(new BlockPos(spawnX, spawnY, spawnZ)), MobSpawnType.EVENT, null);
-            mob.setPersistenceRequired();
+            spawnedMobs.add(mob);
+        }
 
-            // Remove random wander goals so they adhere to squad patrolling
-            mob.goalSelector.getAvailableGoals().removeIf(g ->
-                    g.getGoal() instanceof net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal
-                    || g.getGoal() instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal);
+        return spawnedMobs;
+    }
 
+    private static PatrolSquad spawnPatrolSquad(
+            ServerLevel level,
+            RegionData regions,
+            int rx, int rz,
+            int sx, int sz,
+            Faction faction) {
+
+        if (level.getDifficulty() == Difficulty.PEACEFUL) {
+            return null;
+        }
+
+        BlockPos spawnBorder = pickRandomBorderPoint(level, rx, rz, sx, sz);
+        if (spawnBorder == null) return null;
+
+        BlockPos destBorder = pickNextBorderWaypoint(level, rx, rz, sx, sz, spawnBorder);
+        if (destBorder == null) {
+            destBorder = spawnBorder;
+        }
+
+        List<Mob> squadMobs = generateRoamerSquadMobs(level, regions, rx, rz, sx, sz, faction, spawnBorder, 3);
+        if (squadMobs.isEmpty()) {
+            return null;
+        }
+
+        long subKey = makeSubKey(rx, rz, sx, sz);
+        UUID squadId = UUID.randomUUID();
+        PatrolSquad squad = new PatrolSquad(squadId, rx, rz, sx, sz, destBorder);
+        // Pre-register squad BEFORE addFreshEntity so synchronous EntityJoinLevelEvent sees an active record
+        ACTIVE_PATROLS.computeIfAbsent(subKey, k -> new CopyOnWriteArrayList<>()).add(squad);
+        SQUAD_BY_ID.put(squadId, squad);
+
+        for (int i = 0; i < squadMobs.size(); i++) {
+            Mob mob = squadMobs.get(i);
             int[] offset = SQUAD_SPREAD_OFFSETS[i % SQUAD_SPREAD_OFFSETS.length];
+            attachOrRehydratePatrolGoals(mob, squad, offset[0], offset[1]);
 
-            // Add SubregionPatrolGoal
-            mob.goalSelector.addGoal(2, new SubregionPatrolGoal(mob, squad, offset[0], offset[1]));
+            // Populate identity tags, NBT, and squad membership BEFORE addFreshEntity fires EntityJoinLevelEvent
+            mob.addTag("warfront_patrol");
+            mob.addTag("warfront_squad_" + squadId);
+            CompoundTag data = mob.getPersistentData();
+            data.putBoolean("warfront_roaming", true);
+            data.putBoolean("isMissionMob", false);
+            data.putBoolean("isPatrolMob", true);
+            data.putUUID("squadId", squadId);
+            data.putUUID("warfrontSession", SESSION_ID);
+            data.putInt("patrolOffsetX", offset[0]);
+            data.putInt("patrolOffsetZ", offset[1]);
+            data.putInt("faction", faction.id());
+            data.putInt("originRegionX", rx);
+            data.putInt("originRegionZ", rz);
+            data.putInt("originSubX", sx);
+            data.putInt("originSubZ", sz);
 
-            // Add Player targeting goals (retaliation when hurt and sighting players, ignoring allied raiders)
-            if (mob instanceof net.minecraft.world.entity.PathfinderMob pfm) {
-                mob.targetSelector.addGoal(1, new HurtByTargetGoal(pfm, net.minecraft.world.entity.raid.Raider.class));
-            }
-            mob.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, Player.class, true));
-
+            squad.addMember(mob.getUUID());
             if (level.addFreshEntity(mob)) {
-                mob.addTag("warfront_patrol");
-                mob.addTag("warfront_squad_" + squadId);
-                mob.getPersistentData().putBoolean("warfront_roaming", true);
-                mob.getPersistentData().putBoolean("isMissionMob", false);
-                mob.getPersistentData().putBoolean("isPatrolMob", true);
-                mob.getPersistentData().putUUID("squadId", squadId);
-                mob.getPersistentData().putInt("faction", faction.id());
-                mob.getPersistentData().putInt("originRegionX", rx);
-                mob.getPersistentData().putInt("originRegionZ", rz);
-                mob.getPersistentData().putInt("originSubX", sx);
-                mob.getPersistentData().putInt("originSubZ", sz);
-
-                squad.addMember(mob.getUUID());
                 RoamingEntityTracker.registerWandering(mob, rx, rz, sx, sz, faction);
+            } else {
+                squad.removeMember(mob.getUUID());
             }
         }
 
-        return squad.countLiving(level) > 0 ? squad : null;
+        if (squad.countLiving(level) <= 0) {
+            squad.markRetired();
+            SQUAD_BY_ID.remove(squadId, squad);
+            List<PatrolSquad> subSquads = ACTIVE_PATROLS.get(subKey);
+            if (subSquads != null) {
+                subSquads.remove(squad);
+            }
+            return null;
+        }
+        return squad;
     }
 
     /**
@@ -1280,9 +1965,10 @@ public final class SubregionPatrolManager {
     }
 
     /**
-     * Spawns an autonomous Pillager Scout in the subregion independent of patrol squads.
+     * Spawns an autonomous Pillager Scout for the given region inside an eligible subregion,
+     * independent of patrol squads.
      */
-    private static PillagerScoutEntity spawnSubregionScout(ServerLevel level, int rx, int rz, int sx, int sz) {
+    private static PillagerScoutEntity spawnRegionScout(ServerLevel level, int rx, int rz, int sx, int sz) {
         if (level.getDifficulty() == Difficulty.PEACEFUL) {
             return null;
         }
@@ -1304,20 +1990,30 @@ public final class SubregionPatrolManager {
         net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(
                 scout, level, level.getCurrentDifficultyAt(new BlockPos(spawnX, spawnY, spawnZ)), MobSpawnType.EVENT, null);
 
-        if (level.addFreshEntity(scout)) {
-            scout.addTag("warfront_scout");
-            scout.getPersistentData().putBoolean("warfront_roaming", true);
-            scout.getPersistentData().putBoolean("isMissionMob", false);
-            scout.getPersistentData().putBoolean("isScoutMob", true);
-            scout.getPersistentData().putInt("faction", Faction.PILLAGER_CONQUERORS.id());
-            scout.getPersistentData().putInt("originRegionX", rx);
-            scout.getPersistentData().putInt("originRegionZ", rz);
-            scout.getPersistentData().putInt("originSubX", sx);
-            scout.getPersistentData().putInt("originSubZ", sz);
+        long regionKey = makeRegionKey(rx, rz);
+        ScoutEntry scoutEntry = new ScoutEntry(scout.getUUID(), rx, rz, sx, sz);
+        ACTIVE_SCOUTS.put(regionKey, scoutEntry);
+        SCOUT_UUID_TO_REGION_KEY.put(scout.getUUID(), regionKey);
 
+        scout.addTag("warfront_scout");
+        CompoundTag scoutData = scout.getPersistentData();
+        scoutData.putBoolean("warfront_roaming", true);
+        scoutData.putBoolean("isMissionMob", false);
+        scoutData.putBoolean("isScoutMob", true);
+        scoutData.putUUID("warfrontSession", SESSION_ID);
+        scoutData.putInt("faction", Faction.PILLAGER_CONQUERORS.id());
+        scoutData.putInt("originRegionX", rx);
+        scoutData.putInt("originRegionZ", rz);
+        scoutData.putInt("originSubX", sx);
+        scoutData.putInt("originSubZ", sz);
+
+        if (level.addFreshEntity(scout)) {
             RoamingEntityTracker.registerWandering(scout, rx, rz, sx, sz, Faction.PILLAGER_CONQUERORS);
             return scout;
         }
+        scoutEntry.retired = true;
+        ACTIVE_SCOUTS.remove(regionKey, scoutEntry);
+        SCOUT_UUID_TO_REGION_KEY.remove(scout.getUUID(), regionKey);
         return null;
     }
 }

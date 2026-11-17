@@ -2,10 +2,13 @@ package com.warfront.ai.goal;
 
 import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.entity.PillagerScoutEntity;
+import com.warfront.region.Faction;
+import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEncounterSpawner;
 import com.warfront.spawn.SubregionPatrolManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -13,20 +16,22 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 
 /**
  * AI Goal for Pillager Scout Reconnaissance:
  *
  * Behavior:
- *   1. Swiftly navigates through its assigned subregion (64×64 blocks) between strategic vantage waypoints.
+ *   1. Swiftly navigates through its assigned region (128×128 blocks) between strategic vantage waypoints.
  *   2. Every 20–30 seconds (or upon reaching a waypoint), stops and enters the "Look" state (~82 ticks / 4.125s).
  *   3. During "Look", the Scout raises its spyglass and scans the horizon with a 150-degree horizontal field of view.
  *   4. Taking damage during "Look" interrupts the scan immediately (Option 2A), drawing daggers without sounding the horn.
  *   5. If a player is detected within the 150° arc and 30-block range with line of sight at the conclusion of the look:
  *      - Enters Horn state (60 ticks / 3.0s).
  *      - Holds a Goat Horn and plays "Seek" (item.goat_horn.sound.2).
- *      - Calls SubregionPatrolManager to trigger coordinated squad reinforcements.
+ *      - Calls SubregionPatrolManager to trigger coordinated squad reinforcements in its current subregion.
  *      - Once the horn finishes, draws daggers and engages the player in melee combat to stall them (Option 1B).
  */
 public class ScoutReconGoal extends Goal {
@@ -97,7 +102,7 @@ public class ScoutReconGoal extends Goal {
         this.detectedPlayer = null;
         this.spottedPlayer = null;
         this.playerExposureTicks = 0;
-        pickNextSubregionWaypoint();
+        pickNextRegionWaypoint();
     }
 
     @Override
@@ -143,7 +148,7 @@ public class ScoutReconGoal extends Goal {
 
         // If arrived at waypoint before cooldown has expired, pick next waypoint to keep moving
         if (arrivedAtWaypoint) {
-            pickNextSubregionWaypoint();
+            pickNextRegionWaypoint();
         }
 
         if (this.scout.getNavigation().isDone() || this.moveTicks % 40 == 0) {
@@ -173,7 +178,7 @@ public class ScoutReconGoal extends Goal {
             this.lookCooldownTicks = LOOK_COOLDOWN_TICKS;
             this.spottedPlayer = null;
             this.playerExposureTicks = 0;
-            pickNextSubregionWaypoint();
+            pickNextRegionWaypoint();
             return;
         }
 
@@ -203,7 +208,7 @@ public class ScoutReconGoal extends Goal {
                 this.lookCooldownTicks = LOOK_COOLDOWN_TICKS;
                 this.spottedPlayer = null;
                 this.playerExposureTicks = 0;
-                pickNextSubregionWaypoint();
+                pickNextRegionWaypoint();
             }
         }
     }
@@ -216,8 +221,12 @@ public class ScoutReconGoal extends Goal {
         int sx = localX >= 64 ? 1 : 0;
         int sz = localZ >= 64 ? 1 : 0;
 
-        // If reinforcement call is currently on cooldown in this subregion, bypass horn alarm and directly engage/evade
-        if (SubregionPatrolManager.isReinforcementOnCooldown(this.scout.level().getGameTime(), rx, rz, sx, sz)) {
+        boolean canCallReinforcements = this.scout.level() instanceof ServerLevel sl
+                && RegionData.get(sl).subRegionAt(rx, rz, sx, sz).owner() == Faction.PILLAGER_CONQUERORS
+                && !SubregionPatrolManager.isReinforcementOnCooldown(this.scout.level().getGameTime(), rx, rz, sx, sz);
+
+        // If outside Pillager territory or reinforcement call is on cooldown in this subregion, bypass horn alarm and engage directly
+        if (!canCallReinforcements) {
             this.scout.getNavigation().stop();
             this.scout.setActionState(PillagerScoutEntity.ACTION_NONE, 0);
             this.scout.setDaggersDrawn(true);
@@ -347,18 +356,53 @@ public class ScoutReconGoal extends Goal {
         return closest;
     }
 
-    private void pickNextSubregionWaypoint() {
-        int rx = Math.floorDiv(this.scout.getBlockX(), 128);
-        int rz = Math.floorDiv(this.scout.getBlockZ(), 128);
-        int localX = Math.floorMod(this.scout.getBlockX(), 128);
-        int localZ = Math.floorMod(this.scout.getBlockZ(), 128);
-        int sx = localX >= 64 ? 1 : 0;
-        int sz = localZ >= 64 ? 1 : 0;
+    private void pickNextRegionWaypoint() {
+        CompoundTag data = this.scout.getPersistentData();
+        int curRx = Math.floorDiv(this.scout.getBlockX(), 128);
+        int curRz = Math.floorDiv(this.scout.getBlockZ(), 128);
+        int rx = data.contains("originRegionX") ? data.getInt("originRegionX") : curRx;
+        int rz = data.contains("originRegionZ") ? data.getInt("originRegionZ") : curRz;
 
-        int minX = rx * 128 + sx * 64 + 8;
-        int maxX = rx * 128 + sx * 64 + 56;
-        int minZ = rz * 128 + sz * 64 + 8;
-        int maxZ = rz * 128 + sz * 64 + 56;
+        int minX = rx * 128 + 8;
+        int maxX = rx * 128 + 120;
+        int minZ = rz * 128 + 8;
+        int maxZ = rz * 128 + 120;
+
+        if (this.scout.level() instanceof ServerLevel sl) {
+            RegionData regions = RegionData.get(sl);
+            List<int[]> eligible = new ArrayList<>(4);
+            for (int sx = 0; sx <= 1; sx++) {
+                for (int sz = 0; sz <= 1; sz++) {
+                    if (SubregionPatrolManager.isEligibleScoutSubRegion(regions, rx, rz, sx, sz)) {
+                        eligible.add(new int[]{sx, sz});
+                    }
+                }
+            }
+
+            if (!eligible.isEmpty()) {
+                int[] chosen;
+                boolean insideAssignedRegion = curRx == rx && curRz == rz;
+                if (eligible.size() > 1 && insideAssignedRegion) {
+                    int curSx = Math.floorMod(this.scout.getBlockX(), 128) >= 64 ? 1 : 0;
+                    int curSz = Math.floorMod(this.scout.getBlockZ(), 128) >= 64 ? 1 : 0;
+                    List<int[]> otherSubregions = new ArrayList<>(3);
+                    for (int[] s : eligible) {
+                        if (s[0] != curSx || s[1] != curSz) {
+                            otherSubregions.add(s);
+                        }
+                    }
+                    chosen = otherSubregions.isEmpty()
+                            ? eligible.get(this.scout.getRandom().nextInt(eligible.size()))
+                            : otherSubregions.get(this.scout.getRandom().nextInt(otherSubregions.size()));
+                } else {
+                    chosen = eligible.get(this.scout.getRandom().nextInt(eligible.size()));
+                }
+                minX = rx * 128 + chosen[0] * 64 + 8;
+                maxX = rx * 128 + chosen[0] * 64 + 56;
+                minZ = rz * 128 + chosen[1] * 64 + 8;
+                maxZ = rz * 128 + chosen[1] * 64 + 56;
+            }
+        }
 
         int targetX = minX + this.scout.getRandom().nextInt(Math.max(1, maxX - minX));
         int targetZ = minZ + this.scout.getRandom().nextInt(Math.max(1, maxZ - minZ));

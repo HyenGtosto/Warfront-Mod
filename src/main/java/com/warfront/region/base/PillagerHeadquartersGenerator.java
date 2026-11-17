@@ -53,6 +53,10 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
     public static final int HEIGHT = 26;
     private static final int MAX_FOUNDATION_DEPTH = 36;
     private static final int SET_BLOCK_FLAGS = Block.UPDATE_CLIENTS;
+    private static final int GATE_APRON_DEPTH = 3;
+    private static final int GATE_HALF_WIDTH = 2;
+    private static final int GATE_TERRACE_STEPS = 16;
+    private static final int WOOD_LEAF_CLEAR_RADIUS = 2;
 
     // Single canonical NBT template identifiers
     public static final ResourceLocation TEMPLATE_SHELL = ResourceLocation.fromNamespaceAndPath(
@@ -69,6 +73,7 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
     public static final Direction KEEP_INITIAL_FACING = Direction.SOUTH;
     public static final Direction INTEL_INITIAL_FACING = Direction.SOUTH;
     public static final Direction SUPPLY_INITIAL_FACING = Direction.SOUTH;
+    public static final Vec3i KEEP_SIZE = new Vec3i(36, 18, 38);
 
     @Override
     public int getSizeX() {
@@ -213,6 +218,61 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
             int baseOffsetZ = 6 + padZ;
             return shellBoxMin.offset(baseOffsetX, 0, baseOffsetZ);
         }
+    }
+
+    /**
+     * Resolves which courtyard wing holds the Commander's Keep for the HQ anchored at {@code anchor},
+     * using the exact same {@link MissionProfile#getHQWingContract} contract as structure placement:
+     * {@code Boolean.TRUE} for Slot A, {@code Boolean.FALSE} for Slot B, or {@code null} if this HQ
+     * omits Commander's Keep (Intel + Supplies wings only).
+     */
+    @Nullable
+    public static Boolean resolveKeepIsSlotA(@Nullable ServerLevel level, @Nullable BlockPos anchor) {
+        if (level == null || anchor == null) {
+            return null;
+        }
+        int rx = Math.floorDiv(anchor.getX(), RegionData.REGION_SIZE_BLOCKS);
+        int rz = Math.floorDiv(anchor.getZ(), RegionData.REGION_SIZE_BLOCKS);
+        MissionProfile.HQWingContract contract = MissionProfile.getHQWingContract(level.getSeed(), rx, rz, anchor);
+        int subABit = getSubABit(anchor);
+        int subBBit = getSubBBit(anchor);
+        if (contract.getTypeForBit(subABit) == MissionType.BASE_KILL_COMMANDER) {
+            return Boolean.TRUE;
+        }
+        if (contract.getTypeForBit(subBBit) == MissionType.BASE_KILL_COMMANDER) {
+            return Boolean.FALSE;
+        }
+        return null;
+    }
+
+    /**
+     * Returns the courtyard-facing entrance direction for a facility slot ({@code isSlotA} vs Slot B).
+     */
+    public static Direction getFacilityTargetFacing(boolean isEastWest, boolean isSlotA) {
+        if (isEastWest) {
+            return isSlotA ? Direction.SOUTH : Direction.NORTH;
+        } else {
+            return isSlotA ? Direction.EAST : Direction.WEST;
+        }
+    }
+
+    /**
+     * Computes the exact rotation of Commander's Keep when placed in {@code isSlotA} (Slot A vs Slot B).
+     */
+    public static Rotation getKeepRotation(BlockPos anchor, boolean isSlotA) {
+        boolean isEastWest = isEastWest(anchor);
+        return getRotationBetween(KEEP_INITIAL_FACING, getFacilityTargetFacing(isEastWest, isSlotA));
+    }
+
+    /**
+     * Computes the rotated origin of Commander's Keep when placed in {@code isSlotA} (Slot A vs Slot B).
+     */
+    public static BlockPos getKeepOrigin(BlockPos anchor, boolean isSlotA) {
+        boolean isEastWest = isEastWest(anchor);
+        BlockPos shellBoxMin = getShellBoxMin(anchor);
+        Rotation keepRot = getKeepRotation(anchor, isSlotA);
+        BlockPos keepBoxMin = getSlotBoxMin(shellBoxMin, isEastWest, isSlotA, KEEP_SIZE, keepRot);
+        return getRotatedOrigin(keepBoxMin, KEEP_SIZE, keepRot);
     }
 
     @Override
@@ -388,8 +448,8 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
             }
         }
 
-        // 4. Generate Adaptive Entrance Stairs for Suspended Entrances
-        generateAdaptiveStairs(level, anchor, baseY, isEastWest, null);
+        // 4. Synchronized Perimeter Stepped Terracing, Vegetation Clearance & Adaptive Entrance Stairs
+        applyPerimeterTerracingAndGateStairs(level, anchor, baseY, isEastWest, minX, maxX, minZ, maxZ, null);
 
         Warfront.LOGGER.info("[Warfront] Placed modular Pillager HQ at {} (Orientation: {}, ShellRot: {}, SlotA: {} [{}], SlotB: {} [{}])",
                 shellBoxMin, isEastWest ? "East-West" : "North-South", shellRot, missionA, slotARot, missionB, slotBRot);
@@ -576,6 +636,28 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
         return gates;
     }
 
+    /**
+     * Synchronizes 2-block perimeter wood/leaf clearance around HQ walls, Option G1 gate-origin
+     * stepped upward terrain carving (expanding from each gate front with 90-degree corners while
+     * preserving natural terrain blocks), and downward adaptive gate stair construction.
+     */
+    private void applyPerimeterTerracingAndGateStairs(
+            ServerLevel level,
+            BlockPos anchor,
+            int baseY,
+            boolean isEastWest,
+            int minX, int maxX, int minZ, int maxZ,
+            @Nullable Map<BlockPos, BlockState> pristineCollector
+    ) {
+        if (pristineCollector == null) {
+            clearPerimeterWoodAndLeaves(level, baseY, minX, maxX, minZ, maxZ);
+            for (HQGate gate : getHQGates(anchor, baseY, isEastWest)) {
+                clearGateOriginSteppedCarving(level, gate, baseY, minX, maxX, minZ, maxZ);
+            }
+        }
+        generateAdaptiveStairs(level, anchor, baseY, isEastWest, minX, maxX, minZ, maxZ, pristineCollector);
+    }
+
     private void generateAdaptiveStairs(
             ServerLevel level,
             BlockPos anchor,
@@ -583,16 +665,177 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
             boolean isEastWest,
             @Nullable Map<BlockPos, BlockState> pristineCollector
     ) {
+        int halfX = isEastWest ? 26 : 46;
+        int halfZ = isEastWest ? 46 : 26;
+        int minX = anchor.getX() - halfX;
+        int maxX = minX + (isEastWest ? 51 : 92);
+        int minZ = anchor.getZ() - halfZ;
+        int maxZ = minZ + (isEastWest ? 92 : 51);
+        generateAdaptiveStairs(level, anchor, baseY, isEastWest, minX, maxX, minZ, maxZ, pristineCollector);
+    }
+
+    private void generateAdaptiveStairs(
+            ServerLevel level,
+            BlockPos anchor,
+            int baseY,
+            boolean isEastWest,
+            int minX, int maxX, int minZ, int maxZ,
+            @Nullable Map<BlockPos, BlockState> pristineCollector
+    ) {
         List<HQGate> gates = getHQGates(anchor, baseY, isEastWest);
         for (HQGate gate : gates) {
-            buildAdaptiveStairsForGate(level, gate, baseY, pristineCollector);
+            buildAdaptiveStairsForGate(level, gate, baseY, minX, maxX, minZ, maxZ, pristineCollector);
         }
+    }
+
+    /**
+     * Deletes any wood or leaf blocks within the 2-block exterior perimeter of [minX..maxX, minZ..maxZ]
+     * without carving natural soil or stone terrain along side walls.
+     */
+    private void clearPerimeterWoodAndLeaves(
+            ServerLevel level,
+            int baseY,
+            int minX, int maxX, int minZ, int maxZ
+    ) {
+        int worldMaxY = level.getMaxBuildHeight() - 1;
+        int worldMinY = level.getMinBuildHeight() + 1;
+        int vegBottomY = Math.max(worldMinY, baseY - 12);
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+
+        for (int x = minX - WOOD_LEAF_CLEAR_RADIUS; x <= maxX + WOOD_LEAF_CLEAR_RADIUS; x++) {
+            for (int z = minZ - WOOD_LEAF_CLEAR_RADIUS; z <= maxZ + WOOD_LEAF_CLEAR_RADIUS; z++) {
+                int dx = Math.max(0, Math.max(minX - x, x - maxX));
+                int dz = Math.max(0, Math.max(minZ - z, z - maxZ));
+                int d = Math.max(dx, dz);
+                if (d == 0 || d > WOOD_LEAF_CLEAR_RADIUS) {
+                    continue;
+                }
+
+                mpos.set(x, baseY, z);
+                if (!level.hasChunkAt(mpos)) {
+                    continue;
+                }
+
+                int surfaceY = Math.max(
+                        level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z),
+                        level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z)
+                );
+                int vegTopY = Math.min(worldMaxY, Math.max(surfaceY + 2, baseY + HEIGHT + 6));
+                for (int y = vegBottomY; y <= vegTopY; y++) {
+                    mpos.setY(y);
+                    BlockState state = level.getBlockState(mpos);
+                    if (isWoodOrLeafBlock(state)) {
+                        level.setBlock(mpos, Blocks.AIR.defaultBlockState(), SET_BLOCK_FLAGS);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Carves Option G1 stepped upward terrain starting strictly from the front of a gate origin:
+     * - Gate-mouth pad (stepOut = 1..3, |lat| <= 2): flat at floorY = baseY (clears from baseY + 1 up).
+     * - Concentric rings k = 1..16 expanding outward & laterally with 90-degree corners:
+     *   floorY = baseY + k, leaving natural carved terrain intact while clearing overhangs/foliage above.
+     */
+    private void clearGateOriginSteppedCarving(
+            ServerLevel level,
+            HQGate gate,
+            int baseY,
+            int hqMinX, int hqMaxX, int hqMinZ, int hqMaxZ
+    ) {
+        BlockPos threshold = gate.thresholdCenter();
+        Direction outward = gate.outwardDir();
+        Direction left = gate.leftDir();
+        int maxStepOut = GATE_APRON_DEPTH + GATE_TERRACE_STEPS;
+        int maxLat = GATE_HALF_WIDTH + GATE_TERRACE_STEPS;
+        int worldMaxY = level.getMaxBuildHeight() - 1;
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+
+        for (int stepOut = 1; stepOut <= maxStepOut; stepOut++) {
+            for (int lat = -maxLat; lat <= maxLat; lat++) {
+                int k = Math.max(
+                        Math.max(0, stepOut - GATE_APRON_DEPTH),
+                        Math.max(0, Math.abs(lat) - GATE_HALF_WIDTH)
+                );
+                if (k > GATE_TERRACE_STEPS) {
+                    continue;
+                }
+
+                int wx = threshold.getX() + outward.getStepX() * stepOut + left.getStepX() * lat;
+                int wz = threshold.getZ() + outward.getStepZ() * stepOut + left.getStepZ() * lat;
+                if (wx >= hqMinX && wx <= hqMaxX && wz >= hqMinZ && wz <= hqMaxZ) {
+                    continue;
+                }
+
+                mpos.set(wx, baseY, wz);
+                if (!level.hasChunkAt(mpos)) {
+                    continue;
+                }
+
+                int targetFloorY = baseY + k;
+                int surfaceY = Math.max(
+                        level.getHeight(Heightmap.Types.MOTION_BLOCKING, wx, wz),
+                        level.getHeight(Heightmap.Types.WORLD_SURFACE, wx, wz)
+                );
+                int clearTopY = Math.min(worldMaxY, Math.max(surfaceY + 2, targetFloorY + 8));
+
+                for (int y = targetFloorY + 1; y <= clearTopY; y++) {
+                    mpos.setY(y);
+                    BlockState state = level.getBlockState(mpos);
+                    if (!state.isAir() && (state.getFluidState().isEmpty() || isWoodOrLeafBlock(state))) {
+                        level.setBlock(mpos, Blocks.AIR.defaultBlockState(), SET_BLOCK_FLAGS);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void clearWoodAndLeavesAroundStairColumn(
+            ServerLevel level,
+            int centerX, int centerZ,
+            int floorY,
+            int hqMinX, int hqMaxX, int hqMinZ, int hqMaxZ
+    ) {
+        int worldMaxY = level.getMaxBuildHeight() - 1;
+        int worldMinY = level.getMinBuildHeight() + 1;
+        int minVegY = Math.max(worldMinY, floorY - 4);
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+
+        for (int ox = -WOOD_LEAF_CLEAR_RADIUS; ox <= WOOD_LEAF_CLEAR_RADIUS; ox++) {
+            for (int oz = -WOOD_LEAF_CLEAR_RADIUS; oz <= WOOD_LEAF_CLEAR_RADIUS; oz++) {
+                int wx = centerX + ox;
+                int wz = centerZ + oz;
+                // Do not strip template blocks inside the HQ walls
+                if (wx >= hqMinX && wx <= hqMaxX && wz >= hqMinZ && wz <= hqMaxZ) {
+                    continue;
+                }
+                mpos.set(wx, floorY, wz);
+                if (!level.hasChunkAt(mpos)) {
+                    continue;
+                }
+                int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, wx, wz);
+                int maxVegY = Math.min(worldMaxY, Math.max(surfaceY + 2, floorY + 12));
+                for (int y = minVegY; y <= maxVegY; y++) {
+                    mpos.setY(y);
+                    BlockState state = level.getBlockState(mpos);
+                    if (isWoodOrLeafBlock(state)) {
+                        level.setBlock(mpos, Blocks.AIR.defaultBlockState(), SET_BLOCK_FLAGS);
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean isWoodOrLeafBlock(@Nullable BlockState state) {
+        return state != null && (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES) || state.is(BlockTags.WART_BLOCKS));
     }
 
     private void buildAdaptiveStairsForGate(
             ServerLevel level,
             HQGate gate,
             int baseY,
+            int hqMinX, int hqMaxX, int hqMinZ, int hqMaxZ,
             @Nullable Map<BlockPos, BlockState> pristineCollector
     ) {
         BlockPos threshold = gate.thresholdCenter();
@@ -647,9 +890,15 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
         for (int stepOut = 1; stepOut <= 3; stepOut++) {
             for (int lat = -1; lat <= 1; lat++) {
                 BlockPos padPos = threshold.relative(outward, stepOut).relative(left, lat);
+                if (pristineCollector == null && !level.hasChunkAt(padPos)) {
+                    continue;
+                }
                 setBlockOrCollect(level, padPos, cobble, pristineCollector);
                 for (int up = 1; up <= 4; up++) {
                     clearAir(level, padPos.above(up), pristineCollector);
+                }
+                if (pristineCollector == null) {
+                    clearWoodAndLeavesAroundStairColumn(level, padPos.getX(), padPos.getZ(), baseY, hqMinX, hqMaxX, hqMinZ, hqMaxZ);
                 }
 
                 // Stepped foundation beneath landing pad down to solid terrain
@@ -676,6 +925,9 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
 
             for (int stepOut = 1; stepOut <= 3; stepOut++) {
                 BlockPos treadPos = threshold.relative(outward, stepOut).relative(chosenSide, 1 + s);
+                if (pristineCollector == null && !level.hasChunkAt(treadPos)) {
+                    continue;
+                }
                 int groundY = getSolidTerrainSurfaceY(level, treadPos.getX(), treadPos.getZ(), stepY);
 
                 if (stepY > groundY) {
@@ -691,12 +943,18 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
                     for (int up = 1; up <= 4; up++) {
                         clearAir(level, stairPos.above(up), pristineCollector);
                     }
+                    if (pristineCollector == null) {
+                        clearWoodAndLeavesAroundStairColumn(level, stairPos.getX(), stairPos.getZ(), stepY, hqMinX, hqMaxX, hqMinZ, hqMaxZ);
+                    }
                 } else if (stepY == groundY || stepY == groundY + 1) {
                     // Smooth transition block to natural terrain
                     BlockPos transitionPos = new BlockPos(treadPos.getX(), stepY, treadPos.getZ());
                     setBlockOrCollect(level, transitionPos, cobble, pristineCollector);
                     for (int up = 1; up <= 4; up++) {
                         clearAir(level, transitionPos.above(up), pristineCollector);
+                    }
+                    if (pristineCollector == null) {
+                        clearWoodAndLeavesAroundStairColumn(level, transitionPos.getX(), transitionPos.getZ(), stepY, hqMinX, hqMaxX, hqMinZ, hqMaxZ);
                     }
                 }
             }

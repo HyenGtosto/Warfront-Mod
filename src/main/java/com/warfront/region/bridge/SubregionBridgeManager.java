@@ -651,7 +651,7 @@ public final class SubregionBridgeManager {
 
             // First true solid ground block encountered (dirt, stone, sand, gravel, clay, etc.)
             if (state.blocksMotion()) {
-                return y + 1; // Walkable surface is one block above the solid block
+                return y; // Solid ground surface block Y coordinate
             }
         }
 

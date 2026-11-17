@@ -8,6 +8,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
@@ -43,23 +44,23 @@ public final class EnemyEncounterSpawner {
         BlockPos groundPos = spawnPos.below();
         BlockPos headPos = spawnPos.above();
 
-        // Check ground block (must have solid non-liquid footing)
+        // Check ground block (must have solid non-liquid, non-powder-snow footing)
         FluidState groundFluid = level.getFluidState(groundPos);
         if (!groundFluid.isEmpty()) return false;
         BlockState groundState = level.getBlockState(groundPos);
-        if (groundState.isAir() || groundState.liquid()) return false;
+        if (groundState.isAir() || groundState.liquid() || groundState.is(Blocks.POWDER_SNOW)) return false;
 
-        // Check feet position (must not be in liquid or suffocating solid block)
+        // Check feet position (must not be in liquid, powder snow, or suffocating solid block)
         FluidState spawnFluid = level.getFluidState(spawnPos);
         if (!spawnFluid.isEmpty()) return false;
         BlockState spawnState = level.getBlockState(spawnPos);
-        if (spawnState.liquid() || spawnState.blocksMotion()) return false;
+        if (spawnState.liquid() || spawnState.blocksMotion() || spawnState.is(Blocks.POWDER_SNOW)) return false;
 
         // Check head position (clear headroom)
         FluidState headFluid = level.getFluidState(headPos);
         if (!headFluid.isEmpty()) return false;
         BlockState headState = level.getBlockState(headPos);
-        if (headState.liquid() || headState.blocksMotion()) return false;
+        if (headState.liquid() || headState.blocksMotion() || headState.is(Blocks.POWDER_SNOW)) return false;
 
         return true;
     }
@@ -177,21 +178,21 @@ public final class EnemyEncounterSpawner {
 
             if (entity instanceof Mob mob) {
                 net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(new BlockPos(spawnX, spawnY, spawnZ)), MobSpawnType.EVENT, null);
+                mob.addTag("warfront_roaming");
+                mob.getPersistentData().putBoolean("warfront_roaming", true);
+                mob.getPersistentData().putBoolean("isMissionMob", false);
+                mob.getPersistentData().putUUID("warfrontSession", SubregionPatrolManager.getSessionId());
+                mob.getPersistentData().putInt("originRegionX", regionX);
+                mob.getPersistentData().putInt("originRegionZ", regionZ);
+                mob.getPersistentData().putInt("originSubX", subX);
+                mob.getPersistentData().putInt("originSubZ", subZ);
+                mob.getPersistentData().putInt("faction", faction.id());
+                mob.getPersistentData().putString("targetRoleName", role.toString());
             }
 
             if (level.addFreshEntity(entity)) {
                 spawned++;
                 if (entity instanceof Mob mob) {
-                    mob.addTag("warfront_roaming");
-                    mob.getPersistentData().putBoolean("warfront_roaming", true);
-                    mob.getPersistentData().putBoolean("isMissionMob", false);
-                    mob.getPersistentData().putInt("originRegionX", regionX);
-                    mob.getPersistentData().putInt("originRegionZ", regionZ);
-                    mob.getPersistentData().putInt("originSubX", subX);
-                    mob.getPersistentData().putInt("originSubZ", subZ);
-                    mob.getPersistentData().putInt("faction", faction.id());
-                    mob.getPersistentData().putString("targetRoleName", role.toString());
-
                     RoamingEntityTracker.registerWandering(mob, regionX, regionZ, subX, subZ, faction);
                 }
             }
@@ -494,12 +495,6 @@ public final class EnemyEncounterSpawner {
             mob.moveTo(spawnX + 0.5D, spawnY, spawnZ + 0.5D, level.getRandom().nextFloat() * 360.0F, 0.0F);
             net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(new BlockPos(spawnX, spawnY, spawnZ)), MobSpawnType.EVENT, null);
 
-            // Configure AI goals:
-            // 1. Remove random wander goals so they don't wander randomly away from the march corridor
-            mob.goalSelector.getAvailableGoals().removeIf(g ->
-                    g.getGoal() instanceof net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal
-                    || g.getGoal() instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal);
-
             int[] offset = SQUAD_SPREAD_OFFSETS[i % SQUAD_SPREAD_OFFSETS.length];
             int mobDestX = destX + offset[0];
             int mobDestZ = destZ + offset[1];
@@ -509,27 +504,26 @@ public final class EnemyEncounterSpawner {
                 mobDestZ = destZ;
             }
 
-            // 2. Add Phase 1 (March to destination) and Phase 3 (Hold ground in 8x8 spread formation)
-            mob.goalSelector.addGoal(2, new com.warfront.ai.goal.AdvanceToLocationGoal(mob, mobDestX, mobDestZ, 0.7D));
-            mob.goalSelector.addGoal(3, new com.warfront.ai.goal.HoldGroundGoal(mob, mobDestX, mobDestZ));
+            // 1-3. Configure Attack Roamer goals via shared rehydration helper
+            AttackRoamerManager.attachOrRehydrateGoals(mob, mobDestX, mobDestZ);
 
-            // 3. Add Phase 2 (Target & attack players)
-            mob.targetSelector.addGoal(1, new net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal<>(
-                    mob, net.minecraft.world.entity.player.Player.class, true));
+            // Populate identity tags and NBT BEFORE addFreshEntity fires EntityJoinLevelEvent
+            mob.addTag("warfront_attack_roamer");
+            mob.addTag("warfront_squad_" + squadId);
+            mob.getPersistentData().putBoolean("warfront_roaming", true);
+            mob.getPersistentData().putBoolean("isMissionMob", false);
+            mob.getPersistentData().putBoolean("isAttackRoamer", true);
+            mob.getPersistentData().putUUID("squadId", squadId);
+            mob.getPersistentData().putUUID("warfrontSession", AttackRoamerManager.getSessionId());
+            mob.getPersistentData().putInt("destPosX", mobDestX);
+            mob.getPersistentData().putInt("destPosZ", mobDestZ);
+            mob.getPersistentData().putInt("originRegionX", regionX);
+            mob.getPersistentData().putInt("originRegionZ", regionZ);
+            mob.getPersistentData().putInt("faction", Faction.PILLAGER_CONQUERORS.id());
+            mob.getPersistentData().putString("targetRoleName", role.toString());
+            mob.getPersistentData().putLong("spawnGameTime", level.getGameTime());
 
             if (level.addFreshEntity(mob)) {
-                mob.addTag("warfront_attack_roamer");
-                mob.addTag("warfront_squad_" + squadId);
-                mob.getPersistentData().putBoolean("warfront_roaming", true);
-                mob.getPersistentData().putBoolean("isMissionMob", false);
-                mob.getPersistentData().putBoolean("isAttackRoamer", true);
-                mob.getPersistentData().putUUID("squadId", squadId);
-                mob.getPersistentData().putInt("originRegionX", regionX);
-                mob.getPersistentData().putInt("originRegionZ", regionZ);
-                mob.getPersistentData().putInt("faction", Faction.PILLAGER_CONQUERORS.id());
-                mob.getPersistentData().putString("targetRoleName", role.toString());
-                mob.getPersistentData().putLong("spawnGameTime", level.getGameTime());
-
                 spawnedMobs.add(mob);
             }
         }

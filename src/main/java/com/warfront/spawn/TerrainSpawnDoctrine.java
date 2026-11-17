@@ -226,32 +226,9 @@ public final class TerrainSpawnDoctrine {
 
         switch (type) {
             case SUPPLY_CONVOY -> {
-                terrainMult = switch (terrain) {
-                    case PLAINS -> 1.6;
-                    case SAVANNA -> 1.5;
-                    case DESERT -> 1.4;
-                    case FOREST -> 1.1;
-                    case HILLS -> 0.4;
-                    case SWAMP -> 0.2;
-                    case RIVER -> 0.3;
-                    case MOUNTAIN -> 0.1;
-                    case OCEAN -> 0.0;
-                    default -> 0.8;
-                };
+                terrainMult = (terrain == TerrainType.PLAINS || terrain == TerrainType.SAVANNA) ? 2.5 : 0.0;
                 if (elevation >= 150) terrainMult = 0.0;
                 else if (elevation >= 115) terrainMult *= 0.2;
-            }
-            case SCOUT_NETWORK -> {
-                terrainMult = switch (terrain) {
-                    case MOUNTAIN -> 3.0;
-                    case HILLS -> 2.5;
-                    case BADLANDS -> 2.2;
-                    case FOREST, TAIGA -> 1.5;
-                    case PLAINS -> 0.5;
-                    case SWAMP -> 0.4;
-                    default -> 1.0;
-                };
-                if (elevation >= 95) terrainMult *= 2.0;
             }
             case WAR_HORN_RELAY -> {
                 terrainMult = switch (terrain) {
@@ -295,16 +272,6 @@ public final class TerrainSpawnDoctrine {
                 };
                 if (elevation >= 140) terrainMult *= 0.3;
             }
-            case FORWARD_OUTPOST -> {
-                terrainMult = switch (terrain) {
-                    case RIVER -> 2.0;
-                    case HILLS -> 1.8;
-                    case PLAINS -> 1.2;
-                    case OCEAN -> 0.2;
-                    case SWAMP -> 0.5;
-                    default -> 1.0;
-                };
-            }
             case KILL_COUNT -> {
                 terrainMult = switch (terrain) {
                     case JUNGLE -> 1.6;
@@ -320,7 +287,7 @@ public final class TerrainSpawnDoctrine {
                 terrainMult = (terrain == TerrainType.MOUNTAIN || terrain == TerrainType.HILLS) ? 2.5 : 0.0;
                 if (terrainMult > 0 && elevation >= 95) terrainMult *= 1.2;
             }
-            case FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH, FOREST_CANOPY_BLINDS, FOREST_COMMAND_CAMP -> {
+            case FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH, FOREST_CANOPY_BLINDS -> {
                 terrainMult = (terrain == TerrainType.FOREST || terrain == TerrainType.TAIGA) ? 2.5 : 0.0;
             }
             case SWAMP_STRANDED_BARGE, SWAMP_FUEL_STILL, SWAMP_STILT_REDOUBT, SWAMP_IRONCLAD_HOLD -> {
@@ -329,7 +296,7 @@ public final class TerrainSpawnDoctrine {
             case DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT, BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT -> {
                 terrainMult = (terrain == TerrainType.DESERT || terrain == TerrainType.BADLANDS) ? 2.5 : 0.0;
             }
-            case PLAINS_SCOUT_PADDOCK, PLAINS_SIGNAL_MAST, PLAINS_TRENCH_REDOUBT, PLAINS_FIELD_COMMAND -> {
+            case PLAINS_SCOUT_PADDOCK, PLAINS_TRENCH_REDOUBT -> {
                 terrainMult = (terrain == TerrainType.PLAINS || terrain == TerrainType.SAVANNA) ? 2.5 : 0.0;
             }
             case TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST, TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT -> {
@@ -370,15 +337,6 @@ public final class TerrainSpawnDoctrine {
                 variations = new int[]{40, 45, 50};
             }
             return variations[(int) ((countHash & 0x7FFFFFFFFFFFFFFFL) % variations.length)];
-        }
-
-        if (type == MissionType.SCOUT_NETWORK) {
-            // Mountainous or high terrain provides more ridge positions for nests
-            if (terrain == TerrainType.MOUNTAIN || terrain == TerrainType.HILLS || terrain == TerrainType.BADLANDS || elevation >= 95) {
-                return 3 + (int) ((countHash & 0x7FFFFFFFFFFFFFFFL) % 2); // 3 or 4 nests
-            } else {
-                return 2 + (int) ((countHash & 0x7FFFFFFFFFFFFFFFL) % 2); // 2 or 3 nests
-            }
         }
 
         if (type == MissionType.ARTILLERY_BATTERY) {

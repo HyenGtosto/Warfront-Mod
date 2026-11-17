@@ -154,7 +154,7 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
 
     private void rearmWarDesks(ServerLevel level, BlockPos anchor) {
         if (level == null || anchor == null) return;
-        for (BlockPos deskPos : getKeepWarDeskPositions(anchor)) {
+        for (BlockPos deskPos : getKeepWarDeskPositions(level, anchor)) {
             if (level.hasChunkAt(deskPos)) {
                 SalvageMachineryBlock.rearm(level, deskPos);
             }
@@ -163,34 +163,36 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
 
     private void disarmWarDesks(ServerLevel level, BlockPos anchor) {
         if (level == null || anchor == null) return;
-        for (BlockPos deskPos : getKeepWarDeskPositions(anchor)) {
+        for (BlockPos deskPos : getKeepWarDeskPositions(level, anchor)) {
             if (level.hasChunkAt(deskPos)) {
                 SalvageMachineryBlock.disarm(level, deskPos);
             }
         }
     }
 
-    public static List<BlockPos> getKeepWarDeskPositions(BlockPos anchor) {
-        boolean isEastWest = PillagerHeadquartersGenerator.isEastWest(anchor);
-        BlockPos shellBoxMin = PillagerHeadquartersGenerator.getShellBoxMin(anchor);
-        Direction targetSlotAFacing = isEastWest ? Direction.SOUTH : Direction.EAST;
-        Rotation slotARot = PillagerHeadquartersGenerator.getRotationBetween(
-                PillagerHeadquartersGenerator.KEEP_INITIAL_FACING, targetSlotAFacing);
-        BlockPos slotABoxMin = PillagerHeadquartersGenerator.getSlotBoxMin(
-                shellBoxMin, isEastWest, true, PillagerHQGarrisonDefinition.KEEP_SIZE, slotARot);
-        BlockPos slotAOrigin = PillagerHeadquartersGenerator.getRotatedOrigin(
-                slotABoxMin, PillagerHQGarrisonDefinition.KEEP_SIZE, slotARot);
+    public static List<BlockPos> getKeepWarDeskPositions(ServerLevel level, BlockPos anchor) {
+        Boolean resolvedIsSlotA = PillagerHeadquartersGenerator.resolveKeepIsSlotA(level, anchor);
+        if (level != null && resolvedIsSlotA == null) {
+            return List.of();
+        }
+        boolean isSlotA = (resolvedIsSlotA == null) || resolvedIsSlotA;
+        Rotation keepRot = PillagerHeadquartersGenerator.getKeepRotation(anchor, isSlotA);
+        BlockPos keepOrigin = PillagerHeadquartersGenerator.getKeepOrigin(anchor, isSlotA);
 
         List<BlockPos> desks = new ArrayList<>();
         // War Desks in Keep are at local X=[6..8], Y=9, Z=[11..12]
         for (int lx = 6; lx <= 8; lx++) {
             for (int lz = 11; lz <= 12; lz++) {
                 BlockPos local = new BlockPos(lx, 9, lz);
-                BlockPos world = slotAOrigin.offset(StructureTemplate.transform(local, Mirror.NONE, slotARot, BlockPos.ZERO));
+                BlockPos world = keepOrigin.offset(StructureTemplate.transform(local, Mirror.NONE, keepRot, BlockPos.ZERO));
                 desks.add(world.immutable());
             }
         }
         return desks;
+    }
+
+    public static List<BlockPos> getKeepWarDeskPositions(BlockPos anchor) {
+        return getKeepWarDeskPositions(null, anchor);
     }
 
     @Override

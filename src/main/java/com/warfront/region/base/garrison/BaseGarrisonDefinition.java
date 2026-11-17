@@ -28,6 +28,26 @@ public interface BaseGarrisonDefinition {
     BlockPos getSlotSpawnPos(BlockPos anchor, int slotIndex);
 
     /**
+     * Level-aware spawn / guard location for structures whose wing layout depends on world seed.
+     */
+    default BlockPos getSlotSpawnPos(ServerLevel level, BlockPos anchor, int slotIndex) {
+        return getSlotSpawnPos(anchor, slotIndex);
+    }
+
+    /**
+     * Whether this slot is active for the specific placed structure instance (e.g. an HQ without a Keep wing).
+     */
+    default boolean isSlotApplicable(ServerLevel level, BlockPos anchor, int slotIndex) {
+        return true;
+    }
+
+    /**
+     * Re-attaches persistent AI guard/patrol goals after a chunk unload/reload cycle.
+     */
+    default void rehydrateGoals(ServerLevel level, Mob mob, BlockPos anchor, int slotIndex) {
+    }
+
+    /**
      * Instantiates and prepares the entity for this slot (without adding to level).
      */
     @Nullable

@@ -557,7 +557,7 @@ public final class RegionMapScreen extends Screen {
                     selectedRegion.regionX(), selectedRegion.regionZ(),
                     enemyFaction, selectedRegion.baseType(),
                     selectedRegion.resistance(), selectedRegion.stability(),
-                    selectedRegion.missionSeed(), selectedRegion.baseAnchor(), isDefense);
+                    selectedRegion.missionSeed(), selectedRegion.baseSeed(), selectedRegion.baseAnchor(), isDefense);
 
             boolean isArmyRegion = selectedRegion.hasArmy() && selectedRegion.baseType() == com.warfront.region.BaseType.NONE;
 
@@ -668,7 +668,7 @@ public final class RegionMapScreen extends Screen {
                         selectedRegion.regionX(), selectedRegion.regionZ(),
                         selectedRegion.owner(), selectedRegion.baseType(),
                         selectedRegion.resistance(), selectedRegion.stability(),
-                        selectedRegion.missionSeed(), selectedRegion.baseAnchor());
+                        selectedRegion.missionSeed(), selectedRegion.baseSeed(), selectedRegion.baseAnchor(), false);
 
                 for (int i = 0; i < 4; i++) {
                     state.setSubRegionMissionToggled(i, false);

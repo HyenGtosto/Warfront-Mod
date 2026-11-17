@@ -6,9 +6,7 @@ import com.warfront.mission.biome.MountainMissionsHandler;
 import com.warfront.mission.biome.PlainsMissionsHandler;
 import com.warfront.mission.biome.SwampMissionsHandler;
 import com.warfront.mission.biome.TundraMissionsHandler;
-import com.warfront.mission.easy.ForwardOutpostMissionHandler;
 import com.warfront.mission.easy.ForwardPatrolMissionHandler;
-import com.warfront.mission.easy.ScoutNetworkMissionHandler;
 import com.warfront.mission.easy.SupplyConvoyMissionHandler;
 
 import java.util.EnumMap;
@@ -28,8 +26,6 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.KILL_COUNT, KillCountMissionHandler.getInstance());
         HANDLERS.put(MissionType.FORWARD_PATROL, ForwardPatrolMissionHandler.getInstance());
         HANDLERS.put(MissionType.SUPPLY_CONVOY, SupplyConvoyMissionHandler.getInstance());
-        HANDLERS.put(MissionType.FORWARD_OUTPOST, ForwardOutpostMissionHandler.getInstance());
-        HANDLERS.put(MissionType.SCOUT_NETWORK, ScoutNetworkMissionHandler.getInstance());
 
         // Base Outpost & Headquarters Mission Handlers
         HANDLERS.put(MissionType.OUTPOST_DESTROY_BUILDING, com.warfront.mission.base.OutpostDestructionMissionHandler.getInstance());
@@ -58,7 +54,6 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.FOREST_LOGGING_DEPOT, ForestMissionsHandler.getInstance());
         HANDLERS.put(MissionType.FOREST_HUNTING_STASH, ForestMissionsHandler.getInstance());
         HANDLERS.put(MissionType.FOREST_CANOPY_BLINDS, ForestMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.FOREST_COMMAND_CAMP, ForestMissionsHandler.getInstance());
 
         HANDLERS.put(MissionType.SWAMP_STRANDED_BARGE, SwampMissionsHandler.getInstance());
         HANDLERS.put(MissionType.SWAMP_FUEL_STILL, SwampMissionsHandler.getInstance());
@@ -71,9 +66,7 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.DESERT_CANYON_STRONGPOINT, DesertMissionsHandler.getInstance());
 
         HANDLERS.put(MissionType.PLAINS_SCOUT_PADDOCK, PlainsMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.PLAINS_SIGNAL_MAST, PlainsMissionsHandler.getInstance());
         HANDLERS.put(MissionType.PLAINS_TRENCH_REDOUBT, PlainsMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.PLAINS_FIELD_COMMAND, PlainsMissionsHandler.getInstance());
 
         HANDLERS.put(MissionType.TUNDRA_SUPPLY_CACHE, TundraMissionsHandler.getInstance());
         HANDLERS.put(MissionType.TUNDRA_FROZEN_WATCHPOST, TundraMissionsHandler.getInstance());

@@ -21,14 +21,8 @@ public enum MissionType {
     /** Forward Patrol: Disrupt a light reconnaissance patrol operating near the frontline. */
     FORWARD_PATROL(ObjectiveType.ELIMINATE_TARGETS),
 
-    /** Supply Convoy: Intercept logistical supply pack moving between hostile positions. */
+    /** Supply Convoy: Intercept logistical supply pack moving between hostile positions (Open Grasslands). */
     SUPPLY_CONVOY(ObjectiveType.INTERCEPT),
-
-    /** Forward Outpost: Demolish an entrenched forward scouting watchpost. */
-    FORWARD_OUTPOST(ObjectiveType.DESTROY_STRUCTURE),
-
-    /** Scout Network: Neutralize multiple forward observation posts before intelligence reaches high command. */
-    SCOUT_NETWORK(ObjectiveType.DESTROY_OBJECTIVES),
 
     // ==========================================
     // Biome-Specific Easy Mission Types (< 50% Resistance)
@@ -59,9 +53,6 @@ public enum MissionType {
 
     /** Forward Scout Paddock: Plains scout staging paddock and logistics carts. */
     PLAINS_SCOUT_PADDOCK(ObjectiveType.DESTROY_OBJECTIVES),
-
-    /** Frontier Signal Mast: Grassland boundary signal pole. */
-    PLAINS_SIGNAL_MAST(ObjectiveType.DESTROY_STRUCTURE),
 
     /** Icefield Supply Cache: Snow-covered arctic supply depot. */
     TUNDRA_SUPPLY_CACHE(ObjectiveType.DESTROY_OBJECTIVES),
@@ -99,9 +90,6 @@ public enum MissionType {
     /** Canopy Sniping Blinds: Woodland camp with elevated tree blinds and snipers. */
     FOREST_CANOPY_BLINDS(ObjectiveType.DESTROY_STRUCTURE),
 
-    /** Forest Command Camp: Entrenched forest camp and commander. */
-    FOREST_COMMAND_CAMP(ObjectiveType.ELIMINATE_LEADER),
-
     /** Mangrove Stilt Redoubt: Elevated swamp stilt outpost over murky water. */
     SWAMP_STILT_REDOUBT(ObjectiveType.DESTROY_STRUCTURE),
 
@@ -116,9 +104,6 @@ public enum MissionType {
 
     /** Trenched Field Redoubt: Plains zig-zag trench system with mortar dugout. */
     PLAINS_TRENCH_REDOUBT(ObjectiveType.DESTROY_STRUCTURE),
-
-    /** Forward Field Command: Fortified plains command encampment and officer. */
-    PLAINS_FIELD_COMMAND(ObjectiveType.ELIMINATE_LEADER),
 
     /** Frostbite Mortar Pit: Arctic snow revetment mortar pit. */
     TUNDRA_MORTAR_PIT(ObjectiveType.DESTROY_OBJECTIVES),
@@ -225,12 +210,12 @@ public enum MissionType {
      */
     public boolean isEasy() {
         return switch (this) {
-            case FORWARD_PATROL, SUPPLY_CONVOY, FORWARD_OUTPOST, SCOUT_NETWORK,
+            case FORWARD_PATROL, SUPPLY_CONVOY,
                  MOUNTAIN_LOOKOUT_POST, MOUNTAIN_PASS_BARRICADE,
                  FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH,
                  SWAMP_STRANDED_BARGE, SWAMP_FUEL_STILL,
                  DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT,
-                 PLAINS_SCOUT_PADDOCK, PLAINS_SIGNAL_MAST,
+                 PLAINS_SCOUT_PADDOCK,
                  TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST -> true;
             default -> false;
         };
@@ -243,10 +228,10 @@ public enum MissionType {
         return switch (this) {
             case STRONGPOINT_ASSAULT, OFFICER_HUNT, ARTILLERY_BATTERY, CUT_THE_SUPPLY_LINE, WAR_HORN_RELAY,
                  MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY,
-                 FOREST_CANOPY_BLINDS, FOREST_COMMAND_CAMP,
+                 FOREST_CANOPY_BLINDS,
                  SWAMP_STILT_REDOUBT, SWAMP_IRONCLAD_HOLD,
                  BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT,
-                 PLAINS_TRENCH_REDOUBT, PLAINS_FIELD_COMMAND,
+                 PLAINS_TRENCH_REDOUBT,
                  TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT -> true;
             default -> false;
         };

@@ -28,6 +28,15 @@ public class AdvanceToLocationGoal extends Goal {
     private final int targetZ;
     private final double speedModifier;
     private int repathCooldownTicks = 0;
+    private long bridgeBlacklistUntil = 0L;
+    private int bridgeStuckTicks = 0;
+    private double lastApproachDistSq = Double.MAX_VALUE;
+    private int bridgeCheckCooldown = 0;
+    private boolean bridgePathfindableCached = true;
+    private boolean crossingBridge = false;
+    private int lastNavX = 0;
+    private int lastNavY = -1;
+    private int lastNavZ = 0;
 
     public static final double ARRIVAL_DIST_SQ = 4.0D * 4.0D; // 16.0 blocks squared
 
@@ -64,6 +73,32 @@ public class AdvanceToLocationGoal extends Goal {
 
     @Override
     public void tick() {
+        if (mob.level() instanceof ServerLevel sl) {
+            long gameTime = sl.getGameTime();
+            // Bridge navigation stuck watchdog: trigger blacklist if mob makes no progress for 3s (60 ticks)
+            if (crossingBridge && !mob.isInWater()) {
+                double currentDistSq = mob.distanceToSqr(lastNavX + 0.5D, (lastNavY != -1 ? lastNavY : mob.getY()), lastNavZ + 0.5D);
+                if (lastApproachDistSq - currentDistSq < 0.25D) {
+                    bridgeStuckTicks++;
+                    if (bridgeStuckTicks >= 60) {
+                        bridgeBlacklistUntil = gameTime + 900L;
+                        bridgeStuckTicks = 0;
+                        lastApproachDistSq = Double.MAX_VALUE;
+                        crossingBridge = false;
+                        mob.getNavigation().stop();
+                        repathCooldownTicks = 0;
+                        return;
+                    }
+                } else {
+                    bridgeStuckTicks = 0;
+                    lastApproachDistSq = currentDistSq;
+                }
+            } else {
+                bridgeStuckTicks = 0;
+                lastApproachDistSq = Double.MAX_VALUE;
+            }
+        }
+
         if (--repathCooldownTicks <= 0 || mob.getNavigation().isDone()) {
             repathCooldownTicks = 20 + mob.getRandom().nextInt(15);
             navigateToTarget();
@@ -72,28 +107,73 @@ public class AdvanceToLocationGoal extends Goal {
 
     private void navigateToTarget() {
         int navX = targetX;
+        int navY = -1;
         int navZ = targetZ;
+        crossingBridge = false;
 
         SubregionBridge bridge = SubregionBridgeManager.getBridgeAt(mob.level(), mob.blockPosition());
-        if (bridge != null && mob.level() instanceof ServerLevel sl && bridge.isIntact(sl) && bridge.isOppositeSides(mob.getX(), mob.getZ(), targetX, targetZ)) {
-            BlockPos approach = bridge.getApproachPos(mob.getX(), mob.getZ());
-            BlockPos anchor = bridge.centerAnchor();
-            BlockPos exit = bridge.getExitPos(mob.getX(), mob.getZ());
+        if (bridge != null && mob.level() instanceof ServerLevel sl) {
+            long gameTime = sl.getGameTime();
+            if (gameTime < bridgeBlacklistUntil) {
+                crossingBridge = false;
+            } else if (bridge.isUnderBridge(mob.getX(), mob.getY(), mob.getZ()) && mob.isInWater()) {
+                BlockPos escapePos = bridge.getChannelEscapePos(mob.getX(), mob.getY(), mob.getZ());
+                navX = escapePos.getX();
+                navY = escapePos.getY();
+                navZ = escapePos.getZ();
+                crossingBridge = false;
+            } else if (bridge.isOppositeSides(mob.getX(), mob.getZ(), targetX, targetZ)) {
+                if (--bridgeCheckCooldown <= 0) {
+                    bridgeCheckCooldown = 20;
+                    bridgePathfindableCached = bridge.isPathfindable(sl);
+                }
+                if (bridgePathfindableCached) {
+                    crossingBridge = true;
+                    BlockPos inlandApron = bridge.getInlandApronPos(mob.getX(), mob.getZ(), 2);
+                    BlockPos approach = bridge.getApproachPos(mob.getX(), mob.getZ());
+                    BlockPos anchor = bridge.centerAnchor();
+                    BlockPos exit = bridge.getExitPos(mob.getX(), mob.getZ());
+                    BlockPos exitApron = bridge.getInlandExitApronPos(mob.getX(), mob.getZ(), 2);
 
-            double distToApproachSq = mob.distanceToSqr(approach.getX() + 0.5D, approach.getY(), approach.getZ() + 0.5D);
-            double distToAnchorSq = mob.distanceToSqr(anchor.getX() + 0.5D, anchor.getY(), anchor.getZ() + 0.5D);
+                    boolean onDeck = bridge.isOnBridgeDeck(mob.getX(), mob.getY(), mob.getZ());
+                    boolean isApproachSide = bridge.isSameSideAsApproach(mob.getX(), mob.getZ(), approach);
 
-            if (!bridge.isOnBridgeDeck(mob.getX(), mob.getZ()) && distToApproachSq > 9.0D) {
-                navX = approach.getX();
-                navZ = approach.getZ();
-            } else if (distToAnchorSq > 4.0D && bridge.isSameSideAsApproach(mob.getX(), mob.getZ(), approach)) {
-                navX = anchor.getX();
-                navZ = anchor.getZ();
-            } else {
-                navX = exit.getX();
-                navZ = exit.getZ();
+                    if (!onDeck && isApproachSide) {
+                        double distToApronSq = mob.distanceToSqr(inlandApron.getX() + 0.5D, inlandApron.getY(), inlandApron.getZ() + 0.5D);
+                        double distToApproachSq = mob.distanceToSqr(approach.getX() + 0.5D, approach.getY(), approach.getZ() + 0.5D);
+
+                        if (distToApproachSq > 4.0D && distToApronSq > 4.0D) {
+                            navX = inlandApron.getX();
+                            navY = inlandApron.getY();
+                            navZ = inlandApron.getZ();
+                        } else {
+                            navX = approach.getX();
+                            navY = approach.getY();
+                            navZ = approach.getZ();
+                        }
+                    } else if (isApproachSide) {
+                        double distToAnchorSq = mob.distanceToSqr(anchor.getX() + 0.5D, anchor.getY(), anchor.getZ() + 0.5D);
+                        if (distToAnchorSq > 4.0D) {
+                            navX = anchor.getX();
+                            navY = anchor.getY();
+                            navZ = anchor.getZ();
+                        } else {
+                            navX = exitApron.getX();
+                            navY = exitApron.getY();
+                            navZ = exitApron.getZ();
+                        }
+                    } else {
+                        navX = exitApron.getX();
+                        navY = exitApron.getY();
+                        navZ = exitApron.getZ();
+                    }
+                }
             }
         }
+
+        lastNavX = navX;
+        lastNavY = navY;
+        lastNavZ = navZ;
 
         double dx = navX - mob.getX();
         double dz = navZ - mob.getZ();
@@ -106,10 +186,11 @@ public class AdvanceToLocationGoal extends Goal {
         boolean inWater = mob.isInWater();
         double effectiveSpeed = inWater ? 1.15D : speedModifier;
         mob.setPathfindingMalus(PathType.WATER, inWater ? 0.0F : 8.0F);
+        com.warfront.spawn.WinterHazardHelper.configurePowderSnowPathing(mob);
 
         int targetY;
         if (dist <= 20.0D) {
-            targetY = mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, navX, navZ);
+            targetY = (navY != -1) ? navY : mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, navX, navZ);
             mob.getNavigation().moveTo(navX + 0.5D, targetY, navZ + 0.5D, effectiveSpeed);
         } else {
             // Incremental waypoint step (20 blocks forward)
@@ -117,12 +198,27 @@ public class AdvanceToLocationGoal extends Goal {
             double uz = dz / dist;
             int stepX = (int) Math.round(mob.getX() + ux * 20.0D);
             int stepZ = (int) Math.round(mob.getZ() + uz * 20.0D);
-            targetY = mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, stepX, stepZ);
+            targetY = (navY != -1) ? navY : mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, stepX, stepZ);
             mob.getNavigation().moveTo(stepX + 0.5D, targetY, stepZ + 0.5D, effectiveSpeed);
         }
 
         if (inWater && (mob.getNavigation().isDone() || !mob.getNavigation().isInProgress())) {
             mob.getMoveControl().setWantedPosition(navX + 0.5D, targetY, navZ + 0.5D, effectiveSpeed);
+        }
+
+        // Runtime pathability check: if path ends short of bridge destination due to barricades/trenches
+        if (crossingBridge) {
+            net.minecraft.world.level.pathfinder.Path path = mob.getNavigation().getPath();
+            if (path != null && !path.canReach()) {
+                if (mob.level() instanceof ServerLevel sl) {
+                    bridgeBlacklistUntil = sl.getGameTime() + 900L;
+                }
+                crossingBridge = false;
+                bridgeStuckTicks = 0;
+                lastApproachDistSq = Double.MAX_VALUE;
+                mob.getNavigation().stop();
+                repathCooldownTicks = 0;
+            }
         }
     }
 

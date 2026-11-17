@@ -31,9 +31,7 @@ import java.util.UUID;
 /**
  * Objective handler for Open Grasslands (Plains & Savanna) biome missions:
  * - PLAINS_SCOUT_PADDOCK (Easy)
- * - PLAINS_SIGNAL_MAST (Easy)
  * - PLAINS_TRENCH_REDOUBT (Hard)
- * - PLAINS_FIELD_COMMAND (Hard)
  */
 public final class PlainsMissionsHandler implements MissionObjectiveHandler {
 
@@ -72,18 +70,10 @@ public final class PlainsMissionsHandler implements MissionObjectiveHandler {
             spawnSquad(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, 2, 4, 0, 0, 0);
             spawnScout(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor);
             progress.setTargetProgress(result.targetPositions().size());
-        } else if (type == MissionType.PLAINS_SIGNAL_MAST) {
-            result = TemporaryStructureBuilder.buildPlainsSignalMast(level, anchor, snapshot);
-            spawnSquad(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, 3, 3, 0, 0, 0);
-            progress.setTargetProgress(1);
-        } else if (type == MissionType.PLAINS_TRENCH_REDOUBT) {
+        } else { // PLAINS_TRENCH_REDOUBT
             result = TemporaryStructureBuilder.buildPlainsTrenchRedoubt(level, anchor, snapshot);
             spawnSquad(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, 4, 0, 1, 0, 1);
             spawnCannoneer(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor.above());
-            progress.setTargetProgress(1);
-        } else { // PLAINS_FIELD_COMMAND
-            result = TemporaryStructureBuilder.buildPlainsFieldCommand(level, anchor, snapshot);
-            spawnSquad(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, 4, 2, 2, 1, 0);
             progress.setTargetProgress(1);
         }
 
@@ -143,13 +133,6 @@ public final class PlainsMissionsHandler implements MissionObjectiveHandler {
     ) {
         if (progress == null || progress.isCompleted()) return false;
         if (mob != null && progress.trackedEntityUuids().remove(mob.getUUID())) {
-            if (progress.missionType() == MissionType.PLAINS_FIELD_COMMAND) {
-                if (mob.getType() == ModEntities.PILLAGER_COMMANDER.get() || progress.trackedEntityUuids().isEmpty()) {
-                    dropRewards(level, progress.missionSiteAnchor(), progress.missionType());
-                    ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
-                    return true;
-                }
-            }
             RegionData regions = RegionData.get(level);
             if (regions != null) regions.setDirty();
             return true;
@@ -199,16 +182,10 @@ public final class PlainsMissionsHandler implements MissionObjectiveHandler {
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.GUNPOWDER, 6)));
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.IRON_INGOT, 8)));
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.LEATHER, 4)));
-        } else if (type == MissionType.PLAINS_SIGNAL_MAST) {
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.ACOUSTIC_WAR_HORN_RELAY.get())));
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.EMERALD, 6)));
         } else if (type == MissionType.PLAINS_TRENCH_REDOUBT) {
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.SALVAGED_MORTAR_CORE.get())));
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.REINFORCED_REDOUBT_PLATE.get())));
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.GUNPOWDER, 8)));
-        } else if (type == MissionType.PLAINS_FIELD_COMMAND) {
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.COMMANDER_BATTLE_STANDARD.get())));
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.SALVAGED_MORTAR_CORE.get())));
         }
     }
 

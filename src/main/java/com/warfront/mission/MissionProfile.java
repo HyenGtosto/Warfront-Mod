@@ -96,6 +96,22 @@ public final class MissionProfile {
                 regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense);
     }
 
+    /**
+     * Authoritative entry point carrying both the regional/salted {@code seed} and the unsalted
+     * {@code baseSeed} computed from raw {@code worldSeed} so HQ wings and Mega Base variants stay
+     * 1:1 synchronized with physical structure placement.
+     */
+    public static SubRegionMission[] generateForRegion(
+            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability,
+            BiomeCategory biomeCategory, com.warfront.region.terrain.TerrainType[] subTerrains, int[] subElevations,
+            long seed, long baseSeed, BlockPos baseAnchor, boolean isDefense, boolean hasArmy) {
+        if (hasArmy && baseType == BaseType.NONE && faction != null && faction.isAI()) {
+            return generateFieldBattleMissions(regionX, regionZ, faction, resistance, stability, seed);
+        }
+        return getGenerator(faction).generateMissionsWithTerrainElevationAndBaseSeed(
+                regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseSeed, baseAnchor, isDefense);
+    }
+
     public static SubRegionMission[] generateForRegion(
             int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability,
             BiomeCategory biomeCategory, com.warfront.region.terrain.TerrainType[] subTerrains, int[] subElevations,
@@ -264,6 +280,15 @@ public final class MissionProfile {
      * Strictly verifies that the occupied subregion mask contains exactly 2 bits.
      */
     public static HQWingContract getHQWingContract(long worldSeed, int regionX, int regionZ, BlockPos baseAnchor) {
+        long baseSeed = calculateBaseSeed(worldSeed, regionX, regionZ, baseAnchor);
+        return getHQWingContractFromBaseSeed(baseSeed, regionX, regionZ, baseAnchor);
+    }
+
+    /**
+     * Resolves the authoritative 2-wing contract for a Headquarters base from a precomputed unsalted {@code baseSeed}.
+     * Strictly verifies that the occupied subregion mask contains exactly 2 bits.
+     */
+    public static HQWingContract getHQWingContractFromBaseSeed(long baseSeed, int regionX, int regionZ, BlockPos baseAnchor) {
         int occupiedMask = getOccupiedBaseSubRegionsMask(regionX, regionZ, BaseType.HEADQUARTERS, baseAnchor);
         if (Integer.bitCount(occupiedMask) != 2) {
             throw new IllegalStateException(String.format(
@@ -280,7 +305,6 @@ public final class MissionProfile {
         int w1SubX = bit1 % 2;
         int w1SubZ = bit1 / 2;
 
-        long baseSeed = calculateBaseSeed(worldSeed, regionX, regionZ, baseAnchor);
         long hqRollSeed = WeightedMissionSelector.mix64(baseSeed ^ 0x9E3779B9L);
         int skipIdx = (int) Math.floorMod(hqRollSeed, 3); // Deterministically omit 1 of the 3 candidates
 

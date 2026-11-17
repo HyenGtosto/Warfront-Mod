@@ -130,7 +130,9 @@ public record CancelAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                     remainingTicks, dominoThreshold, reachableMask, regionReachable, 0, conqueredMask,
                     isDefense ? existingSiege.attacker().id() : Faction.UNCLAIMED.id(),
                     isAwaitingReinf, reinfRemainingTicks, isEncircled,
-                    baseAnchor, missionSeed, "", "", false, 0.0F, 0.0F, false, terrainName));
+                    baseAnchor, missionSeed,
+                    com.warfront.mission.MissionProfile.calculateBaseSeed(regions.getWorldSeed(), region.x(), region.z(), baseAnchor),
+                    "", "", false, 0.0F, 0.0F, false, terrainName, 0, 0, false, 0, 0));
         }
     }
 

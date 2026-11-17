@@ -188,7 +188,7 @@ public final class ActiveCampaignMissionManager {
         public void incrementKills() { incrementProgress(); }
 
         public String formatProgressDisplay() {
-            if (missionType == MissionType.FORWARD_OUTPOST || missionType == MissionType.OUTPOST_DESTROY_BUILDING || objectiveType == ObjectiveType.DESTROY_STRUCTURE) {
+            if (missionType == MissionType.OUTPOST_DESTROY_BUILDING || objectiveType == ObjectiveType.DESTROY_STRUCTURE) {
                 int totalBlocks = trackedBlockPositions.size() + currentProgress;
                 int pct = totalBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalBlocks) : 0;
                 return pct + "% / 50%";
@@ -466,9 +466,11 @@ public final class ActiveCampaignMissionManager {
         }
 
         boolean hasArmy = (regions != null) && regions.hasArmyAt(regionX, regionZ);
+        long worldSeed = (regions != null) ? regions.getWorldSeed() : ((level != null) ? level.getSeed() : 0L);
+        long baseSeed = MissionProfile.calculateBaseSeed(worldSeed, regionX, regionZ, baseAnchor);
         SubRegionMission[] generatedMissions = MissionProfile.generateForRegion(
                 regionX, regionZ, targetFaction, baseType, resistance, stability,
-                BiomeCategory.STANDARD, subTerrains, subElevations, missionSeed, baseAnchor, isDefense, hasArmy);
+                BiomeCategory.STANDARD, subTerrains, subElevations, missionSeed, baseSeed, baseAnchor, isDefense, hasArmy);
 
         Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.computeIfAbsent(regionKey, k -> new HashMap<>());
 

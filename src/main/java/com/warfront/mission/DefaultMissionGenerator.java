@@ -56,38 +56,6 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 "Intercept and destroy both supply convoy wagons moving through this sector."
         ));
 
-        EASY_DEFINITIONS.add(new MissionDefinition(
-                "default_outpost",
-                MissionType.FORWARD_OUTPOST,
-                ObjectiveType.DESTROY_STRUCTURE,
-                Faction.UNCLAIMED,
-                EnumSet.allOf(BaseType.class),
-                0.0f, 100.0f,
-                100,
-                Map.of(),
-                6, 8,
-                0.05f,
-                List.of("BASIC"),
-                "Forward Outpost",
-                "Demolish a forward observation watchpoint in this sector."
-        ));
-
-        EASY_DEFINITIONS.add(new MissionDefinition(
-                "default_network",
-                MissionType.SCOUT_NETWORK,
-                ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.UNCLAIMED,
-                EnumSet.allOf(BaseType.class),
-                0.0f, 100.0f,
-                100,
-                Map.of(),
-                3, 5,
-                0.05f,
-                List.of("BASIC"),
-                "Scout Network",
-                "Disrupt enemy communication and scout network nodes."
-        ));
-
         MissionDefinition strongpoint = new MissionDefinition(
                 "default_strongpoint",
                 MissionType.STRONGPOINT_ASSAULT,

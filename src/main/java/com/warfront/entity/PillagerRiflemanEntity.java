@@ -98,7 +98,7 @@ public class PillagerRiflemanEntity extends AbstractIllager implements GeoEntity
                 .add(Attributes.MOVEMENT_SPEED, 0.22D)
                 .add(Attributes.ATTACK_DAMAGE, 6.0D) // Bayonet strike damage
                 .add(Attributes.ARMOR, 6.0D)
-                .add(Attributes.FOLLOW_RANGE, 30.0D);
+                .add(Attributes.FOLLOW_RANGE, 28.0D);
     }
 
     @Override
@@ -182,7 +182,7 @@ public class PillagerRiflemanEntity extends AbstractIllager implements GeoEntity
     protected void registerGoals() {
         super.registerGoals();
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.attackGoal = new RiflemanAttackGoal(this, 1.0D, 44.0F);
+        this.attackGoal = new RiflemanAttackGoal(this, 1.0D, 28.0F);
         this.goalSelector.addGoal(2, this.attackGoal);
         this.goalSelector.addGoal(3, new Raider.HoldGroundAttackGoal(this, 10.0F));
         this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 1.0D));

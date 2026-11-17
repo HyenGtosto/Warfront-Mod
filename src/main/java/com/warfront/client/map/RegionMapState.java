@@ -61,6 +61,16 @@ public final class RegionMapState {
      * Generation is deterministic so caching avoids redundant recalculation.
      */
     private final Map<Long, SubRegionMission[]> missionCache = new HashMap<>();
+    private final Map<Long, MissionCacheKey> missionCacheKeys = new HashMap<>();
+
+    private record MissionCacheKey(
+            long seed,
+            Long explicitBaseSeed,
+            net.minecraft.core.BlockPos baseAnchor,
+            boolean isDefense,
+            com.warfront.region.Faction faction,
+            com.warfront.region.BaseType baseType
+    ) {}
 
     /**
      * True after the player clicks CONFIRM CAMPAIGN successfully.
@@ -221,6 +231,7 @@ public final class RegionMapState {
                 payload.isEncircled(),
                 payload.baseAnchor(),
                 payload.missionSeed(),
+                payload.baseSeed(),
                 payload.playerFactionName(),
                 payload.attackerFactionName(),
                 payload.isFieldBattle(),
@@ -462,13 +473,30 @@ public final class RegionMapState {
             float resistance, float stability,
             long seed, net.minecraft.core.BlockPos baseAnchor,
             boolean isDefense) {
+        return getOrGenerateMissionsInternal(regionX, regionZ, faction, baseType, resistance, stability, seed, null, baseAnchor, isDefense);
+    }
+
+    public SubRegionMission[] getOrGenerateMissions(
+            int regionX, int regionZ,
+            com.warfront.region.Faction faction,
+            com.warfront.region.BaseType baseType,
+            float resistance, float stability,
+            long seed, long baseSeed, net.minecraft.core.BlockPos baseAnchor,
+            boolean isDefense) {
+        return getOrGenerateMissionsInternal(regionX, regionZ, faction, baseType, resistance, stability, seed, Long.valueOf(baseSeed), baseAnchor, isDefense);
+    }
+
+    private SubRegionMission[] getOrGenerateMissionsInternal(
+            int regionX, int regionZ,
+            com.warfront.region.Faction faction,
+            com.warfront.region.BaseType baseType,
+            float resistance, float stability,
+            long seed, Long explicitBaseSeed, net.minecraft.core.BlockPos baseAnchor,
+            boolean isDefense) {
         long key = ChunkPos.asLong(regionX, regionZ);
+        MissionCacheKey cacheKey = new MissionCacheKey(seed, explicitBaseSeed, baseAnchor, isDefense, faction, baseType);
         SubRegionMission[] cached = missionCache.get(key);
-        if (cached != null && cached.length > 0 && seed != 0L && cached[0].seed() != seed) {
-            missionCache.remove(key);
-            cached = null;
-        }
-        if (cached != null) {
+        if (cached != null && cacheKey.equals(missionCacheKeys.get(key))) {
             return cached;
         }
         com.warfront.region.terrain.TerrainType[] subTerrains = (selectedRegion != null && selectedRegion.regionX() == regionX && selectedRegion.regionZ() == regionZ)
@@ -478,10 +506,15 @@ public final class RegionMapState {
                 ? selectedRegion.getSubRegionElevations()
                 : null;
         boolean hasArmy = hasRegionArmy(regionX, regionZ);
-        SubRegionMission[] missions = MissionProfile.generateForRegion(
-                regionX, regionZ, faction, baseType, resistance, stability,
-                com.warfront.region.BiomeCategory.STANDARD, subTerrains, subElevations, seed, baseAnchor, isDefense, hasArmy);
+        SubRegionMission[] missions = (explicitBaseSeed != null)
+                ? MissionProfile.generateForRegion(
+                        regionX, regionZ, faction, baseType, resistance, stability,
+                        com.warfront.region.BiomeCategory.STANDARD, subTerrains, subElevations, seed, explicitBaseSeed, baseAnchor, isDefense, hasArmy)
+                : MissionProfile.generateForRegion(
+                        regionX, regionZ, faction, baseType, resistance, stability,
+                        com.warfront.region.BiomeCategory.STANDARD, subTerrains, subElevations, seed, baseAnchor, isDefense, hasArmy);
         missionCache.put(key, missions);
+        missionCacheKeys.put(key, cacheKey);
         return missions;
     }
 

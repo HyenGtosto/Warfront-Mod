@@ -90,38 +90,6 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         );
         EASY_DEFINITIONS.add(scoutIntercept);
 
-        MissionDefinition borderSkirmish = new MissionDefinition(
-                "zombie_border_skirmish",
-                MissionType.FORWARD_OUTPOST,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.allOf(BaseType.class),
-                0.0f, 100.0f,
-                100,
-                Map.of(),
-                6, 9,
-                0.06f,
-                List.of("FODDER", "FAST_CHASER"),
-                "Border Skirmish",
-                "Repel encroaching zombie swarm skirmishers probing humanity borders."
-        );
-        EASY_DEFINITIONS.add(borderSkirmish);
-
-        MissionDefinition supplyRaid = new MissionDefinition(
-                "zombie_supply_raid",
-                MissionType.SCOUT_NETWORK,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.allOf(BaseType.class),
-                0.0f, 100.0f,
-                100,
-                Map.of(),
-                5, 8,
-                0.05f,
-                List.of("FODDER", "BASIC"),
-                "Supply Raid",
-                "Reclaim overrun frontline supply depots from necrotic infestation."
-        );
-        EASY_DEFINITIONS.add(supplyRaid);
-
         // ==========================================
         // 4 Hard Named Missions (Progressive S-Curve)
         // ==========================================
@@ -381,6 +349,42 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
             long seed,
             BlockPos baseAnchor
     ) {
+        return generateMissionsInternal(
+                regionX, regionZ, faction, baseType, resistance, stability,
+                biomeCategory, seed, null, baseAnchor);
+    }
+
+    @Override
+    public SubRegionMission[] generateMissionsWithTerrainElevationAndBaseSeed(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseType baseType,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            com.warfront.region.terrain.TerrainType[] subTerrains,
+            int[] subElevations,
+            long seed,
+            long baseSeed,
+            BlockPos baseAnchor,
+            boolean isDefense
+    ) {
+        return generateMissionsInternal(
+                regionX, regionZ, faction, baseType, resistance, stability,
+                biomeCategory, seed, Long.valueOf(baseSeed), baseAnchor);
+    }
+
+    private SubRegionMission[] generateMissionsInternal(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseType baseType,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            long seed,
+            Long explicitBaseSeed,
+            BlockPos baseAnchor
+    ) {
         SubRegionMission[] missions = new SubRegionMission[4];
         float clampedRes = Math.clamp(resistance, 0.0f, 100.0f);
 
@@ -394,12 +398,14 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         // Track regional mission type occurrences (max 2 of any type per region)
         Map<MissionType, Integer> regionTypeCounts = new EnumMap<>(MissionType.class);
 
-        // Permanent unsalted base seed: Base subregions are strictly immune to partial victory rerolls!
-        long baseSeed = MissionProfile.calculateBaseSeed(effectiveSeed, regionX, regionZ, baseAnchor);
+        // Permanent unsalted base seed: derived from raw worldSeed when supplied, immune to partial victory rerolls
+        long baseSeed = (explicitBaseSeed != null)
+                ? explicitBaseSeed
+                : MissionProfile.calculateBaseSeed(effectiveSeed, regionX, regionZ, baseAnchor);
 
         MissionProfile.HQWingContract hqContract = null;
         if (baseType == BaseType.HEADQUARTERS && Integer.bitCount(occupiedBaseMask) == 2) {
-            hqContract = MissionProfile.getHQWingContract(effectiveSeed, regionX, regionZ, baseAnchor);
+            hqContract = MissionProfile.getHQWingContractFromBaseSeed(baseSeed, regionX, regionZ, baseAnchor);
         }
 
         // Prepare Mega Base 3 secondary variants (if Mega Base)

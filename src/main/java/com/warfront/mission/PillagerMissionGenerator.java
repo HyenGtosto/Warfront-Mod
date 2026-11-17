@@ -79,57 +79,6 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         EASY_DEFINITIONS.add(killCount);
         FALLBACK_EASY_DEF = killCount;
 
-        MissionDefinition supplyConvoy = new MissionDefinition(
-                "pillager_supply_convoy",
-                MissionType.SUPPLY_CONVOY,
-                ObjectiveType.INTERCEPT,
-                Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
-                0.0f, 100.0f,
-                100,
-                Map.of(),
-                2, 2,
-                0.04f,
-                List.of("WARRIOR", "MARKSMAN"),
-                "Supply Convoy",
-                "Intercept and destroy both supply convoy wagons moving through this sector."
-        );
-        EASY_DEFINITIONS.add(supplyConvoy);
-
-        MissionDefinition forwardOutpost = new MissionDefinition(
-                "pillager_forward_outpost",
-                MissionType.FORWARD_OUTPOST,
-                ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
-                0.0f, 100.0f,
-                100,
-                Map.of(),
-                4, 6,
-                0.05f,
-                List.of("WARRIOR", "MARKSMAN"),
-                "Forward Outpost",
-                "Demolish an entrenched forward scouting watchpost."
-        );
-        EASY_DEFINITIONS.add(forwardOutpost);
-
-        MissionDefinition scoutNetwork = new MissionDefinition(
-                "pillager_scout_network",
-                MissionType.SCOUT_NETWORK,
-                ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
-                0.0f, 100.0f,
-                100,
-                Map.of(),
-                3, 4,
-                0.03f,
-                List.of("MARKSMAN", "SCOUT"),
-                "Scout Network",
-                "Neutralize multiple forward observation posts before intelligence reaches high command."
-        );
-        EASY_DEFINITIONS.add(scoutNetwork);
-
         // Biome-Specific Easy Missions
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_lookout_post", MissionType.MOUNTAIN_LOOKOUT_POST, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("MARKSMAN", "WARRIOR"),
@@ -162,9 +111,22 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_plains_scout_paddock", MissionType.PLAINS_SCOUT_PADDOCK, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "SCOUT"),
                 "Forward Scout Paddock", "Destroy logistics carts at the grassland staging paddock."));
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_plains_signal_mast", MissionType.PLAINS_SIGNAL_MAST, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("WARRIOR", "MARKSMAN"),
-                "Frontier Signal Mast", "Demolish the boundary signal mast alerting enemy patrols."));
+        MissionDefinition supplyConvoy = new MissionDefinition(
+                "pillager_supply_convoy",
+                MissionType.SUPPLY_CONVOY,
+                ObjectiveType.INTERCEPT,
+                Faction.PILLAGER_CONQUERORS,
+                EnumSet.allOf(BaseType.class),
+                0.0f, 100.0f,
+                100,
+                Map.of(),
+                2, 2,
+                0.04f,
+                List.of("WARRIOR", "MARKSMAN"),
+                "Supply Convoy",
+                "Intercept and destroy both supply convoy wagons moving through this sector."
+        );
+        EASY_DEFINITIONS.add(supplyConvoy);
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_supply_cache", MissionType.TUNDRA_SUPPLY_CACHE, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "MARKSMAN"),
@@ -256,9 +218,6 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_forest_canopy_blinds", MissionType.FOREST_CANOPY_BLINDS, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("ARMORED_ELITE", "MARKSMAN"),
                 "Canopy Sniping Blinds", "Assault the forest camp and clear the elevated sniper blinds."));
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_forest_command_camp", MissionType.FOREST_COMMAND_CAMP, ObjectiveType.ELIMINATE_LEADER,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "ARMORED_ELITE"),
-                "Forest Command Camp", "Infiltrate the woodland redoubt and eliminate the Forest Commander."));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_swamp_stilt_redoubt", MissionType.SWAMP_STILT_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("IRONCLAD", "ARMORED_ELITE"),
@@ -277,9 +236,6 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_plains_trench_redoubt", MissionType.PLAINS_TRENCH_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("CANNONEER", "IRONCLAD"),
                 "Trenched Field Redoubt", "Breach the open plains trench network and destroy the dugout bunker."));
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_plains_field_command", MissionType.PLAINS_FIELD_COMMAND, ObjectiveType.ELIMINATE_LEADER,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "IRONCLAD"),
-                "Forward Field Command", "Infiltrate the palisade encampment and eliminate the Field Commander."));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_mortar_pit", MissionType.TUNDRA_MORTAR_PIT, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.02f, List.of("CANNONEER", "IRONCLAD"),
@@ -561,6 +517,45 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             BlockPos baseAnchor,
             boolean isDefense
     ) {
+        return generateMissionsInternal(
+                regionX, regionZ, faction, baseType, resistance, stability,
+                biomeCategory, subTerrains, subElevations, seed, null, baseAnchor, isDefense);
+    }
+
+    @Override
+    public SubRegionMission[] generateMissionsWithTerrainElevationAndBaseSeed(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseType baseType,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            com.warfront.region.terrain.TerrainType[] subTerrains,
+            int[] subElevations,
+            long seed,
+            long baseSeed,
+            BlockPos baseAnchor,
+            boolean isDefense
+    ) {
+        return generateMissionsInternal(
+                regionX, regionZ, faction, baseType, resistance, stability,
+                biomeCategory, subTerrains, subElevations, seed, Long.valueOf(baseSeed), baseAnchor, isDefense);
+    }
+
+    private SubRegionMission[] generateMissionsInternal(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseType baseType,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            com.warfront.region.terrain.TerrainType[] subTerrains,
+            int[] subElevations,
+            long seed,
+            Long explicitBaseSeed,
+            BlockPos baseAnchor,
+            boolean isDefense
+    ) {
         SubRegionMission[] missions = new SubRegionMission[4];
         float clampedRes = Math.clamp(resistance, 0.0f, 100.0f);
 
@@ -604,12 +599,14 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         int occupiedBaseMask = MissionProfile.getOccupiedBaseSubRegionsMask(regionX, regionZ, baseType, baseAnchor);
         int anchorSubBit = MissionProfile.getAnchorSubRegionBit(regionX, regionZ, baseAnchor);
 
-        // Permanent unsalted base seed: Base subregions are strictly immune to partial victory rerolls!
-        long baseSeed = MissionProfile.calculateBaseSeed(effectiveSeed, regionX, regionZ, baseAnchor);
+        // Permanent unsalted base seed: derived from raw worldSeed when supplied, immune to partial victory rerolls
+        long baseSeed = (explicitBaseSeed != null)
+                ? explicitBaseSeed
+                : MissionProfile.calculateBaseSeed(effectiveSeed, regionX, regionZ, baseAnchor);
 
         MissionProfile.HQWingContract hqContract = null;
         if (baseType == BaseType.HEADQUARTERS && Integer.bitCount(occupiedBaseMask) == 2) {
-            hqContract = MissionProfile.getHQWingContract(effectiveSeed, regionX, regionZ, baseAnchor);
+            hqContract = MissionProfile.getHQWingContractFromBaseSeed(baseSeed, regionX, regionZ, baseAnchor);
         }
 
         // Prepare Mega Base 3 secondary variants (if Mega Base)

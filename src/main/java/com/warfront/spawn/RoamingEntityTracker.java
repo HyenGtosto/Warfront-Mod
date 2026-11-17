@@ -9,10 +9,10 @@ import net.minecraft.world.entity.Mob;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tracks and manages AI activation states for wandering out-of-war exploration mobs.
@@ -36,10 +36,10 @@ public final class RoamingEntityTracker {
      * Tracked entity state: UUID → currently AI-active?
      * Boolean value: true = AI currently enabled (noAi = false).
      */
-    private static final Map<UUID, Boolean> TRACKED = new HashMap<>();
+    private static final Map<UUID, Boolean> TRACKED = new ConcurrentHashMap<>();
 
     /** Tracks consecutive evaluations where an entity was null due to chunk unloading. */
-    private static final Map<UUID, Integer> UNLOADED_MISS_TICKS = new HashMap<>();
+    private static final Map<UUID, Integer> UNLOADED_MISS_TICKS = new ConcurrentHashMap<>();
 
     private RoamingEntityTracker() {
     }
@@ -50,7 +50,20 @@ public final class RoamingEntityTracker {
     public static void registerWandering(Mob mob, int regionX, int regionZ, int subX, int subZ, com.warfront.region.Faction faction) {
         if (mob == null) return;
         mob.setNoAi(false);
-        TRACKED.put(mob.getUUID(), Boolean.TRUE);
+        UUID uuid = mob.getUUID();
+        UNLOADED_MISS_TICKS.remove(uuid);
+        TRACKED.put(uuid, Boolean.TRUE);
+    }
+
+    public static void unregister(UUID uuid) {
+        if (uuid == null) return;
+        TRACKED.remove(uuid);
+        UNLOADED_MISS_TICKS.remove(uuid);
+    }
+
+    public static void clearAll() {
+        TRACKED.clear();
+        UNLOADED_MISS_TICKS.clear();
     }
 
     public static void register(Mob mob, int regionX, int regionZ, int subX, int subZ, com.warfront.region.Faction faction) {
@@ -82,10 +95,11 @@ public final class RoamingEntityTracker {
 
         int activationRadius = 128;
         int deactivationRadius = 160;
-        int despawnRadius = 256;
+        int despawnRadius = 160;
         double despawnRadiusSq = (double) despawnRadius * despawnRadius;
 
         List<UUID> toRemove = new ArrayList<>();
+        List<Mob> toDiscard = new ArrayList<>();
 
         for (Map.Entry<UUID, Boolean> entry : TRACKED.entrySet()) {
             UUID uuid = entry.getKey();
@@ -131,17 +145,9 @@ public final class RoamingEntityTracker {
                 }
             }
 
-            // Despawn wandering mobs that wandered too far beyond the relaxed despawn radius
+            // Defer distance despawns until after map iteration to avoid re-entrant EntityLeaveLevelEvent mutation
             if (minDistSq > despawnRadiusSq && !mob.hasCustomName()) {
-                if (level.getDifficulty() != Difficulty.PEACEFUL && data.getBoolean("isPatrolMob") && data.hasUUID("squadId")) {
-                    UUID squadId = data.getUUID("squadId");
-                    int rx = data.getInt("originRegionX");
-                    int rz = data.getInt("originRegionZ");
-                    int sx = data.getInt("originSubX");
-                    int sz = data.getInt("originSubZ");
-                    SubregionPatrolManager.notifySquadDistanceDespawned(squadId, rx, rz, sx, sz);
-                }
-                mob.discard();
+                toDiscard.add(mob);
                 toRemove.add(uuid);
                 continue;
             }
@@ -155,6 +161,19 @@ public final class RoamingEntityTracker {
         for (UUID uuid : toRemove) {
             TRACKED.remove(uuid);
             UNLOADED_MISS_TICKS.remove(uuid);
+        }
+
+        for (Mob mob : toDiscard) {
+            CompoundTag data = mob.getPersistentData();
+            if (level.getDifficulty() != Difficulty.PEACEFUL && data.getBoolean("isPatrolMob") && data.hasUUID("squadId")) {
+                UUID squadId = data.getUUID("squadId");
+                int rx = data.getInt("originRegionX");
+                int rz = data.getInt("originRegionZ");
+                int sx = data.getInt("originSubX");
+                int sz = data.getInt("originSubZ");
+                SubregionPatrolManager.notifySquadDistanceDespawned(level, mob.getUUID(), squadId, rx, rz, sx, sz);
+            }
+            mob.discard();
         }
     }
 }
