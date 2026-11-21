@@ -91,7 +91,7 @@ public final class WinterHazardHelper {
             return true;
         }
         BlockPos pos = mob.blockPosition();
-        Holder<Biome> biomeHolder = level.getBiome(pos);
+        Holder<Biome> biomeHolder = level.getNoiseBiome(pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2);
         String path = biomeHolder.unwrapKey()
                 .map(k -> k.location().getPath().toLowerCase(Locale.ROOT))
                 .orElse("");

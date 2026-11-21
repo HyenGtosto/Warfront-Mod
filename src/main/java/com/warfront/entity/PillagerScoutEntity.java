@@ -43,7 +43,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 /**
  * Pillager Scout — fast, evasive skirmisher dual-wielding daggers.
  */
-public class PillagerScoutEntity extends AbstractIllager implements GeoEntity {
+public class PillagerScoutEntity extends AbstractWarfrontPillager {
 
     private static final EntityDataAccessor<Boolean> DAGGERS_DRAWN =
             SynchedEntityData.defineId(PillagerScoutEntity.class, EntityDataSerializers.BOOLEAN);
@@ -67,7 +67,6 @@ public class PillagerScoutEntity extends AbstractIllager implements GeoEntity {
     private static final RawAnimation LOOK = RawAnimation.begin().thenPlay("look");
     private static final RawAnimation ALERT = RawAnimation.begin().thenPlay("alert");
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private boolean alternateAttack = false;
     private int actionTicks = 0;
     private LivingEntity pendingAttackTarget = null;
@@ -238,8 +237,8 @@ public class PillagerScoutEntity extends AbstractIllager implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 4, this::movementPredicate));
-        controllers.add(new AnimationController<>(this, "action", 2, this::actionPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_MOVEMENT, 4, this::movementPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_COMBAT, 2, this::actionPredicate));
     }
 
     private PlayState movementPredicate(AnimationState<PillagerScoutEntity> state) {
@@ -283,55 +282,6 @@ public class PillagerScoutEntity extends AbstractIllager implements GeoEntity {
                 yield PlayState.STOP;
             }
         };
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
-    }
-
-    @Override
-    public boolean isAlliedTo(Entity other) {
-        if (AlliedFactionHelper.isAllied(this, other)) return true;
-        return super.isAlliedTo(other);
-    }
-
-    @Override
-    public boolean canAttack(LivingEntity target) {
-        if (AlliedFactionHelper.isAllied(this, target)) return false;
-        return super.canAttack(target);
-    }
-
-    @Override
-    public void setTarget(LivingEntity target) {
-        if (target != null && AlliedFactionHelper.isAllied(this, target)) {
-            return;
-        }
-        super.setTarget(target);
-    }
-
-    @Override
-    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
-    }
-
-    @Override
-    public SoundEvent getCelebrateSound() {
-        return SoundEvents.PILLAGER_CELEBRATE;
-    }
-
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return SoundEvents.PILLAGER_AMBIENT;
-    }
-
-    @Override
-    protected SoundEvent getHurtSound(DamageSource damageSource) {
-        return SoundEvents.PILLAGER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return SoundEvents.PILLAGER_DEATH;
     }
 
     @Override

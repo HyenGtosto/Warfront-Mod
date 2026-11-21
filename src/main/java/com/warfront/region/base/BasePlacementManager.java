@@ -47,6 +47,8 @@ public final class BasePlacementManager {
 
         RegionData regions = RegionData.get(level);
 
+        boolean evaluateUpgrades = (gameTime % 200L == 0L);
+
         for (ServerPlayer player : players) {
             int px = player.getBlockX();
             int pz = player.getBlockZ();
@@ -60,7 +62,7 @@ public final class BasePlacementManager {
                 for (int drz = -SCAN_REGION_RADIUS; drz <= SCAN_REGION_RADIUS && !placedAny; drz++) {
                     int rx = playerRX + drx;
                     int rz = playerRZ + drz;
-                    if (drx != 0 || drz != 0) {
+                    if (evaluateUpgrades && (drx != 0 || drz != 0)) {
                         RegionData.RegionState saved = regions.getSavedRegionState(rx, rz);
                         if (saved != null && saved.baseType() == BaseType.OUTPOST) {
                             if (regions.tryUpgradeOutpostToHeadquarters(level, rx, rz)) {
@@ -166,9 +168,9 @@ public final class BasePlacementManager {
             }
         }
 
-        // 5b. If placing a saved HEADQUARTERS (e.g. upgraded from an OUTPOST while chunks were unloaded),
+        // 5b. If placing a saved HEADQUARTERS upgraded from a placed OUTPOST while chunks were unloaded,
         // ensure any residual Outpost structure at the deterministic Outpost anchor is cleaned up first.
-        if (baseType == BaseType.HEADQUARTERS && regions.getSavedRegionState(regionX, regionZ) != null) {
+        if (baseType == BaseType.HEADQUARTERS && state.pendingOutpostCleanup()) {
             BlockPos oldOutpostAnchor = ProceduralRegionGenerator.getInstance()
                     .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, BaseType.OUTPOST)
                     .orElse(null);

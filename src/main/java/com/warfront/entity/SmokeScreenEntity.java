@@ -48,6 +48,10 @@ public class SmokeScreenEntity extends Entity {
         setPos(x, y, z);
     }
 
+    public static void clearAll() {
+        ACTIVE_SMOKE_SCREENS.clear();
+    }
+
     @Override
     public void onAddedToLevel() {
         super.onAddedToLevel();

@@ -5,7 +5,7 @@ import com.warfront.network.ActiveMissionHudPayload;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEncounterSpawner;
-import com.warfront.spawn.ExplorationSpawnManager;
+import com.warfront.region.SubRegionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Handles in-world active mission enemy generation, kill quota tracking,
  * and victory resolution upon satisfying the mission target count.
  */
-public final class KillCountMissionHandler implements WarMissionHandler {
+public final class KillCountMissionHandler implements MissionObjectiveHandler {
 
     private static final KillCountMissionHandler INSTANCE = new KillCountMissionHandler();
 
@@ -47,7 +47,7 @@ public final class KillCountMissionHandler implements WarMissionHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         // Enemies are provided by SubregionPatrolManager (boosted to 4 squads, 20s cooldown).
@@ -59,19 +59,7 @@ public final class KillCountMissionHandler implements WarMissionHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
-            Faction mobFaction,
-            String mobRoleName
-    ) {
-        return onEntityKilled(level, regionX, regionZ, subX, subZ, progress, mobFaction, mobRoleName, null);
-    }
-
-    @Override
-    public boolean onEntityKilled(
-            ServerLevel level,
-            int regionX, int regionZ,
-            int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -90,8 +78,8 @@ public final class KillCountMissionHandler implements WarMissionHandler {
             int blockZ = mob.getBlockZ();
             int mobRegX = Math.floorDiv(blockX, RegionData.REGION_SIZE_BLOCKS);
             int mobRegZ = Math.floorDiv(blockZ, RegionData.REGION_SIZE_BLOCKS);
-            int mobSubX = Math.floorMod(Math.floorDiv(blockX, ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS), 2);
-            int mobSubZ = Math.floorMod(Math.floorDiv(blockZ, ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS), 2);
+            int mobSubX = Math.floorMod(Math.floorDiv(blockX, SubRegionPos.SUBREGION_SIZE_BLOCKS), 2);
+            int mobSubZ = Math.floorMod(Math.floorDiv(blockZ, SubRegionPos.SUBREGION_SIZE_BLOCKS), 2);
 
             if (mobRegX != regionX || mobRegZ != regionZ || mobSubX != subX || mobSubZ != subZ) {
                 return false;
@@ -120,7 +108,7 @@ public final class KillCountMissionHandler implements WarMissionHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             net.minecraft.core.BlockPos pos,
             net.minecraft.world.level.block.state.BlockState state,
             ServerPlayer player
@@ -133,7 +121,7 @@ public final class KillCountMissionHandler implements WarMissionHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         int bit = subZ * 2 + subX;
         long subKey = (ChunkPos.asLong(regionX, regionZ) << 2) | (bit & 3);

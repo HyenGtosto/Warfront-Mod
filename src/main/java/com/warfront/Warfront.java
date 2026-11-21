@@ -40,6 +40,11 @@ public final class Warfront {
                 }
             }
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) -> {
+            if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+                WarfrontSessionLifecycle.onPlayerLoggedOut(player);
+            }
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent event) -> {
             if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
                 com.warfront.map.MapViewType activeType = com.warfront.network.RequestRegionMapPayload.getActiveSession(player);
@@ -53,6 +58,7 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(RegionTriggerEvents::onEntityJoin);
         NeoForge.EVENT_BUS.addListener(RegionTriggerEvents::onLivingIncomingDamage);
         NeoForge.EVENT_BUS.addListener(com.warfront.region.base.BasePlacementManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.claim.PlayerConstructionTracker::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.region.base.PersistentBaseProtectionManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionDeathEventHandler::onLivingDeath);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onBlockBreak);
@@ -80,47 +86,29 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.WinterHazardHelper::onEntityTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onProjectileImpact);
+        com.warfront.mission.easy.SupplyConvoyMissionHandler.registerCartCallbacks();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) -> {
             net.minecraft.world.entity.Entity target = event.getTarget();
             if (target instanceof com.warfront.entity.PillagerLegionnaireEntity legionnaire) {
                 legionnaire.recordPlayerAttackAttempt(event.getEntity());
-            } else if (target instanceof com.warfront.entity.PillagerLegionnaireEntity.LegionnaireShieldPart shieldPart) {
+            } else if (target instanceof com.warfront.entity.part.LegionnaireShieldPart shieldPart) {
                 shieldPart.getParent().recordPlayerAttackAttempt(event.getEntity());
             }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Load event) -> {
             if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel
                     && serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
-                com.warfront.network.RequestRegionMapPayload.clearColorCache();
-                com.warfront.region.generator.ProceduralRegionGenerator.getInstance().clearAllCaches();
-                com.warfront.region.base.PersistentBaseProtectionManager.clearCache();
-                com.warfront.region.base.hq.HQGatePortcullisController.cleanup();
-                com.warfront.region.base.hq.HQSquadPatrolManager.cleanup();
-                com.warfront.spawn.AttackRoamerManager.resetSessionState();
-                com.warfront.spawn.SubregionPatrolManager.resetSessionState();
-                com.warfront.spawn.RoamingEntityTracker.clearAll();
+                WarfrontSessionLifecycle.onOverworldLoad();
             }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Unload event) -> {
             if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel
                     && serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
-                com.warfront.network.RequestRegionMapPayload.clearColorCache();
-                com.warfront.region.generator.ProceduralRegionGenerator.getInstance().clearAllCaches();
-                com.warfront.region.base.PersistentBaseProtectionManager.clearCache();
-                com.warfront.region.base.hq.HQGatePortcullisController.cleanup();
-                com.warfront.region.base.hq.HQSquadPatrolManager.cleanup();
-                com.warfront.spawn.AttackRoamerManager.resetSessionState();
-                com.warfront.spawn.SubregionPatrolManager.resetSessionState();
-                com.warfront.spawn.RoamingEntityTracker.clearAll();
+                WarfrontSessionLifecycle.onServerStoppingOrUnload();
             }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent event) -> {
-            com.warfront.network.RequestRegionMapPayload.clearColorCache();
-            com.warfront.region.generator.ProceduralRegionGenerator.getInstance().clearAllCaches();
-            com.warfront.region.base.PersistentBaseProtectionManager.clearCache();
-            com.warfront.region.base.hq.HQGatePortcullisController.cleanup();
-            com.warfront.region.base.hq.HQSquadPatrolManager.cleanup();
-            com.warfront.spawn.AttackRoamerManager.resetSessionState();
+            WarfrontSessionLifecycle.onServerStarted();
 
             net.minecraft.server.level.ServerLevel overworld = event.getServer().overworld();
             if (overworld != null) {
@@ -129,15 +117,16 @@ public final class Warfront {
                 net.minecraft.world.level.ChunkPos ownerCenter = regionData.resolveOwnerCenterChunk(overworld);
                 int centerRegionX = Math.floorDiv(ownerCenter.x, 8);
                 int centerRegionZ = Math.floorDiv(ownerCenter.z, 8);
-                int regionRadius = 12; // 24x24 regions (192x192 chunks) centered on world owner's last location
+                int regionRadius = 12; // 25x25 regions (200x200 chunks) centered on world owner's last location
 
-                com.warfront.region.generator.ProceduralRegionGenerator generator =
-                        com.warfront.region.generator.ProceduralRegionGenerator.getInstance();
-
-                // Pass 1: Pre-bake raw procedural region states, terrain classification, and chunk biome map colors
+                // Pass 1: Pre-bake raw procedural region states, initialize HQ armies, terrain classification, and chunk biome map colors
                 for (int rx = centerRegionX - regionRadius; rx <= centerRegionX + regionRadius; rx++) {
                     for (int rz = centerRegionZ - regionRadius; rz <= centerRegionZ + regionRadius; rz++) {
-                        regionData.getRawOrSavedRegionState(rx, rz);
+                        com.warfront.region.RegionData.RegionState rawState = regionData.getRawOrSavedRegionState(rx, rz);
+                        if (rawState.baseType() == com.warfront.region.BaseType.HEADQUARTERS
+                                && rawState.owner() != null && rawState.owner().isAI()) {
+                            com.warfront.region.army.ClusterArmyManager.ensureHqArmyInitialized(overworld, regionData, rx, rz, rawState);
+                        }
                         com.warfront.region.terrain.TerrainClassifier.getRegionTerrainName(overworld, rx, rz);
                         int baseCx = rx * 8;
                         int baseCz = rz * 8;
@@ -157,15 +146,12 @@ public final class Warfront {
                 }
 
                 long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
-                LOGGER.info("[Warfront] Pre-baked 24x24 region theatre (192x192 chunks) around owner chunk ({}, {}) in {} ms.",
+                LOGGER.info("[Warfront] Pre-baked 25x25 region theatre (200x200 chunks) around owner chunk ({}, {}) in {} ms.",
                         ownerCenter.x, ownerCenter.z, elapsedMs);
             }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) -> {
-            com.warfront.ai.AIAttackManager.setTurboMode(null, false);
-            com.warfront.network.RequestRegionMapPayload.clearColorCache();
-            com.warfront.region.generator.ProceduralRegionGenerator.getInstance().clearAllCaches();
-            com.warfront.region.base.PersistentBaseProtectionManager.clearCache();
+            WarfrontSessionLifecycle.onServerStoppingOrUnload();
         });
     }
 }

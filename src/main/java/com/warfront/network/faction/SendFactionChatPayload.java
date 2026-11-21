@@ -16,7 +16,7 @@ public record SendFactionChatPayload(String message) implements CustomPacketPayl
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "send_faction_chat"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, SendFactionChatPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, SendFactionChatPayload::message,
+            ByteBufCodecs.stringUtf8(256), SendFactionChatPayload::message,
             SendFactionChatPayload::new
     );
 

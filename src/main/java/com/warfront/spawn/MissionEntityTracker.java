@@ -51,6 +51,10 @@ public final class MissionEntityTracker {
     private MissionEntityTracker() {
     }
 
+    public static void clearAll() {
+        TRACKED_MISSION_MOBS.clear();
+    }
+
     /**
      * Registers a newly spawned mission entity with its authoritative mission instance metadata.
      */

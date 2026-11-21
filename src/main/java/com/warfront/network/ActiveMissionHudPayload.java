@@ -1,13 +1,15 @@
 package com.warfront.network;
 
+import com.warfront.mission.ActiveSubRegionProgress;
+
 import com.warfront.Warfront;
-import com.warfront.client.hud.ActiveMissionHudOverlay;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * Server-to-client payload synchronizing active subregion mission status and progress
@@ -19,11 +21,11 @@ public record ActiveMissionHudPayload(
         int regionZ,
         int subX,
         int subZ,
-        String missionName,
-        String objectiveDescription,
+        Component missionName,
+        Component objectiveDescription,
         int currentProgress,
         int targetProgress,
-        String progressDisplayString,
+        Component progressDisplay,
         long remainingTicks,
         int factionId,
         boolean isDefense,
@@ -37,54 +39,11 @@ public record ActiveMissionHudPayload(
         boolean hasSecondaryObjective,
         int secondaryCurrentProgress,
         int secondaryTargetProgress,
-        String secondaryProgressDisplayString
+        Component secondaryProgressDisplay
 ) implements CustomPacketPayload {
 
-    public ActiveMissionHudPayload(
-            boolean hasActiveMission,
-            int regionX,
-            int regionZ,
-            int subX,
-            int subZ,
-            String missionName,
-            String objectiveDescription,
-            int currentProgress,
-            int targetProgress,
-            String progressDisplayString,
-            long remainingTicks,
-            int factionId,
-            boolean isDefense
-    ) {
-        this(hasActiveMission, regionX, regionZ, subX, subZ, missionName, objectiveDescription, currentProgress, targetProgress, progressDisplayString, remainingTicks, factionId, isDefense, false, 0.0F, 0.0F, "", "", 0, 0, false, 0, 0, "");
-    }
-
-    public ActiveMissionHudPayload(
-            boolean hasActiveMission,
-            int regionX,
-            int regionZ,
-            int subX,
-            int subZ,
-            String missionName,
-            String objectiveDescription,
-            int currentProgress,
-            int targetProgress,
-            String progressDisplayString,
-            long remainingTicks,
-            int factionId,
-            boolean isDefense,
-            boolean isFieldBattle,
-            float attackerProgress,
-            float defenderProgress,
-            String attackerFactionName,
-            String defenderFactionName,
-            int attackerCount,
-            int defenderCount
-    ) {
-        this(hasActiveMission, regionX, regionZ, subX, subZ, missionName, objectiveDescription, currentProgress, targetProgress, progressDisplayString, remainingTicks, factionId, isDefense, isFieldBattle, attackerProgress, defenderProgress, attackerFactionName, defenderFactionName, attackerCount, defenderCount, false, 0, 0, "");
-    }
-
     public static ActiveMissionHudPayload fromProgress(
-            com.warfront.mission.ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            com.warfront.mission.ActiveSubRegionProgress progress,
             long remainingTicks,
             boolean isDefense
     ) {
@@ -94,8 +53,8 @@ public record ActiveMissionHudPayload(
                 progress.regionZ(),
                 progress.subX(),
                 progress.subZ(),
-                progress.displayName(),
-                progress.objectiveDescription(),
+                progress.localizedName(),
+                progress.localizedDescription(),
                 progress.currentProgress(),
                 progress.targetProgress(),
                 progress.formatProgressDisplay(),
@@ -127,11 +86,11 @@ public record ActiveMissionHudPayload(
             int rz = ByteBufCodecs.VAR_INT.decode(buf);
             int sx = ByteBufCodecs.VAR_INT.decode(buf);
             int sz = ByteBufCodecs.VAR_INT.decode(buf);
-            String mName = ByteBufCodecs.STRING_UTF8.decode(buf);
-            String objDesc = ByteBufCodecs.STRING_UTF8.decode(buf);
+            Component mName = ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buf);
+            Component objDesc = ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buf);
             int curProg = ByteBufCodecs.VAR_INT.decode(buf);
             int tgtProg = ByteBufCodecs.VAR_INT.decode(buf);
-            String progDisp = ByteBufCodecs.STRING_UTF8.decode(buf);
+            Component progDisp = ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buf);
             long remTicks = ByteBufCodecs.VAR_LONG.decode(buf);
             int fId = ByteBufCodecs.VAR_INT.decode(buf);
             boolean isDef = ByteBufCodecs.BOOL.decode(buf);
@@ -145,7 +104,7 @@ public record ActiveMissionHudPayload(
             boolean hasSec = ByteBufCodecs.BOOL.decode(buf);
             int secCur = ByteBufCodecs.VAR_INT.decode(buf);
             int secTgt = ByteBufCodecs.VAR_INT.decode(buf);
-            String secDisp = ByteBufCodecs.STRING_UTF8.decode(buf);
+            Component secDisp = ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buf);
 
             return new ActiveMissionHudPayload(
                     hasActiveMission, rx, rz, sx, sz,
@@ -162,11 +121,11 @@ public record ActiveMissionHudPayload(
             ByteBufCodecs.VAR_INT.encode(buf, payload.regionZ());
             ByteBufCodecs.VAR_INT.encode(buf, payload.subX());
             ByteBufCodecs.VAR_INT.encode(buf, payload.subZ());
-            ByteBufCodecs.STRING_UTF8.encode(buf, payload.missionName() != null ? payload.missionName() : "");
-            ByteBufCodecs.STRING_UTF8.encode(buf, payload.objectiveDescription() != null ? payload.objectiveDescription() : "");
+            ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buf, payload.missionName() != null ? payload.missionName() : Component.empty());
+            ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buf, payload.objectiveDescription() != null ? payload.objectiveDescription() : Component.empty());
             ByteBufCodecs.VAR_INT.encode(buf, payload.currentProgress());
             ByteBufCodecs.VAR_INT.encode(buf, payload.targetProgress());
-            ByteBufCodecs.STRING_UTF8.encode(buf, payload.progressDisplayString() != null ? payload.progressDisplayString() : "");
+            ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buf, payload.progressDisplay() != null ? payload.progressDisplay() : Component.empty());
             ByteBufCodecs.VAR_LONG.encode(buf, payload.remainingTicks());
             ByteBufCodecs.VAR_INT.encode(buf, payload.factionId());
             ByteBufCodecs.BOOL.encode(buf, payload.isDefense());
@@ -180,40 +139,23 @@ public record ActiveMissionHudPayload(
             ByteBufCodecs.BOOL.encode(buf, payload.hasSecondaryObjective());
             ByteBufCodecs.VAR_INT.encode(buf, payload.secondaryCurrentProgress());
             ByteBufCodecs.VAR_INT.encode(buf, payload.secondaryTargetProgress());
-            ByteBufCodecs.STRING_UTF8.encode(buf, payload.secondaryProgressDisplayString() != null ? payload.secondaryProgressDisplayString() : "");
+            ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buf, payload.secondaryProgressDisplay() != null ? payload.secondaryProgressDisplay() : Component.empty());
         }
     };
-
-    /**
-     * Backward-compatibility helper for kill count queries.
-     */
-    public int currentKills() {
-        return currentProgress;
-    }
-
-    /**
-     * Backward-compatibility helper for required kill count queries.
-     */
-    public int requiredKills() {
-        return targetProgress;
-    }
 
     /**
      * Factory for an empty inactive HUD payload.
      */
     public static ActiveMissionHudPayload empty() {
         return new ActiveMissionHudPayload(
-                false, 0, 0, 0, 0, "", "", 0, 0, "", 0L, 0, false, false, 0.0F, 0.0F, "", "", 0, 0,
-                false, 0, 0, ""
+                false, 0, 0, 0, 0, Component.empty(), Component.empty(), 0, 0, Component.empty(),
+                0L, 0, false, false, 0.0F, 0.0F, "", "", 0, 0,
+                false, 0, 0, Component.empty()
         );
     }
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handle(ActiveMissionHudPayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> ActiveMissionHudOverlay.updateHud(payload));
     }
 }

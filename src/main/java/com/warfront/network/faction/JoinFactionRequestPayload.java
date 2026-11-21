@@ -16,7 +16,7 @@ public record JoinFactionRequestPayload(String factionName) implements CustomPac
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "join_faction_request"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, JoinFactionRequestPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, JoinFactionRequestPayload::factionName,
+            ByteBufCodecs.stringUtf8(24), JoinFactionRequestPayload::factionName,
             JoinFactionRequestPayload::new
     );
 

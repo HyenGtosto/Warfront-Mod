@@ -77,6 +77,11 @@ public class OutpostMarksmanPatrolGoal extends Goal {
     }
 
     @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
+    }
+
+    @Override
     public boolean canUse() {
         if (!marksman.isAlive()) {
             return false;

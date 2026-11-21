@@ -4,6 +4,7 @@ import com.warfront.Warfront;
 import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -117,6 +118,10 @@ public final class PendingSalvageManager {
         return Collections.unmodifiableMap(PENDING_SITES);
     }
 
+    public static void clearAll() {
+        PENDING_SITES.clear();
+    }
+
     /**
      * Checks if there is an active pending salvage site waiting for loot collection in the given region.
      */
@@ -133,7 +138,7 @@ public final class PendingSalvageManager {
      * Inspects placed blocks in a temporary structure to find remaining salvage/loot blocks.
      * Automatically disarms any locked SalvageMachineryBlocks so they are harvestable post-victory.
      */
-    public static Set<BlockPos> findRemainingSalvageBlocks(ServerLevel level, ActiveCampaignMissionManager.ActiveSubRegionProgress progress) {
+    public static Set<BlockPos> findRemainingSalvageBlocks(ServerLevel level, ActiveSubRegionProgress progress) {
         Set<BlockPos> salvage = Collections.newSetFromMap(new ConcurrentHashMap<>());
         if (level == null || progress == null) return salvage;
 
@@ -176,7 +181,7 @@ public final class PendingSalvageManager {
      * If all salvage blocks have already been harvested (or none existed), the structure decays immediately.
      * Otherwise, the structure remains standing until all remaining salvage blocks are mined or looted.
      */
-    public static void registerPostWarStructure(ServerLevel level, ActiveCampaignMissionManager.ActiveSubRegionProgress progress) {
+    public static void registerPostWarStructure(ServerLevel level, ActiveSubRegionProgress progress) {
         if (level == null || progress == null) return;
 
         List<BlockPos> fullStructure = new ArrayList<>(progress.effectiveStructureBlocks());
@@ -278,10 +283,9 @@ public final class PendingSalvageManager {
             regions.setDirty();
         }
 
-        String msg = String.format("§a§l[WARFRONT] §eAll loot collected in Sub-region (%d, %d)! Temporary fortifications decaying...",
-                site.subX(), site.subZ());
         if (player != null) {
-            player.sendSystemMessage(Component.literal(msg));
+            player.sendSystemMessage(Component.translatable("chat.warfront.salvage.decaying",
+                    site.subX(), site.subZ()));
         }
 
         Warfront.LOGGER.info("All salvage loot collected for site {}; triggered gradual demolition.", siteId);

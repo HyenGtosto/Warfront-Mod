@@ -4,11 +4,12 @@ import com.warfront.ai.goal.MissionPostGuardGoal;
 import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.TemporaryStructureBuilder;
+import com.warfront.mission.site.HardMissionStructures;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.MissionEntityTracker;
@@ -77,7 +78,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -93,7 +94,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                 progress.setTemporaryStructuresBuilt(true);
                 BlockPos anc = progress.missionSiteAnchor();
                 MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
-                TemporaryStructureBuilder.OfficerCampResult result = TemporaryStructureBuilder.buildOfficerCamp(level, anc, snapshot);
+                HardMissionStructures.OfficerCampResult result = HardMissionStructures.buildOfficerCamp(level, anc, snapshot);
 
                 if (result.warDeskPos() != null) {
                     SalvageMachineryBlock.rearm(level, result.warDeskPos());
@@ -131,7 +132,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                 progress.setMissionSiteAnchor(anchor);
 
                 MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
-                TemporaryStructureBuilder.OfficerCampResult result = TemporaryStructureBuilder.buildOfficerCamp(level, anchor, snapshot);
+                HardMissionStructures.OfficerCampResult result = HardMissionStructures.buildOfficerCamp(level, anchor, snapshot);
 
                 data = new OfficerHuntData(anchor, result.warDeskPos(), result.warDeskPositions());
                 huntDataMap.put(instanceId, data);
@@ -173,8 +174,8 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             if (data.survivalTicks % 20 == 0 && remainingSeconds > 0) {
                 if (player != null) {
                     player.displayClientMessage(
-                            Component.literal(String.format("§c🚨 Camp Alarm! Survive Counter-Assault: §e%ds §f(or %d/%d kills)",
-                                    remainingSeconds, data.responseKills, data.targetResponseKills)),
+                            Component.translatable("chat.warfront.mission.officer_alarm_countdown",
+                                    remainingSeconds, data.responseKills, data.targetResponseKills),
                             true
                     );
                 }
@@ -187,7 +188,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
         }
     }
 
-    private void setupMob(Mob mob, UUID instanceId, int rx, int rz, int sx, int sz, ActiveCampaignMissionManager.ActiveSubRegionProgress progress) {
+    private void setupMob(Mob mob, UUID instanceId, int rx, int rz, int sx, int sz, ActiveSubRegionProgress progress) {
         mob.addTag("warfront_mission");
         mob.getPersistentData().putBoolean("isMissionMob", true);
         mob.getPersistentData().putUUID("missionInstanceId", instanceId);
@@ -206,7 +207,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -260,7 +261,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
                 }
 
                 ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(level, regionX, regionZ,
-                        "§c🚨 CAMP ALARM! Commander eliminated! Survive counter-assault (45s)!");
+                        Component.translatable("chat.warfront.mission.officer_alarm_started"));
                 ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
                 return true;
             }
@@ -285,7 +286,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -297,7 +298,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             OfficerHuntData data,
             ServerPlayer player
     ) {
@@ -313,7 +314,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             player.sendSystemMessage(Component.translatable("chat.warfront.mission.officer_neutralized"));
         } else {
             ActiveCampaignMissionManager.notifyAttackingPlayers(level, regionX, regionZ,
-                    "§a§l[WARFRONT] 🏆 Commander Encampment Neutralized! Tactical Headquarters Disarmed.");
+                    Component.translatable("chat.warfront.mission.officer_neutralized"));
         }
 
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
@@ -321,11 +322,11 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
 
     private void spawnCampEntities(
             ServerLevel level,
-            TemporaryStructureBuilder.OfficerCampResult result,
+            HardMissionStructures.OfficerCampResult result,
             UUID instanceId,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             OfficerHuntData data
     ) {
         // Spawn Commander inside Big Tent in front of War Desk with boosted armor & stats
@@ -397,7 +398,7 @@ public final class OfficerHuntMissionHandler implements MissionObjectiveHandler 
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         OfficerHuntData data = huntDataMap.remove(progress.missionInstanceId());
         if (data != null && data.warDeskPositions != null && !data.warDeskPositions.isEmpty()) {

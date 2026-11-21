@@ -1,7 +1,9 @@
 package com.warfront.client.map;
 
+import com.warfront.network.RegionDetailsPayload;
 import com.warfront.region.BaseType;
 import com.warfront.region.Faction;
+import com.warfront.region.terrain.TerrainType;
 import net.minecraft.core.BlockPos;
 
 public record SelectedRegion(
@@ -42,96 +44,56 @@ public record SelectedRegion(
         int armyEpithetIndex,
         boolean readyToCollapse
 ) {
-    public SelectedRegion(
-            int regionX, int regionZ, int subX, int subZ,
-            Faction owner, float stability, float resistance,
-            BaseType baseType, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            Faction attacker, boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks, boolean isEncircled,
-            BlockPos baseAnchor, long missionSeed,
-            long baseSeed,
-            String playerFactionName, String attackerFactionName,
-            boolean isFieldBattle, float attackerProgress, float defenderProgress,
-            boolean playerInFactionRegion, String terrainName,
-            int subTerrainsPacked, int subElevationsPacked,
-            boolean hasArmy, int armyOrdinalIndex, int armyEpithetIndex
-    ) {
-        this(regionX, regionZ, subX, subZ, owner, stability, resistance, baseType, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, false);
-    }
-    public SelectedRegion(
-            int regionX, int regionZ, int subX, int subZ,
-            Faction owner, float stability, float resistance,
-            BaseType baseType, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            Faction attacker, boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks, boolean isEncircled,
-            BlockPos baseAnchor, long missionSeed,
-            String playerFactionName, String attackerFactionName,
-            boolean isFieldBattle, float attackerProgress, float defenderProgress,
-            boolean playerInFactionRegion, String terrainName,
-            int subTerrainsPacked, int subElevationsPacked
-    ) {
-        this(regionX, regionZ, subX, subZ, owner, stability, resistance, baseType, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, 0L, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, false, 0, 0);
-    }
-
-    public SelectedRegion(
-            int regionX, int regionZ, int subX, int subZ,
-            Faction owner, float stability, float resistance,
-            BaseType baseType, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            Faction attacker, boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks, boolean isEncircled,
-            BlockPos baseAnchor, long missionSeed,
-            String playerFactionName, String attackerFactionName,
-            boolean isFieldBattle, float attackerProgress, float defenderProgress,
-            boolean playerInFactionRegion, String terrainName,
-            int subTerrainsPacked, int subElevationsPacked,
-            boolean hasArmy, int armyOrdinalIndex, int armyEpithetIndex
-    ) {
-        this(regionX, regionZ, subX, subZ, owner, stability, resistance, baseType, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, 0L, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex);
-    }
-    public SelectedRegion(
-            int regionX, int regionZ, int subX, int subZ,
-            Faction owner, float stability, float resistance,
-            BaseType baseType, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            Faction attacker, boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks, boolean isEncircled,
-            BlockPos baseAnchor, long missionSeed
-    ) {
-        this(regionX, regionZ, subX, subZ, owner, stability, resistance, baseType, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, "", "", false, 0.0F, 0.0F, false, "Plains", 0, 0);
+    public static SelectedRegion fromPayload(RegionDetailsPayload payload) {
+        RegionDetailsPayload.RegionIdentity id = payload.identity();
+        RegionDetailsPayload.SiegeStatus s = payload.siege();
+        RegionDetailsPayload.FieldBattleStatus fb = payload.fieldBattle();
+        RegionDetailsPayload.ArmyInfo army = payload.army();
+        RegionDetailsPayload.TerrainInfo terrain = payload.terrain();
+        return new SelectedRegion(
+                id.regionX(),
+                id.regionZ(),
+                id.subX(),
+                id.subZ(),
+                Faction.byId(id.factionId()),
+                id.stability(),
+                id.resistance(),
+                BaseType.byId(id.baseTypeId()),
+                s.underSiege(),
+                id.isVisited(),
+                s.remainingSiegeTicks(),
+                s.dominoThreshold(),
+                s.reachableMask(),
+                s.regionReachable(),
+                s.existingSiegeMask(),
+                s.conqueredMask(),
+                Faction.byId(s.attackerFactionId()),
+                s.isAwaitingReinforcements(),
+                s.reinforcementRemainingTicks(),
+                s.isEncircled(),
+                id.baseAnchor(),
+                id.missionSeed(),
+                id.baseSeed(),
+                id.playerFactionName(),
+                s.attackerFactionName(),
+                fb.isFieldBattle(),
+                fb.attackerProgress(),
+                fb.defenderProgress(),
+                id.playerInFactionRegion(),
+                terrain.terrainName(),
+                terrain.subTerrainsPacked(),
+                terrain.subElevationsPacked(),
+                army.hasArmy(),
+                army.armyOrdinalIndex(),
+                army.armyEpithetIndex(),
+                s.readyToCollapse()
+        );
     }
 
-    public SelectedRegion(
-            int regionX, int regionZ, int subX, int subZ,
-            Faction owner, float stability, float resistance,
-            BaseType baseType, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            Faction attacker, boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks, boolean isEncircled,
-            BlockPos baseAnchor, long missionSeed,
-            String playerFactionName, String attackerFactionName,
-            boolean isFieldBattle, float attackerProgress, float defenderProgress,
-            boolean playerInFactionRegion, String terrainName
-    ) {
-        this(regionX, regionZ, subX, subZ, owner, stability, resistance, baseType, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, 0, 0);
-    }
-
-    public com.warfront.region.terrain.TerrainType getSubRegionTerrain(int subIndex) {
+    public TerrainType getSubRegionTerrain(int subIndex) {
         int tOrd = (subTerrainsPacked >> (subIndex * 4)) & 0xF;
-        com.warfront.region.terrain.TerrainType[] vals = com.warfront.region.terrain.TerrainType.values();
-        return (tOrd < vals.length) ? vals[tOrd] : com.warfront.region.terrain.TerrainType.PLAINS;
+        TerrainType[] vals = TerrainType.values();
+        return (tOrd < vals.length) ? vals[tOrd] : TerrainType.PLAINS;
     }
 
     public int getSubRegionElevation(int subIndex) {
@@ -139,8 +101,8 @@ public record SelectedRegion(
         return elev > 0 ? elev : 68;
     }
 
-    public com.warfront.region.terrain.TerrainType[] getSubRegionTerrains() {
-        com.warfront.region.terrain.TerrainType[] res = new com.warfront.region.terrain.TerrainType[4];
+    public TerrainType[] getSubRegionTerrains() {
+        TerrainType[] res = new TerrainType[4];
         for (int i = 0; i < 4; i++) res[i] = getSubRegionTerrain(i);
         return res;
     }

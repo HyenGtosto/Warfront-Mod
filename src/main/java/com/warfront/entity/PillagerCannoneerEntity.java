@@ -49,7 +49,7 @@ import java.util.EnumSet;
  * Stationed on parapets and wall bastions; fires weighted ballistic cannon bombs with a seamless
  * chained combat loop: Aim (30t / 1.5s) -> Shoot (17t / 0.833s, fires at tick 3) -> Reload (55t / 2.75s) -> Idle Cooldown (60t / 3.0s).
  */
-public class PillagerCannoneerEntity extends AbstractIllager implements GeoEntity {
+public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
     public static final byte STATE_IDLE = 0;
     public static final byte STATE_AIMING = 1;
@@ -67,7 +67,6 @@ public class PillagerCannoneerEntity extends AbstractIllager implements GeoEntit
     private static final RawAnimation SHOOTING = RawAnimation.begin().thenPlay("shooting");
     private static final RawAnimation RELOADING = RawAnimation.begin().thenPlay("reloading");
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private byte lastCombatState = STATE_IDLE;
     private long flagRallyExpiryGameTime = 0L;
 
@@ -151,8 +150,8 @@ public class PillagerCannoneerEntity extends AbstractIllager implements GeoEntit
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 4, this::movementPredicate));
-        controllers.add(new AnimationController<>(this, "combat", 2, this::combatPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_MOVEMENT, 4, this::movementPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_COMBAT, 2, this::combatPredicate));
     }
 
     private PlayState movementPredicate(AnimationState<PillagerCannoneerEntity> state) {
@@ -193,60 +192,6 @@ public class PillagerCannoneerEntity extends AbstractIllager implements GeoEntit
                 yield PlayState.STOP;
             }
         };
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
-    }
-
-    @Override
-    public boolean isAlliedTo(Entity other) {
-        if (AlliedFactionHelper.isAllied(this, other)) return true;
-        return super.isAlliedTo(other);
-    }
-
-    @Override
-    public boolean canAttack(LivingEntity target) {
-        if (AlliedFactionHelper.isAllied(this, target)) return false;
-        return super.canAttack(target);
-    }
-
-    @Override
-    public void setTarget(LivingEntity target) {
-        if (target != null && AlliedFactionHelper.isAllied(this, target)) {
-            return;
-        }
-        super.setTarget(target);
-    }
-
-    @Override
-    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
-    }
-
-    @Override
-    public SoundEvent getCelebrateSound() {
-        return SoundEvents.PILLAGER_CELEBRATE;
-    }
-
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return SoundEvents.PILLAGER_AMBIENT;
-    }
-
-    @Override
-    protected SoundEvent getHurtSound(DamageSource damageSource) {
-        return SoundEvents.PILLAGER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return SoundEvents.PILLAGER_DEATH;
-    }
-
-    @Override
-    public AbstractIllager.IllagerArmPose getArmPose() {
-        return AbstractIllager.IllagerArmPose.NEUTRAL;
     }
 
     /**

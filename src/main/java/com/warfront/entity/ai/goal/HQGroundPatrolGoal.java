@@ -1,7 +1,7 @@
 package com.warfront.entity.ai.goal;
 
 import com.warfront.ai.goal.PatrolNavigationHelper;
-import com.warfront.region.base.hq.HQSquadPatrolManager;
+import com.warfront.region.base.hq.HQSquad;
 import com.warfront.spawn.WinterHazardHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -24,7 +24,7 @@ public class HQGroundPatrolGoal extends Goal {
     private static final int STUCK_PROGRESS_INTERVAL_TICKS = 40;
 
     private final Mob mob;
-    private final HQSquadPatrolManager.HQSquad squad;
+    private final HQSquad squad;
     private final int offsetX;
     private final int offsetZ;
 
@@ -43,12 +43,17 @@ public class HQGroundPatrolGoal extends Goal {
     private double stallAnchorX = Double.NaN;
     private double stallAnchorZ = Double.NaN;
 
-    public HQGroundPatrolGoal(Mob mob, HQSquadPatrolManager.HQSquad squad, int offsetX, int offsetZ) {
+    public HQGroundPatrolGoal(Mob mob, HQSquad squad, int offsetX, int offsetZ) {
         this.mob = mob;
         this.squad = squad;
         this.offsetX = offsetX;
         this.offsetZ = offsetZ;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+    }
+
+    @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
     }
 
     @Override
@@ -139,7 +144,7 @@ public class HQGroundPatrolGoal extends Goal {
         BlockPos waypoint = squad.getCurrentWaypoint();
         if (waypoint == null) return;
 
-        HQSquadPatrolManager.WaypointRole role = squad.getCurrentWaypointRole();
+        HQSquad.WaypointRole role = squad.getCurrentWaypointRole();
         long gameTime = (mob.level() instanceof ServerLevel sl) ? sl.getGameTime() : 0L;
 
         if (lastKnownWaypoint == null || !lastKnownWaypoint.equals(waypoint)) {
@@ -150,8 +155,8 @@ public class HQGroundPatrolGoal extends Goal {
             clearDetourState();
         }
 
-        boolean isPerimeter = (role == HQSquadPatrolManager.WaypointRole.PERIMETER_GROUND);
-        boolean allowGroundDetour = isPerimeter || (role == HQSquadPatrolManager.WaypointRole.GATE_ACCESS_GROUND);
+        boolean isPerimeter = (role == HQSquad.WaypointRole.PERIMETER_GROUND);
+        boolean allowGroundDetour = isPerimeter || (role == HQSquad.WaypointRole.GATE_ACCESS_GROUND);
         AABB exclBox = allowGroundDetour ? squad.getExteriorExclusionBox() : null;
 
         // Compute clean formation destination without pushing followers into walls, buttresses, or off ledges
@@ -271,21 +276,21 @@ public class HQGroundPatrolGoal extends Goal {
 
     private BlockPos computeSafeDestination(
             BlockPos waypoint,
-            HQSquadPatrolManager.WaypointRole role,
+            HQSquad.WaypointRole role,
             boolean isLeader,
             AABB exclBox
     ) {
         if (isLeader
-                || role == HQSquadPatrolManager.WaypointRole.GATE_ACCESS_ELEVATED
-                || role == HQSquadPatrolManager.WaypointRole.GATE_OPEN_ENTRY
-                || role == HQSquadPatrolManager.WaypointRole.GATE_CLOSE_ENTRY
-                || role == HQSquadPatrolManager.WaypointRole.GATE_OPEN_EXIT
-                || role == HQSquadPatrolManager.WaypointRole.GATE_CLOSE_EXIT
-                || role == HQSquadPatrolManager.WaypointRole.COURTYARD) {
+                || role == HQSquad.WaypointRole.GATE_ACCESS_ELEVATED
+                || role == HQSquad.WaypointRole.GATE_OPEN_ENTRY
+                || role == HQSquad.WaypointRole.GATE_CLOSE_ENTRY
+                || role == HQSquad.WaypointRole.GATE_OPEN_EXIT
+                || role == HQSquad.WaypointRole.GATE_CLOSE_EXIT
+                || role == HQSquad.WaypointRole.COURTYARD) {
             return waypoint;
         }
 
-        boolean clampNear = (role == HQSquadPatrolManager.WaypointRole.GATE_ACCESS_GROUND)
+        boolean clampNear = (role == HQSquad.WaypointRole.GATE_ACCESS_GROUND)
                 || squad.isNearGate(mob.blockPosition())
                 || squad.isNearGate(waypoint);
         int effectiveOffsetX = clampNear ? Math.clamp(offsetX, -1, 1) : offsetX;
@@ -293,7 +298,7 @@ public class HQGroundPatrolGoal extends Goal {
         int rawX = waypoint.getX() + effectiveOffsetX;
         int rawZ = waypoint.getZ() + effectiveOffsetZ;
 
-        if (role == HQSquadPatrolManager.WaypointRole.PERIMETER_GROUND && mob.level() instanceof ServerLevel sl) {
+        if (role == HQSquad.WaypointRole.PERIMETER_GROUND && mob.level() instanceof ServerLevel sl) {
             BlockPos safe = PatrolNavigationHelper.resolveSafeWalkTarget(sl, rawX, rawZ, waypoint.getY(), 4, exclBox);
             return safe != null ? safe : waypoint;
         }

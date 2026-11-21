@@ -321,7 +321,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
                     bestFaction = cellFaction;
                     bestCenterX = cx;
                     bestCenterZ = cz;
-                    bestClusterId = net.minecraft.world.level.ChunkPos.asLong(cellX, cellZ);
+                    bestClusterId = RegionData.encodeClusterId(cellX, cellZ);
                     bestClusterSize = clusterSize;
                 }
             }

@@ -126,12 +126,12 @@ public final class MissionProfile {
             int regionX, int regionZ, Faction faction, float resistance, float stability, long seed) {
         int targetKills = Math.max(25, 30 + (int) (resistance * 0.15F));
         String roleName = (faction == Faction.ZOMBIE_HORDE) ? "SWARM_HORDE" : "LEGION_VANGUARD";
-        String name = (faction == Faction.ZOMBIE_HORDE)
-                ? net.minecraft.network.chat.Component.translatable("mission.warfront.field_battle.zombie.name").getString()
-                : net.minecraft.network.chat.Component.translatable("mission.warfront.field_battle.pillager.name").getString();
-        String desc = (faction == Faction.ZOMBIE_HORDE)
-                ? net.minecraft.network.chat.Component.translatable("mission.warfront.field_battle.zombie.desc").getString()
-                : net.minecraft.network.chat.Component.translatable("mission.warfront.field_battle.pillager.desc").getString();
+        String nameKey = (faction == Faction.ZOMBIE_HORDE)
+                ? "mission.warfront.field_battle.zombie.name"
+                : "mission.warfront.field_battle.pillager.name";
+        String descKey = (faction == Faction.ZOMBIE_HORDE)
+                ? "mission.warfront.field_battle.zombie.desc"
+                : "mission.warfront.field_battle.pillager.desc";
 
         SubRegionMission[] missions = new SubRegionMission[4];
         for (int i = 0; i < 4; i++) {
@@ -144,8 +144,8 @@ public final class MissionProfile {
                     sx, sz,
                     targetKills,
                     roleName,
-                    name,
-                    desc,
+                    nameKey,
+                    descKey,
                     BaseType.NONE,
                     BiomeCategory.STANDARD,
                     seed,

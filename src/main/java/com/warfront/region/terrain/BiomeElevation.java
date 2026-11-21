@@ -162,15 +162,32 @@ public final class BiomeElevation {
     }
 
     /**
-     * Categorizes elevation into a human-readable tactical descriptor.
+     * Resolves the authoritative surface elevation for a subregion center via O(1) quart-coordinate
+     * multi-noise lookup with subterranean cave bypass, matching map elevation sampling.
      */
-    public static String getElevationCategory(int elevation) {
-        if (elevation < 64) return "Depression";
-        if (elevation < 80) return "Lowlands";
-        if (elevation < 105) return "Uplands";
-        if (elevation < 135) return "Hills";
-        if (elevation < 170) return "High Slopes";
-        return "Alpine Peaks";
+    public static int getSubRegionElevation(ServerLevel level, int rx, int rz, int sx, int sz) {
+        if (level == null) {
+            return 68;
+        }
+        int subCenterCX = (rx * 8) + (sx * 4) + 2;
+        int subCenterCZ = (rz * 8) + (sz * 4) + 2;
+        int surfaceY = getEstimatedSurfaceHeight(level, subCenterCX, subCenterCZ);
+        int sampleY = Math.clamp(surfaceY, level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
+        int quartX = (subCenterCX << 2) + 2;
+        int quartZ = (subCenterCZ << 2) + 2;
+        Holder<Biome> biomeHolder = level.getNoiseBiome(quartX, sampleY >> 2, quartZ);
+        if (isCaveBiome(biomeHolder)) {
+            int upwardY = Math.max(sampleY + 32, 120);
+            while (upwardY < level.getMaxBuildHeight() - 16) {
+                Holder<Biome> candidate = level.getNoiseBiome(quartX, upwardY >> 2, quartZ);
+                if (!isCaveBiome(candidate)) {
+                    biomeHolder = candidate;
+                    break;
+                }
+                upwardY += 32;
+            }
+        }
+        return getChunkElevation(level, subCenterCX, subCenterCZ, biomeHolder, surfaceY);
     }
 
     /**

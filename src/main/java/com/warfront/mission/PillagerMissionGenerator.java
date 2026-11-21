@@ -73,8 +73,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 40, 50,
                 0.0f,
                 List.of("WARRIOR", "MARKSMAN"),
-                "Eliminate Hostiles",
-                "Thin out hostile patrol squads operating in this sector."
+                "mission.warfront.kill_count.name",
+                "mission.warfront.kill_count.desc"
         );
         EASY_DEFINITIONS.add(killCount);
         FALLBACK_EASY_DEF = killCount;
@@ -82,35 +82,35 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         // Biome-Specific Easy Missions
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_lookout_post", MissionType.MOUNTAIN_LOOKOUT_POST, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 5, 5, 0.0f, List.of("SCOUT", "MARKSMAN", "WARRIOR"),
-                "Summit Observation Post", "Eliminate the lookout garrison and burn or demolish 50% of the observation tower."));
+                "mission.warfront.mountain_lookout_post.name", "mission.warfront.mountain_lookout_post.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_ridge_camp", MissionType.MOUNTAIN_RIDGE_CAMP, ObjectiveType.ELIMINATE_TARGETS,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT"),
-                "Highland Ridge Camp", "Eliminate all hostile forces stationed at the highland ridge camp."));
+                "mission.warfront.mountain_ridge_camp.name", "mission.warfront.mountain_ridge_camp.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_forest_logging_depot", MissionType.FOREST_LOGGING_DEPOT, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR"),
-                "Logging Sawmill", "Destroy timber sawbenches supplying the enemy siege effort."));
+                "mission.warfront.forest_logging_depot.name", "mission.warfront.forest_logging_depot.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_forest_hunting_stash", MissionType.FOREST_HUNTING_STASH, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("MARKSMAN", "WARRIOR"),
-                "Woodland Stash", "Sabotage hidden hunting supply racks in the forest."));
+                "mission.warfront.forest_hunting_stash.name", "mission.warfront.forest_hunting_stash.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_swamp_stranded_barge", MissionType.SWAMP_STRANDED_BARGE, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
-                "Stranded Supply Barge", "Destroy cargo caches on a grounded swamp barge."));
+                "mission.warfront.swamp_stranded_barge.name", "mission.warfront.swamp_stranded_barge.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_swamp_fuel_still", MissionType.SWAMP_FUEL_STILL, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR"),
-                "Marshland Fuel Still", "Shatter boiling cauldrons fueling enemy munitions."));
+                "mission.warfront.swamp_fuel_still.name", "mission.warfront.swamp_fuel_still.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_road_checkpoint", MissionType.DESERT_ROAD_CHECKPOINT, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("WARRIOR", "MARKSMAN"),
-                "Sand Road Checkpoint", "Breach the fortified desert road gatehouse."));
+                "mission.warfront.desert_road_checkpoint.name", "mission.warfront.desert_road_checkpoint.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_cistern_depot", MissionType.DESERT_CISTERN_DEPOT, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
-                "Desert Cistern Depot", "Sabotage essential water and supply cisterns in the desert."));
+                "mission.warfront.desert_cistern_depot.name", "mission.warfront.desert_cistern_depot.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_plains_scout_paddock", MissionType.PLAINS_SCOUT_PADDOCK, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "SCOUT"),
-                "Forward Scout Paddock", "Destroy logistics carts at the grassland staging paddock."));
+                "mission.warfront.plains_scout_paddock.name", "mission.warfront.plains_scout_paddock.desc"));
         MissionDefinition supplyConvoy = new MissionDefinition(
                 "pillager_supply_convoy",
                 MissionType.SUPPLY_CONVOY,
@@ -123,17 +123,17 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 2, 2,
                 0.04f,
                 List.of("WARRIOR", "MARKSMAN"),
-                "Supply Convoy",
-                "Intercept and destroy both supply convoy wagons moving through this sector."
+                "mission.warfront.supply_convoy.name",
+                "mission.warfront.supply_convoy.desc"
         );
         EASY_DEFINITIONS.add(supplyConvoy);
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_supply_cache", MissionType.TUNDRA_SUPPLY_CACHE, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "MARKSMAN"),
-                "Icefield Supply Cache", "Destroy snow-covered supply crates before they are moved."));
+                "mission.warfront.tundra_supply_cache.name", "mission.warfront.tundra_supply_cache.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_frozen_watchpost", MissionType.TUNDRA_FROZEN_WATCHPOST, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("MARKSMAN", "WARRIOR"),
-                "Frozen Watchpost", "Demolish the cold-weather watchtower overlooking the tundra."));
+                "mission.warfront.tundra_frozen_watchpost.name", "mission.warfront.tundra_frozen_watchpost.desc"));
 
         // ==========================================
         // 4 Hard Named Missions (Progressive S-Curve)
@@ -150,8 +150,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 8, 14,
                 0.06f,
                 List.of("WARRIOR", "ARMORED_ELITE"),
-                "Strongpoint Assault",
-                "Breach and neutralize a heavily fortified pillager redoubt."
+                "mission.warfront.strongpoint_assault.name",
+                "mission.warfront.strongpoint_assault.desc"
         );
         HARD_DEFINITIONS.add(strongpointAssault);
         FALLBACK_HARD_DEF = strongpointAssault;
@@ -168,8 +168,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 1, 2,
                 0.02f,
                 List.of("COMMANDER", "ARMORED_ELITE"),
-                "Commander Hunt",
-                "Infiltrate the command encampment and eliminate the Field Commander."
+                "mission.warfront.officer_hunt.name",
+                "mission.warfront.officer_hunt.desc"
         );
         HARD_DEFINITIONS.add(officerHunt);
 
@@ -185,8 +185,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 2, 2,
                 0.02f,
                 List.of("MARKSMAN", "ARMORED_ELITE"),
-                "Mortar Emplacement",
-                "Destroy the heavy mortar positions shelling the sector."
+                "mission.warfront.artillery_battery.name",
+                "mission.warfront.artillery_battery.desc"
         );
         HARD_DEFINITIONS.add(artilleryBattery);
 
@@ -202,47 +202,47 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 1, 1,
                 0.02f,
                 List.of("WARRIOR", "MARKSMAN", "ARMORED_ELITE"),
-                "Warhorn Tower",
-                "Scale the broadcast tower and sabotage the summit signal fuse before reinforcements arrive."
+                "mission.warfront.war_horn_relay.name",
+                "mission.warfront.war_horn_relay.desc"
         );
         HARD_DEFINITIONS.add(warHornRelay);
 
         // Biome-Specific Hard Missions
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_beacon_bastion", MissionType.MOUNTAIN_BEACON_BASTION, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.02f, List.of("COMMANDER", "IRONCLAD", "RAPIDBOW"),
-                "Summit Signal Beacon", "Eliminate the bastion garrison and destroy the summit flood light broadcasting enemy signals."));
+                "mission.warfront.mountain_beacon_bastion.name", "mission.warfront.mountain_beacon_bastion.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_ridge_battery", MissionType.MOUNTAIN_RIDGE_BATTERY, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 4, 4, 0.02f, List.of("CANNONEER", "RAPIDBOW", "IRONCLAD"),
-                "Mountain Ridge Battery", "Sabotage the high-altitude mortar pit shelling the valleys."));
+                "mission.warfront.mountain_ridge_battery.name", "mission.warfront.mountain_ridge_battery.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_forest_canopy_blinds", MissionType.FOREST_CANOPY_BLINDS, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("ARMORED_ELITE", "MARKSMAN"),
-                "Canopy Sniping Blinds", "Assault the forest camp and clear the elevated sniper blinds."));
+                "mission.warfront.forest_canopy_blinds.name", "mission.warfront.forest_canopy_blinds.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_swamp_stilt_redoubt", MissionType.SWAMP_STILT_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("IRONCLAD", "ARMORED_ELITE"),
-                "Mangrove Stilt Redoubt", "Scale the wooden stilt platforms and demolish the command core."));
+                "mission.warfront.swamp_stilt_redoubt.name", "mission.warfront.swamp_stilt_redoubt.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_swamp_ironclad_hold", MissionType.SWAMP_IRONCLAD_HOLD, ObjectiveType.ELIMINATE_TARGETS,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("IRONCLAD", "CANNONEER"),
-                "Swamp Ironclad Mud Pit", "Defeat the entrenched Ironclads and destroy the mud revetment ammo."));
+                "mission.warfront.swamp_ironclad_hold.name", "mission.warfront.swamp_ironclad_hold.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_badlands_mesa_battery", MissionType.BADLANDS_MESA_BATTERY, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("RAPIDBOW", "IRONCLAD"),
-                "Mesa Ballista Battery", "Scale the mesa rim and sabotage the heavy defense ballistas."));
+                "mission.warfront.badlands_mesa_battery.name", "mission.warfront.badlands_mesa_battery.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_desert_canyon_strongpoint", MissionType.DESERT_CANYON_STRONGPOINT, ObjectiveType.ELIMINATE_LEADER,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "IRONCLAD"),
-                "Canyon Dugout Strongpoint", "Infiltrate the sandstone bunker and eliminate the Desert Commander."));
+                "mission.warfront.desert_canyon_strongpoint.name", "mission.warfront.desert_canyon_strongpoint.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_plains_trench_redoubt", MissionType.PLAINS_TRENCH_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("CANNONEER", "IRONCLAD"),
-                "Trenched Field Redoubt", "Breach the open plains trench network and destroy the dugout bunker."));
+                "mission.warfront.plains_trench_redoubt.name", "mission.warfront.plains_trench_redoubt.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_mortar_pit", MissionType.TUNDRA_MORTAR_PIT, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.02f, List.of("CANNONEER", "IRONCLAD"),
-                "Frostbite Mortar Pit", "Assault the snow revetment and sabotage the cold-weather mortars."));
+                "mission.warfront.tundra_mortar_pit.name", "mission.warfront.tundra_mortar_pit.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_garrison_redoubt", MissionType.TUNDRA_GARRISON_REDOUBT, ObjectiveType.ELIMINATE_LEADER,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "ARMORED_ELITE"),
-                "Arctic Garrison Redoubt", "Infiltrate the glacial blockhouse and eliminate the Arctic Commander."));
+                "mission.warfront.tundra_garrison_redoubt.name", "mission.warfront.tundra_garrison_redoubt.desc"));
 
         // ==========================================
         // Mandatory Base Missions
@@ -260,8 +260,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 6, 8,
                 0.05f,
                 List.of("WARRIOR", "MARKSMAN", "COMMANDER"),
-                "Demolish Outpost",
-                "Infiltrate and demolish the fortified outpost watchtower fortification."
+                "mission.warfront.outpost_destroy.name",
+                "mission.warfront.outpost_destroy.desc"
         );
 
         // Medium Base / HQ (3 variants)
@@ -277,8 +277,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 1, 2,
                 0.04f,
                 List.of("COMMANDER", "ARMORED_ELITE"),
-                "Eliminate Garrison Commander",
-                "Assassinate the high-ranking commanding officer of the garrison."
+                "mission.warfront.base_commander.name",
+                "mission.warfront.base_commander.desc"
         );
 
         HQ_INTEL_DEF = new MissionDefinition(
@@ -293,8 +293,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 1, 2,
                 0.04f,
                 List.of("SCOUT", "MARKSMAN", "WARRIOR"),
-                "Destroy Command Center",
-                "Infiltrate communication command center and destroy enemy intelligence relay."
+                "mission.warfront.base_command_center.name",
+                "mission.warfront.base_command_center.desc"
         );
 
         HQ_SUPPLY_DEF = new MissionDefinition(
@@ -309,8 +309,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 3, 4,
                 0.04f,
                 List.of("WARRIOR", "ARMORED_ELITE"),
-                "Destroy Storage Depot",
-                "Infiltrate supply depot and obliterate frontline supply stockpiles."
+                "mission.warfront.base_storage.name",
+                "mission.warfront.base_storage.desc"
         );
 
         // Mega Base (6 variants)
@@ -326,8 +326,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 1, 2,
                 0.05f,
                 List.of("COMMANDER", "ARMORED_ELITE"),
-                "Command Bunker",
-                "Assault citadel inner sanctum and eliminate Pillager High Command."
+                "mission.warfront.command_bunker.name",
+                "mission.warfront.command_bunker.desc"
         );
 
         MEGA_WAR_ROOM_DEF = new MissionDefinition(
@@ -342,8 +342,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 4, 4,
                 0.05f,
                 List.of("WARRIOR", "ARMORED_ELITE"),
-                "Break the War Room",
-                "Obliterate central tactical war room and strategic map charts."
+                "mission.warfront.break_the_war_room.name",
+                "mission.warfront.break_the_war_room.desc"
         );
 
         MEGA_MUNITIONS_DEF = new MissionDefinition(
@@ -358,8 +358,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 4, 4,
                 0.05f,
                 List.of("WARRIOR", "MARKSMAN"),
-                "Munitions Depot",
-                "Detonate primary explosive stockpiles fueling the enemy war effort."
+                "mission.warfront.munitions_depot.name",
+                "mission.warfront.munitions_depot.desc"
         );
 
         MEGA_GATES_DEF = new MissionDefinition(
@@ -374,8 +374,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 2, 4,
                 0.05f,
                 List.of("ARMORED_ELITE", "WARRIOR"),
-                "Break the Gates",
-                "Shatter heavy reinforced citadel blast gates to allow friendly breach."
+                "mission.warfront.break_the_gates.name",
+                "mission.warfront.break_the_gates.desc"
         );
 
         MEGA_GUNS_DEF = new MissionDefinition(
@@ -390,8 +390,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 3, 3,
                 0.05f,
                 List.of("MARKSMAN", "ARMORED_ELITE"),
-                "Silence the Guns",
-                "Scale fortress bastions and disable 3 heavy wall-mounted artillery emplacements."
+                "mission.warfront.silence_the_guns.name",
+                "mission.warfront.silence_the_guns.desc"
         );
 
         MEGA_COMMS_DEF = new MissionDefinition(
@@ -406,8 +406,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 3, 3,
                 0.05f,
                 List.of("SCOUT", "COMMANDER"),
-                "Sever Communications",
-                "Destroy long-range transmitter array linking base to high command."
+                "mission.warfront.sever_communications.name",
+                "mission.warfront.sever_communications.desc"
         );
 
         // ==========================================
@@ -425,8 +425,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 12, 16,
                 0.05f,
                 List.of("WARRIOR", "MARKSMAN", "ARMORED_ELITE"),
-                "Defeat Invading Forces",
-                "Repel incoming hostile assault waves advancing from the contested border."
+                "mission.warfront.defeat_invading_forces.name",
+                "mission.warfront.defeat_invading_forces.desc"
         );
         DEFENSE_DEFINITIONS.add(defeatInvadingForces);
         DEFEAT_INVADING_FORCES_DEF = defeatInvadingForces;
@@ -443,8 +443,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 3, 3,
                 0.05f,
                 List.of("WARRIOR", "ARMORED_ELITE", "COMMANDER"),
-                "Hold the Chokepoint",
-                "Hold ground at the defense perimeter against invading waves using terrain and player fortifications."
+                "mission.warfront.hold_the_chokepoint.name",
+                "mission.warfront.hold_the_chokepoint.desc"
         );
         DEFENSE_DEFINITIONS.add(holdTheChokepoint);
         HOLD_THE_CHOKEPOINT_DEF = holdTheChokepoint;

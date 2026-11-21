@@ -2,7 +2,7 @@ package com.warfront.mission.site;
 
 import com.warfront.mission.WeightedMissionSelector;
 import com.warfront.region.RegionData;
-import com.warfront.spawn.ExplorationSpawnManager;
+import com.warfront.region.SubRegionPos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -25,7 +25,7 @@ import java.util.Arrays;
  */
 public final class MissionSiteAnchorResolver {
 
-    private static final int SUBREGION_SIZE = ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS; // 64
+    private static final int SUBREGION_SIZE = SubRegionPos.SUBREGION_SIZE_BLOCKS; // 64
     private static final int BORDER_MARGIN = 12;
 
     private MissionSiteAnchorResolver() {

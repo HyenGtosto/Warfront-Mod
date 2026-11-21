@@ -5,11 +5,12 @@ import com.warfront.block.SabotageTargetBlock;
 import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.TemporaryStructureBuilder;
+import com.warfront.mission.site.HardMissionStructures;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.MissionEntityTracker;
@@ -70,7 +71,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -86,7 +87,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             StrongpointMissionData existingData = siteDataMap.get(instanceId);
             if (existingData == null && anchor != null) {
                 MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
-                TemporaryStructureBuilder.StrongpointResult result = TemporaryStructureBuilder.buildStrongpointPillbox(level, anchor, snapshot);
+                HardMissionStructures.StrongpointResult result = HardMissionStructures.buildStrongpointPillbox(level, anchor, snapshot);
 
                 SalvageMachineryBlock.rearm(level, result.vaultPos());
                 for (BlockPos relay : result.shieldRelayPositions()) {
@@ -135,7 +136,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
         MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
 
         // 2. Build 20x20 WWII Pillbox structure
-        TemporaryStructureBuilder.StrongpointResult result = TemporaryStructureBuilder.buildStrongpointPillbox(level, anchor, snapshot);
+        HardMissionStructures.StrongpointResult result = HardMissionStructures.buildStrongpointPillbox(level, anchor, snapshot);
 
         progress.trackedBlockPositions().clear();
         progress.trackedBlockPositions().addAll(result.structureBlocks());
@@ -170,7 +171,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             UUID instanceId,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         // 2 Armored Elites guarding the entrance chicane
         int[][] chicaneOffsets = {{-1, 8}, {1, 8}};
@@ -215,7 +216,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
         }
     }
 
-    private void setupMob(Mob mob, UUID instanceId, int rx, int rz, int sx, int sz, ActiveCampaignMissionManager.ActiveSubRegionProgress progress) {
+    private void setupMob(Mob mob, UUID instanceId, int rx, int rz, int sx, int sz, ActiveSubRegionProgress progress) {
         mob.addTag("warfront_mission");
         mob.getPersistentData().putBoolean("isMissionMob", true);
         mob.getPersistentData().putBoolean("preventActiveDespawn", true);
@@ -237,7 +238,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -261,7 +262,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -289,7 +290,8 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
 
             // Both shield relays destroyed -> Complete victory via sabotage path!
             if (remainingRelays <= 0) {
-                triggerVictory(level, regionX, regionZ, subX, subZ, progress, data, player, "⚡ Pillbox Shield Relays Sabotaged!");
+                triggerVictory(level, regionX, regionZ, subX, subZ, progress, data, player,
+                        Component.translatable("chat.warfront.mission.strongpoint_banner_relays"));
                 return true;
             }
         }
@@ -304,7 +306,8 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
 
             // Check if 50% demolition goal reached
             if (progress.currentProgress() >= progress.targetProgress()) {
-                triggerVictory(level, regionX, regionZ, subX, subZ, progress, data, player, "💥 Pillbox Fortification Demolished (50%)!");
+                triggerVictory(level, regionX, regionZ, subX, subZ, progress, data, player,
+                        Component.translatable("chat.warfront.mission.strongpoint_banner_demolished"));
                 return true;
             } else {
                 ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
@@ -319,10 +322,10 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             StrongpointMissionData data,
             ServerPlayer player,
-            String victoryBanner
+            Component victoryBanner
     ) {
         if (data != null && data.vaultPos != null) {
             SalvageMachineryBlock.disarm(level, data.vaultPos);
@@ -340,7 +343,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         StrongpointMissionData data = siteDataMap.remove(progress.missionInstanceId());
         if (data != null && data.vaultPos != null) {

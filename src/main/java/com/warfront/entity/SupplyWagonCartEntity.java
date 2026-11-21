@@ -1,7 +1,5 @@
 package com.warfront.entity;
 
-import com.warfront.mission.easy.SupplyConvoyMissionHandler;
-import com.warfront.spawn.SubregionPatrolManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -28,6 +26,8 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 /**
  * Supply Wagon Cart (Front convoy wagon).
@@ -39,6 +39,33 @@ import java.util.UUID;
  * If 3rd border goal is reached, convoy escapes and the mission ends in failure.
  */
 public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
+
+    @FunctionalInterface
+    public interface WaypointResolver {
+        BlockPos resolve(ServerLevel level, int regionX, int regionZ, int subX, int subZ, BlockPos currentPos);
+    }
+
+    private static WaypointResolver defaultWaypointResolver;
+    private static BiConsumer<ServerLevel, SupplyWagonCartEntity> defaultEscapeHandler;
+
+    public static void setDefaultWaypointResolver(WaypointResolver resolver) {
+        defaultWaypointResolver = resolver;
+    }
+
+    public static void setDefaultEscapeHandler(BiConsumer<ServerLevel, SupplyWagonCartEntity> handler) {
+        defaultEscapeHandler = handler;
+    }
+
+    private Supplier<BlockPos> nextWaypointSupplier;
+    private Runnable onEscapedCallback;
+
+    public void setNextWaypointSupplier(Supplier<BlockPos> supplier) {
+        this.nextWaypointSupplier = supplier;
+    }
+
+    public void setOnEscapedCallback(Runnable callback) {
+        this.onEscapedCallback = callback;
+    }
 
     private static final EntityDataAccessor<Boolean> IS_MOVING =
             SynchedEntityData.defineId(SupplyWagonCartEntity.class, EntityDataSerializers.BOOLEAN);
@@ -221,12 +248,24 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
         horse.getNavigation().stop();
     }
 
+    public BlockPos getCurrentTargetWaypoint() {
+        return this.currentTargetWaypoint;
+    }
+
+    private BlockPos resolveNextWaypoint(ServerLevel serverLevel, BlockPos currentAnchor) {
+        if (nextWaypointSupplier != null) {
+            return nextWaypointSupplier.get();
+        }
+        if (defaultWaypointResolver != null) {
+            return defaultWaypointResolver.resolve(serverLevel, originRegionX, originRegionZ, originSubX, originSubZ, currentAnchor);
+        }
+        return null;
+    }
+
     private void tickConvoyNavigation(ServerLevel serverLevel) {
         // Initialize first border waypoint if null
         if (currentTargetWaypoint == null) {
-            currentTargetWaypoint = SubregionPatrolManager.pickNextBorderWaypoint(
-                    serverLevel, originRegionX, originRegionZ, originSubX, originSubZ, this.blockPosition()
-            );
+            currentTargetWaypoint = resolveNextWaypoint(serverLevel, this.blockPosition());
             if (currentTargetWaypoint == null) {
                 com.warfront.Warfront.LOGGER.error("[Warfront Convoy] Cart {} can't find next waypoint from initial border position {} in Region ({}, {}) Sub ({}, {})!",
                         this.getUUID(), this.blockPosition(), originRegionX, originRegionZ, originSubX, originSubZ);
@@ -249,9 +288,7 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
             if (waitTicksRemaining <= 0) {
                 isWaitingAtWaypoint = false;
                 BlockPos prevGoal = currentTargetWaypoint;
-                currentTargetWaypoint = SubregionPatrolManager.pickNextBorderWaypoint(
-                        serverLevel, originRegionX, originRegionZ, originSubX, originSubZ, prevGoal
-                );
+                currentTargetWaypoint = resolveNextWaypoint(serverLevel, prevGoal);
                 if (currentTargetWaypoint == null) {
                     com.warfront.Warfront.LOGGER.error("[Warfront Convoy] Cart {} can't find next waypoint after goal {} from {} in Region ({}, {}) Sub ({}, {})!",
                             this.getUUID(), borderGoalsReached, prevGoal, originRegionX, originRegionZ, originSubX, originSubZ);
@@ -264,7 +301,11 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
                 borderGoalsReached++;
                 if (borderGoalsReached >= 3) {
                     // Reached 3rd border goal -> Convoy escaped! Mission failed!
-                    SupplyConvoyMissionHandler.getInstance().onConvoyEscaped(serverLevel, this);
+                    if (onEscapedCallback != null) {
+                        onEscapedCallback.run();
+                    } else if (defaultEscapeHandler != null) {
+                        defaultEscapeHandler.accept(serverLevel, this);
+                    }
                     if (extensionWagonUuid != null) {
                         Entity ext = serverLevel.getEntity(extensionWagonUuid);
                         if (ext != null) ext.discard();

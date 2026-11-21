@@ -34,8 +34,8 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 40, 50,
                 0.0f,
                 List.of("BASIC"),
-                "Eliminate Hostiles",
-                "Engage and eliminate occupying hostile patrols in this sector."
+                "mission.warfront.kill_count.name",
+                "mission.warfront.kill_count.desc"
         );
         EASY_DEFINITIONS.add(killCount);
         FALLBACK_EASY_DEF = killCount;
@@ -52,8 +52,8 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 2, 2,
                 0.05f,
                 List.of("BASIC"),
-                "Supply Convoy",
-                "Intercept and destroy both supply convoy wagons moving through this sector."
+                "mission.warfront.supply_convoy.name",
+                "mission.warfront.supply_convoy.desc"
         ));
 
         MissionDefinition strongpoint = new MissionDefinition(
@@ -68,8 +68,8 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 8, 12,
                 0.08f,
                 List.of("BASIC"),
-                "Strongpoint Assault",
-                "Breach and neutralize a heavily fortified enemy stronghold."
+                "mission.warfront.default_strongpoint.name",
+                "mission.warfront.default_strongpoint.desc"
         );
         HARD_DEFINITIONS.add(strongpoint);
         FALLBACK_HARD_DEF = strongpoint;
@@ -86,8 +86,8 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 1, 2,
                 0.04f,
                 List.of("COMMANDER"),
-                "Officer Hunt",
-                "Infiltrate enemy headquarters and assassinate a commanding officer."
+                "mission.warfront.default_officer.name",
+                "mission.warfront.default_officer.desc"
         ));
 
         HARD_DEFINITIONS.add(new MissionDefinition(
@@ -102,8 +102,8 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 2, 2,
                 0.03f,
                 List.of("BASIC"),
-                "Artillery Battery",
-                "Sabotage enemy field artillery battery bombarding friendly positions."
+                "mission.warfront.default_artillery.name",
+                "mission.warfront.default_artillery.desc"
         ));
 
         HARD_DEFINITIONS.add(new MissionDefinition(
@@ -118,8 +118,8 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 1, 1,
                 0.03f,
                 List.of("BASIC"),
-                "War Horn Signal Tower",
-                "Scale the fortified signal mast and sabotage the summit fuse before response battalions arrive."
+                "mission.warfront.default_war_horn.name",
+                "mission.warfront.default_war_horn.desc"
         ));
     }
 

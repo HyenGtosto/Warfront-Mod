@@ -1,5 +1,7 @@
 package com.warfront.event;
 
+import com.warfront.region.SubRegionPos;
+
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.region.Faction;
 import com.warfront.spawn.RoamingEntityTracker;
@@ -47,8 +49,8 @@ public final class MissionDeathEventHandler {
         int blockZ = (int) mob.getZ();
         int currentRegionX = Math.floorDiv(blockX, com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
         int currentRegionZ = Math.floorDiv(blockZ, com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
-        int currentSubX = Math.floorMod(Math.floorDiv(blockX, com.warfront.spawn.ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS), 2);
-        int currentSubZ = Math.floorMod(Math.floorDiv(blockZ, com.warfront.spawn.ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS), 2);
+        int currentSubX = Math.floorMod(Math.floorDiv(blockX, com.warfront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS), 2);
+        int currentSubZ = Math.floorMod(Math.floorDiv(blockZ, com.warfront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS), 2);
 
         boolean isMissionMob = data.getBoolean("isMissionMob") || mob.getTags().contains("warfront_mission");
 

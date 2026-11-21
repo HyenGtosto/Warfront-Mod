@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
 
 public final class RegionMapState {
@@ -32,17 +33,18 @@ public final class RegionMapState {
 
     private ActiveTab activeTab = ActiveTab.MAP_VIEW;
     private int logScrollOffset = 0;
-    private final List<String> logMessages = new ArrayList<>();
+    private final List<Component> logMessages = new ArrayList<>();
 
     private final int playerChunkX;
     private final int playerChunkZ;
-    private final int originChunkX;
-    private final int originChunkZ;
+    private int originChunkX;
+    private int originChunkZ;
+    private int diameter;
     private final MapViewType viewType;
     private boolean hasIntel = true;
 
-    private final Map<Long, RegionMapPayload.ChunkData> chunks = new HashMap<>();
-    private RegionMapPayload.ChunkData[] chunkGrid;
+    private int[] chunkBiomeColors = new int[0];
+    private final Map<Long, RegionMapPayload.RegionTileData> regionTiles = new HashMap<>();
     private final Set<Long> visitedRegions = new HashSet<>();
     private final Map<Long, BaseType> regionBases = new HashMap<>();
     private final Map<Long, Faction> regionOwners = new HashMap<>();
@@ -87,10 +89,9 @@ public final class RegionMapState {
         this.playerChunkX = payload.centerChunkX();
         this.playerChunkZ = payload.centerChunkZ();
         this.viewType = payload.viewType();
-
-        int diameter = viewType.chunkDiameter();
-        this.originChunkX = playerChunkX - diameter / 2;
-        this.originChunkZ = playerChunkZ - diameter / 2;
+        this.originChunkX = payload.originChunkX();
+        this.originChunkZ = payload.originChunkZ();
+        this.diameter = payload.diameter() > 0 ? payload.diameter() : viewType.chunkDiameter();
 
         updateMapData(payload);
     }
@@ -116,20 +117,17 @@ public final class RegionMapState {
         boolean dimensionIsOverworld = net.minecraft.client.Minecraft.getInstance().level == null
                 || net.minecraft.client.Minecraft.getInstance().level.dimension() == net.minecraft.world.level.Level.OVERWORLD;
         this.hasIntel = payload.hasIntel() && dimensionIsOverworld;
-        this.chunks.clear();
+        this.originChunkX = payload.originChunkX();
+        this.originChunkZ = payload.originChunkZ();
+        this.diameter = payload.diameter() > 0 ? payload.diameter() : viewType.chunkDiameter();
+        this.regionTiles.clear();
         this.visitedRegions.clear();
         this.regionBases.clear();
         this.regionOwners.clear();
         this.regionArmies.clear();
 
-        int diameter = viewType.chunkDiameter();
-        if (this.chunkGrid == null || this.chunkGrid.length != diameter * diameter) {
-            this.chunkGrid = new RegionMapPayload.ChunkData[diameter * diameter];
-        } else {
-            java.util.Arrays.fill(this.chunkGrid, null);
-        }
-
         if (!this.hasIntel) {
+            this.chunkBiomeColors = new int[0];
             this.markers.clear();
             this.siegeArrows.clear();
             this.activeWars.clear();
@@ -141,22 +139,21 @@ public final class RegionMapState {
             return false;
         }
 
-        for (RegionMapPayload.ChunkData chunk : payload.chunks()) {
-            int dx = chunk.chunkX() - originChunkX;
-            int dz = chunk.chunkZ() - originChunkZ;
-            if (dx >= 0 && dx < diameter && dz >= 0 && dz < diameter) {
-                chunkGrid[dz * diameter + dx] = chunk;
-            }
-            chunks.put(ChunkPos.asLong(chunk.chunkX(), chunk.chunkZ()), chunk);
-            int rx = Math.floorDiv(chunk.chunkX(), 8);
-            int rz = Math.floorDiv(chunk.chunkZ(), 8);
-            long regKey = ChunkPos.asLong(rx, rz);
-            if (chunk.isVisited()) {
-                visitedRegions.add(regKey);
-            }
-            if (chunk.factionId() != Faction.UNCLAIMED.id() && chunk.isVisited()) {
-                regionBases.putIfAbsent(regKey, BaseType.NONE);
-                regionOwners.putIfAbsent(regKey, Faction.byId(chunk.factionId()));
+        this.chunkBiomeColors = payload.chunkBiomeColors() != null ? payload.chunkBiomeColors() : new int[0];
+        if (payload.regions() != null) {
+            for (RegionMapPayload.RegionTileData tile : payload.regions()) {
+                long regKey = ChunkPos.asLong(tile.regionX(), tile.regionZ());
+                regionTiles.put(regKey, tile);
+                if (tile.visited()) {
+                    visitedRegions.add(regKey);
+                    for (int i = 0; i < 4; i++) {
+                        int fId = tile.subFactionId(i & 1, (i >> 1) & 1);
+                        if (fId != Faction.UNCLAIMED.id()) {
+                            regionBases.putIfAbsent(regKey, BaseType.NONE);
+                            regionOwners.putIfAbsent(regKey, Faction.byId(fId));
+                        }
+                    }
+                }
             }
         }
         if (payload.markers() != null) {
@@ -196,9 +193,10 @@ public final class RegionMapState {
 
     public void selectRegion(RegionDetailsPayload payload) {
         SelectedRegion previous = this.selectedRegion;
+        SelectedRegion updated = SelectedRegion.fromPayload(payload);
         boolean isSameRegion = previous != null
-                && previous.regionX() == payload.regionX()
-                && previous.regionZ() == payload.regionZ();
+                && previous.regionX() == updated.regionX()
+                && previous.regionZ() == updated.regionZ();
 
         if (!isSameRegion) {
             // Reset toggles and staging immediately when switching to a different region
@@ -206,44 +204,6 @@ public final class RegionMapState {
             stagedRegionKey = null;
             campaignConfirmed = false;
         }
-
-        SelectedRegion updated = new SelectedRegion(
-                payload.regionX(),
-                payload.regionZ(),
-                payload.subX(),
-                payload.subZ(),
-                Faction.byId(payload.factionId()),
-                payload.stability(),
-                payload.resistance(),
-                BaseType.byId(payload.baseTypeId()),
-                payload.underSiege(),
-                payload.isVisited(),
-                payload.remainingSiegeTicks(),
-                payload.dominoThreshold(),
-                payload.reachableMask(),
-                payload.regionReachable(),
-                payload.existingSiegeMask(),
-                payload.conqueredMask(),
-                Faction.byId(payload.attackerFactionId()),
-                payload.isAwaitingReinforcements(),
-                payload.reinforcementRemainingTicks(),
-                payload.isEncircled(),
-                payload.baseAnchor(),
-                payload.missionSeed(),
-                payload.baseSeed(),
-                payload.playerFactionName(),
-                payload.attackerFactionName(),
-                payload.isFieldBattle(),
-                payload.attackerProgress(),
-                payload.defenderProgress(),
-                payload.playerInFactionRegion(),
-                payload.terrainName(),
-                payload.subTerrainsPacked(),
-                payload.subElevationsPacked(),
-                payload.hasArmy(),
-                payload.armyOrdinalIndex(),
-                payload.armyEpithetIndex(),
-                payload.readyToCollapse());
 
         this.visualStateChangedOnSelect = (previous == null)
                 || !isSameRegion
@@ -255,13 +215,13 @@ public final class RegionMapState {
 
         this.selectedRegion = updated;
 
-        if (payload.underSiege()) {
+        if (updated.underSiege()) {
             // Active war confirmed on server: sync authoritative active masks and clear unconfirmed local staging
             stagedRegionKey = null;
-            setAuthoritativeSubMask(payload.regionX(), payload.regionZ(), payload.existingSiegeMask());
+            setAuthoritativeSubMask(updated.regionX(), updated.regionZ(), updated.existingSiegeMask());
         } else {
             // War no longer active (peacetime, collapsed, conquered, or expired): always purge confirmed overlays
-            clearConfirmedSubMask(payload.regionX(), payload.regionZ());
+            clearConfirmedSubMask(updated.regionX(), updated.regionZ());
             if (!isSameRegion
                     || updated.owner() == Faction.HUMANITY
                     || (previous != null && previous.underSiege())) {
@@ -315,7 +275,7 @@ public final class RegionMapState {
     }
 
     public int mapChunkDiameter() {
-        return viewType.chunkDiameter();
+        return diameter > 0 ? diameter : viewType.chunkDiameter();
     }
 
     public ActiveTab getActiveTab() {
@@ -334,7 +294,7 @@ public final class RegionMapState {
         this.logScrollOffset = logScrollOffset;
     }
 
-    public List<String> getLogMessages() {
+    public List<Component> getLogMessages() {
         return Collections.unmodifiableList(logMessages);
     }
 
@@ -354,21 +314,76 @@ public final class RegionMapState {
         return originChunkZ;
     }
 
-    public Map<Long, RegionMapPayload.ChunkData> getChunks() {
-        return chunks;
-    }
-
-    public RegionMapPayload.ChunkData getChunkAt(int chunkX, int chunkZ) {
-        if (chunkGrid == null) {
-            return null;
+    public boolean hasChunkAt(int chunkX, int chunkZ) {
+        if (!hasIntel || diameter <= 0 || chunkBiomeColors.length < diameter * diameter) {
+            return false;
         }
-        int diameter = viewType.chunkDiameter();
         int dx = chunkX - originChunkX;
         int dz = chunkZ - originChunkZ;
-        if (dx < 0 || dx >= diameter || dz < 0 || dz >= diameter) {
-            return null;
+        return dx >= 0 && dx < diameter && dz >= 0 && dz < diameter;
+    }
+
+    private RegionMapPayload.RegionTileData getTileForChunk(int chunkX, int chunkZ) {
+        int rx = Math.floorDiv(chunkX, 8);
+        int rz = Math.floorDiv(chunkZ, 8);
+        return regionTiles.get(ChunkPos.asLong(rx, rz));
+    }
+
+    public boolean isChunkVisited(int chunkX, int chunkZ) {
+        if (!hasChunkAt(chunkX, chunkZ)) {
+            return false;
         }
-        return chunkGrid[dz * diameter + dx];
+        RegionMapPayload.RegionTileData tile = getTileForChunk(chunkX, chunkZ);
+        return tile != null && tile.visited();
+    }
+
+    public int getChunkBiomeColor(int chunkX, int chunkZ) {
+        if (!hasChunkAt(chunkX, chunkZ)) {
+            return 0;
+        }
+        int dx = chunkX - originChunkX;
+        int dz = chunkZ - originChunkZ;
+        return chunkBiomeColors[dz * diameter + dx];
+    }
+
+    public int getChunkRawRgb(int chunkX, int chunkZ) {
+        return getChunkBiomeColor(chunkX, chunkZ) & 0x00FFFFFF;
+    }
+
+    public int getChunkElevation(int chunkX, int chunkZ) {
+        return (getChunkBiomeColor(chunkX, chunkZ) >>> 24) & 0xFF;
+    }
+
+    public int getChunkFactionId(int chunkX, int chunkZ) {
+        RegionMapPayload.RegionTileData tile = getTileForChunk(chunkX, chunkZ);
+        if (tile == null || !tile.visited()) {
+            return Faction.UNCLAIMED.id();
+        }
+        int subX = Math.floorMod(chunkX, 8) >= 4 ? 1 : 0;
+        int subZ = Math.floorMod(chunkZ, 8) >= 4 ? 1 : 0;
+        return tile.subFactionId(subX, subZ);
+    }
+
+    public boolean isChunkUnderSiege(int chunkX, int chunkZ) {
+        RegionMapPayload.RegionTileData tile = getTileForChunk(chunkX, chunkZ);
+        if (tile == null || !tile.visited()) {
+            return false;
+        }
+        int subX = Math.floorMod(chunkX, 8) >= 4 ? 1 : 0;
+        int subZ = Math.floorMod(chunkZ, 8) >= 4 ? 1 : 0;
+        return tile.isSubUnderSiege(subX, subZ);
+    }
+
+    public long getChunkClusterId(int chunkX, int chunkZ) {
+        RegionMapPayload.RegionTileData tile = getTileForChunk(chunkX, chunkZ);
+        if (tile == null || !tile.visited()) {
+            return 0L;
+        }
+        int fId = getChunkFactionId(chunkX, chunkZ);
+        if (fId == Faction.UNCLAIMED.id() || fId == Faction.HUMANITY.id()) {
+            return 0L;
+        }
+        return tile.clusterId();
     }
 
     public List<RegionMapPayload.RegionMarkerData> getMarkers() {

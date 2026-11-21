@@ -33,11 +33,15 @@ public record CancelAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             (rx, rz, sx, sz, id) -> new CancelAttackPayload(rx, rz, sx, sz, MapViewType.byId(id)));
 
     public static void handle(CancelAttackPayload payload, IPayloadContext context) {
-        ServerPlayer player = (ServerPlayer) context.player();
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
         ServerLevel level = player.serverLevel();
         if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
             return;
         }
+        int safeSubX = Math.clamp(payload.subX(), 0, 1);
+        int safeSubZ = Math.clamp(payload.subZ(), 0, 1);
 
         com.warfront.faction.PlayerFaction playerFaction = com.warfront.faction.PlayerFactionData.get(level).getFactionByPlayer(player.getUUID());
         if (playerFaction == null) {
@@ -48,91 +52,39 @@ public record CancelAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         RegionData regions = RegionData.get(level);
 
         RegionData.SiegeCampaign existingSiege = regions.getSiege(payload.regionX(), payload.regionZ());
-        long regionKey = net.minecraft.world.level.ChunkPos.asLong(payload.regionX(), payload.regionZ());
 
         if (existingSiege != null) {
-            boolean isDefense = existingSiege.attacker() != Faction.HUMANITY;
             if (existingSiege.isFieldBattle()) {
-                boolean isAttackerFaction = existingSiege.attackerPlayerFactionId() != null && existingSiege.attackerPlayerFactionId().equals(playerFaction.getId());
-                boolean isDefenderFaction = existingSiege.defenderPlayerFactionId() != null && existingSiege.defenderPlayerFactionId().equals(playerFaction.getId());
-                if (!isAttackerFaction && !isDefenderFaction) {
-                    player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.cancel.not_in_field_battle"));
-                    return;
-                }
-                regions.setRegionSiege(payload.regionX(), payload.regionZ(), false);
-                regions.getActiveSieges().remove(regionKey);
-                regions.revertRegionSubRegionsToOwner(level, payload.regionX(), payload.regionZ());
-                com.warfront.mission.FieldBattleManager.clearHudForFieldBattle(level, payload.regionX(), payload.regionZ(), existingSiege.attackerPlayerFactionId(), existingSiege.defenderPlayerFactionId());
-                regions.addLog(level, String.format("§eField battle cancelled: Region (%d, %d).", payload.regionX(), payload.regionZ()));
-                Warfront.LOGGER.info("Field battle cancelled by player {} for Region ({}, {}).",
-                        player.getName().getString(), payload.regionX(), payload.regionZ());
-            } else {
-                if (!isDefense) {
-                    player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.cancel.commitment_to_war"));
-                    return;
-                } else {
-                    java.util.UUID defenderId = existingSiege.defenderPlayerFactionId();
-                    if (defenderId == null) {
-                        RegionData.Region target = regions.regionAt(payload.regionX(), payload.regionZ());
-                        if (target.owner() == Faction.HUMANITY) {
-                            defenderId = target.playerFactionId();
-                        }
-                    }
-                    if (defenderId != null && !defenderId.equals(playerFaction.getId())) {
-                        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.cancel.defense_owner_only"));
-                        return;
-                    }
-                    // Cancel player defense missions on server (AI siege remains active at region level)
-                    ActiveCampaignMissionManager.clearCampaign(level, payload.regionX(), payload.regionZ());
-                    regions.addLog(level, String.format("§eDefense missions cancelled: Region (%d, %d).", payload.regionX(), payload.regionZ()));
-                    Warfront.LOGGER.info("Defense missions cancelled by player {} for Region ({}, {}).",
-                            player.getName().getString(), payload.regionX(), payload.regionZ());
+                return;
+            }
+            boolean isDefense = existingSiege.attacker() != Faction.HUMANITY;
+            if (!isDefense) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.cancel.commitment_to_war"));
+                return;
+            }
+            java.util.UUID defenderId = existingSiege.defenderPlayerFactionId();
+            if (defenderId == null) {
+                RegionData.Region target = regions.regionAt(payload.regionX(), payload.regionZ());
+                if (target.owner() == Faction.HUMANITY) {
+                    defenderId = target.playerFactionId();
                 }
             }
+            if (defenderId != null && !defenderId.equals(playerFaction.getId())) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.cancel.defense_owner_only"));
+                return;
+            }
+            // Cancel player defense missions on server (AI siege remains active at region level)
+            ActiveCampaignMissionManager.clearCampaign(level, payload.regionX(), payload.regionZ());
+            regions.addLog(level, net.minecraft.network.chat.Component.translatable(
+                    "log.warfront.defense_cancelled", payload.regionX(), payload.regionZ()));
+            Warfront.LOGGER.info("Defense missions cancelled by player {} for Region ({}, {}).",
+                    player.getName().getString(), payload.regionX(), payload.regionZ());
 
             RequestRegionMapPayload.notifyActiveMapTerminals(level);
 
             // Send updated details payload back to player
-            RegionData.Region region = regions.regionAt(payload.regionX(), payload.regionZ());
-            float effectiveResistance = regions.calculateEffectiveResistance(payload.regionX(), payload.regionZ());
-            float effectiveStability = regions.calculateEffectiveStability(payload.regionX(), payload.regionZ());
-
-            int dominoThreshold = regions.calculateDominoThreshold(payload.regionX(), payload.regionZ());
-            int reachableMask = regions.computeReachableMask(payload.regionX(), payload.regionZ(), playerFaction.getId());
-            int conqueredMask = regions.computeConqueredMask(payload.regionX(), payload.regionZ(), playerFaction.getId());
-            boolean regionReachable = regions.isRegionReachable(payload.regionX(), payload.regionZ(), playerFaction.getId());
-
-            long remainingTicks = 0L;
-            if (isDefense) {
-                long elapsed = level.getGameTime() - existingSiege.startTick();
-                remainingTicks = Math.max(0L, existingSiege.durationTicks() - elapsed);
-            }
-
-            boolean isAwaitingReinf = regions.hasActiveReinforcement(payload.regionX(), payload.regionZ());
-            long reinfRemainingTicks = 0L;
-            boolean isEncircled = regions.isEncircled(payload.regionX(), payload.regionZ(), region.owner());
-            if (isAwaitingReinf) {
-                RegionData.ReinforcementState rs = regions.getReinforcement(payload.regionX(), payload.regionZ());
-                if (rs != null) {
-                    long elapsed = level.getGameTime() - rs.startTick();
-                    reinfRemainingTicks = Math.max(0L, rs.durationTicks() - elapsed);
-                }
-            }
-
-            long missionSeed = regions.calculateMissionSeed(region.x(), region.z());
-            net.minecraft.core.BlockPos baseAnchor = region.baseAnchor();
-            String terrainName = com.warfront.region.terrain.TerrainClassifier.getRegionTerrainName(level, region.x(), region.z());
-
-            PacketDistributor.sendToPlayer(player, new RegionDetailsPayload(
-                    region.x(), region.z(), payload.subX(), payload.subZ(),
-                    region.owner().id(), effectiveStability, effectiveResistance,
-                    region.baseType().id(), isDefense, true,
-                    remainingTicks, dominoThreshold, reachableMask, regionReachable, 0, conqueredMask,
-                    isDefense ? existingSiege.attacker().id() : Faction.UNCLAIMED.id(),
-                    isAwaitingReinf, reinfRemainingTicks, isEncircled,
-                    baseAnchor, missionSeed,
-                    com.warfront.mission.MissionProfile.calculateBaseSeed(regions.getWorldSeed(), region.x(), region.z(), baseAnchor),
-                    "", "", false, 0.0F, 0.0F, false, terrainName, 0, 0, false, 0, 0));
+            PacketDistributor.sendToPlayer(player,
+                    RegionDetailsFactory.build(player, payload.regionX(), payload.regionZ(), safeSubX, safeSubZ, payload.viewType()));
         }
     }
 

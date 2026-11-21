@@ -1,16 +1,24 @@
 package com.warfront.mission;
 
 import com.warfront.mission.biome.DesertMissionsHandler;
-import com.warfront.mission.biome.ForestMissionsHandler;
-import com.warfront.mission.biome.MountainMissionsHandler;
+import com.warfront.mission.biome.ForestCanopyBlindsMissionHandler;
+import com.warfront.mission.biome.ForestHuntingStashMissionHandler;
+import com.warfront.mission.biome.ForestLoggingDepotMissionHandler;
+import com.warfront.mission.biome.MountainBeaconBastionMissionHandler;
+import com.warfront.mission.biome.MountainLookoutPostMissionHandler;
+import com.warfront.mission.biome.MountainRidgeBatteryMissionHandler;
+import com.warfront.mission.biome.MountainRidgeCampMissionHandler;
 import com.warfront.mission.biome.PlainsMissionsHandler;
 import com.warfront.mission.biome.SwampMissionsHandler;
 import com.warfront.mission.biome.TundraMissionsHandler;
 import com.warfront.mission.easy.ForwardPatrolMissionHandler;
 import com.warfront.mission.easy.SupplyConvoyMissionHandler;
 
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Central registry mapping {@link MissionType} values to their dedicated {@link MissionObjectiveHandler}.
@@ -46,14 +54,14 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.HOLD_THE_CHOKEPOINT, com.warfront.mission.defense.HoldTheChokepointMissionHandler.getInstance());
 
         // Biome-Specific Mission Handlers (Highlands, Woodlands, Wetlands, Arid, Plains, Arctic)
-        HANDLERS.put(MissionType.MOUNTAIN_LOOKOUT_POST, MountainMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.MOUNTAIN_RIDGE_CAMP, MountainMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.MOUNTAIN_BEACON_BASTION, MountainMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.MOUNTAIN_RIDGE_BATTERY, MountainMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.MOUNTAIN_LOOKOUT_POST, MountainLookoutPostMissionHandler.getInstance());
+        HANDLERS.put(MissionType.MOUNTAIN_RIDGE_CAMP, MountainRidgeCampMissionHandler.getInstance());
+        HANDLERS.put(MissionType.MOUNTAIN_BEACON_BASTION, MountainBeaconBastionMissionHandler.getInstance());
+        HANDLERS.put(MissionType.MOUNTAIN_RIDGE_BATTERY, MountainRidgeBatteryMissionHandler.getInstance());
 
-        HANDLERS.put(MissionType.FOREST_LOGGING_DEPOT, ForestMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.FOREST_HUNTING_STASH, ForestMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.FOREST_CANOPY_BLINDS, ForestMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.FOREST_LOGGING_DEPOT, ForestLoggingDepotMissionHandler.getInstance());
+        HANDLERS.put(MissionType.FOREST_HUNTING_STASH, ForestHuntingStashMissionHandler.getInstance());
+        HANDLERS.put(MissionType.FOREST_CANOPY_BLINDS, ForestCanopyBlindsMissionHandler.getInstance());
 
         HANDLERS.put(MissionType.SWAMP_STRANDED_BARGE, SwampMissionsHandler.getInstance());
         HANDLERS.put(MissionType.SWAMP_FUEL_STILL, SwampMissionsHandler.getInstance());
@@ -85,5 +93,17 @@ public final class MissionHandlerRegistry {
             return DEFAULT_HANDLER;
         }
         return HANDLERS.getOrDefault(type, DEFAULT_HANDLER);
+    }
+
+    /**
+     * Clears any runtime caches held by registered mission objective handlers.
+     */
+    public static void clearAllCaches() {
+        Set<MissionObjectiveHandler> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(DEFAULT_HANDLER);
+        seen.addAll(HANDLERS.values());
+        for (MissionObjectiveHandler handler : seen) {
+            handler.clearAll();
+        }
     }
 }

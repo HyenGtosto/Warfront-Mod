@@ -68,8 +68,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 5, 8,
                 0.05f,
                 List.of("FODDER", "BASIC"),
-                "Patrol Sweep",
-                "Cull wandering zombie roamers infesting the perimeter sectors."
+                "mission.warfront.zombie_patrol_sweep.name",
+                "mission.warfront.zombie_patrol_sweep.desc"
         );
         EASY_DEFINITIONS.add(patrolSweep);
         FALLBACK_EASY_DEF = patrolSweep;
@@ -85,8 +85,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 4, 6,
                 0.05f,
                 List.of("FAST_CHASER"),
-                "Scout Interception",
-                "Intercept agile sprinting chasers leading the horde advance."
+                "mission.warfront.zombie_scout_interception.name",
+                "mission.warfront.zombie_scout_interception.desc"
         );
         EASY_DEFINITIONS.add(scoutIntercept);
 
@@ -104,8 +104,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 10, 15,
                 0.08f,
                 List.of("TANK", "FODDER"),
-                "Heavy Siege",
-                "Break through a dense, fortified zombie horde siege frontline."
+                "mission.warfront.zombie_heavy_siege.name",
+                "mission.warfront.zombie_heavy_siege.desc"
         );
         HARD_DEFINITIONS.add(heavySiege);
         FALLBACK_HARD_DEF = heavySiege;
@@ -121,8 +121,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 6, 10,
                 0.06f,
                 List.of("TANK", "MUTANT"),
-                "Champion Hunt",
-                "Hunt down and destroy colossal mutant zombie brutes leading the swarm."
+                "mission.warfront.zombie_champion_hunt.name",
+                "mission.warfront.zombie_champion_hunt.desc"
         );
         HARD_DEFINITIONS.add(championHunt);
 
@@ -137,8 +137,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 10, 16,
                 0.08f,
                 List.of("TANK", "SPEWER", "FODDER"),
-                "Spore Battery",
-                "Storm a necrotic spore catapult emplacement launching caustic blight shells."
+                "mission.warfront.zombie_spore_battery.name",
+                "mission.warfront.zombie_spore_battery.desc"
         );
         HARD_DEFINITIONS.add(sporeBattery);
 
@@ -153,8 +153,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 12, 20,
                 0.10f,
                 List.of("TANK", "FAST_CHASER", "FODDER"),
-                "Attrition Stand",
-                "Weather a relentless, endless wave of ravenous horde reinforcements."
+                "mission.warfront.zombie_attrition_stand.name",
+                "mission.warfront.zombie_attrition_stand.desc"
         );
         HARD_DEFINITIONS.add(attritionStand);
 
@@ -173,8 +173,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 6, 10,
                 0.05f,
                 List.of("TANK", "FODDER"),
-                "Demolish Outpost",
-                "Infiltrate and collapse the fortified necrotic blight outpost."
+                "mission.warfront.zombie_outpost_destroy.name",
+                "mission.warfront.zombie_outpost_destroy.desc"
         );
 
         // Medium Base / HQ (3 variants)
@@ -189,8 +189,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 8, 12,
                 0.06f,
                 List.of("HIVEMIND_CONTROLLER", "TANK"),
-                "Eliminate Commander",
-                "Assassinate the necrotic hivemind controller orchestrating the local swarm."
+                "mission.warfront.zombie_base_commander.name",
+                "mission.warfront.zombie_base_commander.desc"
         );
 
         HQ_INTEL_DEF = new MissionDefinition(
@@ -204,8 +204,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 6, 10,
                 0.05f,
                 List.of("FAST_CHASER", "SPEWER"),
-                "Destroy Intel Network",
-                "Sever the fungal spore sensory network coordinating swarm movements."
+                "mission.warfront.zombie_base_intel.name",
+                "mission.warfront.zombie_base_intel.desc"
         );
 
         HQ_SUPPLY_DEF = new MissionDefinition(
@@ -219,8 +219,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 6, 10,
                 0.05f,
                 List.of("TANK", "FODDER"),
-                "Destroy Supply Cache",
-                "Demolish the central biomass cache feeding undead regeneration."
+                "mission.warfront.zombie_base_supplies.name",
+                "mission.warfront.zombie_base_supplies.desc"
         );
 
         // Mega Base (6 variants)
@@ -235,8 +235,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 12, 18,
                 0.09f,
                 List.of("PRIME_HIVEMIND", "TANK"),
-                "Eliminate High Command",
-                "Destroy the apex prime hivemind heart inside the mega nest."
+                "mission.warfront.zombie_mega_command.name",
+                "mission.warfront.zombie_mega_command.desc"
         );
 
         MEGA_POWER_DEF = new MissionDefinition(
@@ -250,8 +250,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 10, 15,
                 0.07f,
                 List.of("TANK", "SPEWER"),
-                "Sabotage Power Grid",
-                "Sever the bio-electric spore conduits sustaining hive metabolism."
+                "mission.warfront.zombie_mega_power.name",
+                "mission.warfront.zombie_mega_power.desc"
         );
 
         MEGA_MUNITIONS_DEF = new MissionDefinition(
@@ -265,8 +265,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 10, 15,
                 0.07f,
                 List.of("FODDER", "SPEWER"),
-                "Destroy Munitions Depot",
-                "Obliterate volatile acid bile reservoirs before they detonate."
+                "mission.warfront.zombie_mega_munitions.name",
+                "mission.warfront.zombie_mega_munitions.desc"
         );
 
         MEGA_GATE_DEF = new MissionDefinition(
@@ -280,8 +280,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 12, 18,
                 0.08f,
                 List.of("TANK", "FODDER"),
-                "Breach Citadel Gate",
-                "Smash through calcified bone barricades guarding the central hive."
+                "mission.warfront.zombie_mega_gate.name",
+                "mission.warfront.zombie_mega_gate.desc"
         );
 
         MEGA_AIR_DEF = new MissionDefinition(
@@ -295,8 +295,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 10, 15,
                 0.07f,
                 List.of("SPEWER", "FAST_CHASER"),
-                "Neutralize Anti-Air",
-                "Neutralize massive biological acid mortar towers raining corrosive bile."
+                "mission.warfront.zombie_mega_air.name",
+                "mission.warfront.zombie_mega_air.desc"
         );
 
         MEGA_COMMS_DEF = new MissionDefinition(
@@ -310,8 +310,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 10, 15,
                 0.07f,
                 List.of("FAST_CHASER", "HIVEMIND_CONTROLLER"),
-                "Sever Communications",
-                "Shatter high-frequency telepathic resonance crystals to disrupt horde cohesion."
+                "mission.warfront.zombie_mega_comms.name",
+                "mission.warfront.zombie_mega_comms.desc"
         );
     }
 

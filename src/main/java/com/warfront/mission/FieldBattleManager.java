@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.*;
 
@@ -26,7 +27,18 @@ public final class FieldBattleManager {
     }
 
     private static int tickCounter = 0;
-    private static final Set<UUID> playersTrackingFieldBattle = new HashSet<>();
+    private static final Set<UUID> playersTrackingFieldBattle = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public static void clearAll() {
+        tickCounter = 0;
+        playersTrackingFieldBattle.clear();
+    }
+
+    public static void removePlayer(UUID uuid) {
+        if (uuid != null) {
+            playersTrackingFieldBattle.remove(uuid);
+        }
+    }
 
     public static void onServerTick(ServerTickEvent.Post event) {
         tickCounter++;
@@ -133,7 +145,7 @@ public final class FieldBattleManager {
                 // Transfer region and subregions to Attacking Faction
                 regions.setRegion(level, rx, rz, Faction.HUMANITY, 20.0F, 20.0F, com.warfront.region.BaseType.NONE, 0L, null, attackerPfId);
 
-                regions.addLog(level, String.format("§aField battle won: Region (%d, %d) captured by %s against %s.",
+                regions.addLog(level, Component.translatable("log.warfront.field_battle_won",
                         rx, rz, attackerName, defenderName));
                 regions.broadcastTitle(level,
                         Component.translatable("title.warfront.field_battle_won"),
@@ -150,7 +162,7 @@ public final class FieldBattleManager {
                 regions.setRegionSiege(rx, rz, false);
                 regions.setDirty();
 
-                regions.addLog(level, String.format("§9Field battle defended: Region (%d, %d) held by %s against %s.",
+                regions.addLog(level, Component.translatable("log.warfront.field_battle_defended",
                         rx, rz, defenderName, attackerName));
                 regions.broadcastTitle(level,
                         Component.translatable("title.warfront.field_battle_defended"),
@@ -161,35 +173,38 @@ public final class FieldBattleManager {
 
                 clearHudForFieldBattle(level, rx, rz, attackerPfId, defenderPfId);
             } else {
-                // Battle is ongoing: persist updated progress in SiegeCampaign
-                RegionData.SiegeCampaign updated = new RegionData.SiegeCampaign(
-                        siege.attacker(),
-                        siege.targetRegionX(), siege.targetRegionZ(),
-                        siege.sources(), siege.encircled(),
-                        siege.startTick(), siege.durationTicks(),
-                        siege.activeSubRegionsMask(), siege.attackerClusterId(),
-                        attackerPfId, defenderPfId,
-                        currentAttProg, currentDefProg, true
-                );
-                regions.setRegionSiegeWithCampaign(rx, rz, updated);
-
-                String statusDesc;
-                if (attackerCount == defenderCount) {
-                    statusDesc = (attackerCount == 0)
-                            ? "Stalemate: No forces present"
-                            : String.format("Stalemate: Contested (%d vs %d)", attackerCount, defenderCount);
-                } else if (attackerCount > defenderCount) {
-                    statusDesc = String.format("%s capturing (+%d)", attackerName, attackerCount - defenderCount);
-                } else {
-                    statusDesc = String.format("%s holding (+%d)", defenderName, defenderCount - attackerCount);
+                // Battle is ongoing: persist updated progress in SiegeCampaign only when changed
+                if (currentAttProg != siege.attackerProgress() || currentDefProg != siege.defenderProgress()) {
+                    RegionData.SiegeCampaign updated = new RegionData.SiegeCampaign(
+                            siege.attacker(),
+                            siege.targetRegionX(), siege.targetRegionZ(),
+                            siege.sources(), siege.encircled(),
+                            siege.startTick(), siege.durationTicks(),
+                            siege.activeSubRegionsMask(), siege.attackerClusterId(),
+                            attackerPfId, defenderPfId,
+                            currentAttProg, currentDefProg, true
+                    );
+                    regions.setRegionSiegeWithCampaign(rx, rz, updated);
                 }
 
-                String progDisplay = String.format("%d%% vs %d%%", Math.round(currentAttProg), Math.round(currentDefProg));
+                Component statusDesc;
+                if (attackerCount == defenderCount) {
+                    statusDesc = (attackerCount == 0)
+                            ? Component.translatable("hud.warfront.field_battle.stalemate_empty")
+                            : Component.translatable("hud.warfront.field_battle.stalemate_contested", attackerCount, defenderCount);
+                } else if (attackerCount > defenderCount) {
+                    statusDesc = Component.translatable("hud.warfront.field_battle.capturing", attackerName, attackerCount - defenderCount);
+                } else {
+                    statusDesc = Component.translatable("hud.warfront.field_battle.holding", defenderName, defenderCount - attackerCount);
+                }
+
+                Component progDisplay = Component.translatable("hud.warfront.field_battle.progress_vs",
+                        Math.round(currentAttProg), Math.round(currentDefProg));
 
                 ActiveMissionHudPayload hudPayload = new ActiveMissionHudPayload(
                         true,
                         rx, rz, 0, 0,
-                        "Field battle",
+                        Component.translatable("hud.warfront.field_battle"),
                         statusDesc,
                         Math.round(currentAttProg),
                         100,
@@ -203,17 +218,16 @@ public final class FieldBattleManager {
                         attackerName,
                         defenderName,
                         attackerCount,
-                        defenderCount
+                        defenderCount,
+                        false, 0, 0, Component.empty()
                 );
 
                 for (ServerPlayer player : level.players()) {
                     boolean inRegion = (player.getX() >= minX && player.getX() < maxX && player.getZ() >= minZ && player.getZ() < maxZ);
-                    PlayerFaction pf = factionData.getFactionByPlayer(player.getUUID());
-                    boolean inInvolvedFaction = (pf != null && (pf.getId().equals(attackerPfId) || pf.getId().equals(defenderPfId)));
 
                     if (inRegion) {
                         currentTracking.add(player.getUUID());
-                        player.connection.send(hudPayload);
+                        PacketDistributor.sendToPlayer(player, hudPayload);
                     }
                 }
             }
@@ -224,7 +238,7 @@ public final class FieldBattleManager {
             if (!currentTracking.contains(trackedUuid)) {
                 ServerPlayer player = level.getServer().getPlayerList().getPlayer(trackedUuid);
                 if (player != null) {
-                    player.connection.send(ActiveMissionHudPayload.empty());
+                    PacketDistributor.sendToPlayer(player, ActiveMissionHudPayload.empty());
                 }
             }
         }
@@ -254,7 +268,7 @@ public final class FieldBattleManager {
             boolean inInvolvedFaction = (pf != null && (pf.getId().equals(attackerPfId) || pf.getId().equals(defenderPfId)));
 
             if (inRegion || inInvolvedFaction) {
-                player.connection.send(emptyPayload);
+                PacketDistributor.sendToPlayer(player, emptyPayload);
                 playersTrackingFieldBattle.remove(player.getUUID());
             }
         }

@@ -317,4 +317,8 @@ public class MeleeEngagementManager {
     public static void onMobDied(LivingEntity target, Mob mob) {
         releaseSlot(target, mob);
     }
+
+    public static void clearAll() {
+        GROUPS.clear();
+    }
 }

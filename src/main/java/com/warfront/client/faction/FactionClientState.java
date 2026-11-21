@@ -26,7 +26,7 @@ public final class FactionClientState {
     private final List<FactionMember> members = new ArrayList<>();
     private final List<FactionChatMessage> chatHistory = new ArrayList<>();
 
-    @Nullable private String lastFeedback = null;
+    @Nullable private net.minecraft.network.chat.Component lastFeedback = null;
     private boolean lastFeedbackSuccess = true;
     private long feedbackTimestampMs = 0L;
 
@@ -80,7 +80,7 @@ public final class FactionClientState {
     }
 
     @Nullable
-    public String getLastFeedback() {
+    public net.minecraft.network.chat.Component getLastFeedback() {
         if (System.currentTimeMillis() - feedbackTimestampMs > 5000L) {
             return null;
         }
@@ -91,7 +91,7 @@ public final class FactionClientState {
         return lastFeedbackSuccess;
     }
 
-    public void setFeedback(boolean success, String message) {
+    public void setFeedback(boolean success, net.minecraft.network.chat.Component message) {
         this.lastFeedback = message;
         this.lastFeedbackSuccess = success;
         this.feedbackTimestampMs = System.currentTimeMillis();

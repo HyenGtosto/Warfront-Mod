@@ -7,7 +7,7 @@ import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.generator.ProceduralRegionGenerator;
 import com.warfront.region.terrain.TerrainType;
-import com.warfront.spawn.SubregionPatrolManager;
+import com.warfront.spawn.RegionScoutManager;
 import com.warfront.spawn.TerrainSpawnDoctrine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -293,7 +293,7 @@ public class TowerCornerPatrolScoutGoal extends Goal {
 
         boolean canCallReinforcements = scout.level() instanceof ServerLevel sl
                 && RegionData.get(sl).subRegionAt(rx, rz, sx, sz).owner() == Faction.PILLAGER_CONQUERORS
-                && !SubregionPatrolManager.isReinforcementOnCooldown(scout.level().getGameTime(), rx, rz, sx, sz);
+                && !RegionScoutManager.isReinforcementOnCooldown(scout.level().getGameTime(), rx, rz, sx, sz);
 
         if (!canCallReinforcements) {
             scout.getNavigation().stop();
@@ -328,7 +328,7 @@ public class TowerCornerPatrolScoutGoal extends Goal {
                     8,
                     0.35D, 0.35D, 0.35D, 0.02D
             );
-            SubregionPatrolManager.triggerScoutReinforcements(sl, rx, rz, sx, sz, player);
+            RegionScoutManager.triggerScoutReinforcements(sl, rx, rz, sx, sz, player);
         }
         return true;
     }

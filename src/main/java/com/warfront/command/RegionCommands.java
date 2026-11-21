@@ -57,6 +57,7 @@ public final class RegionCommands {
                                         .executes(ctx -> RegionCommands.setTurboMode(ctx, com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "enabled")))))
                         .then(Commands.literal("base")
                                 .then(Commands.literal("locate")
+                                        .requires(source -> source.hasPermission(2))
                                         .executes(RegionCommands::locateBase))
                                 .then(Commands.literal("place")
                                         .requires(source -> source.hasPermission(2))
@@ -183,21 +184,22 @@ public final class RegionCommands {
                     .orElse(null);
         }
 
-        String anchorStr = (anchor != null)
-                ? String.format("[%d, %d, %d] (distance: %.1f blocks)", anchor.getX(), anchor.getY(), anchor.getZ(),
-                Math.sqrt(player.distanceToSqr(anchor.getX(), anchor.getY(), anchor.getZ())))
-                : "None";
+        Component anchorComp = (anchor != null)
+                ? Component.translatable("command.warfront.base.info_anchor",
+                        anchor.getX(), anchor.getY(), anchor.getZ(),
+                        String.format(java.util.Locale.ROOT, "%.1f",
+                                Math.sqrt(player.distanceToSqr(anchor.getX(), anchor.getY(), anchor.getZ()))))
+                : Component.translatable("command.warfront.base.info_no_anchor");
+        Component placedComp = Component.translatable(region.basePlaced()
+                ? "command.warfront.base.info_placed_yes"
+                : "command.warfront.base.info_placed_no");
 
-        String statusMsg = String.format(
-                "§6[Warfront Base Info]§r\n Region: (%d, %d)\n Owner: %s\n Base Type: %s\n Base Anchor: %s\n Placed in World: %s",
+        context.getSource().sendSuccess(() -> Component.translatable("command.warfront.base.info",
                 region.x(), region.z(),
-                region.owner().displayName().getString(),
-                region.baseType().name(),
-                anchorStr,
-                region.basePlaced() ? "§aYES§r" : "§cNO§r"
-        );
-
-        context.getSource().sendSuccess(() -> Component.literal(statusMsg), false);
+                region.owner().displayName(),
+                region.baseType().getDisplayName(region.owner()),
+                anchorComp,
+                placedComp), false);
         return Command.SINGLE_SUCCESS;
     }
 
@@ -238,7 +240,9 @@ public final class RegionCommands {
             BlockPos anchor = regions.regionAt(rx, rz).baseAnchor();
             context.getSource().sendSuccess(
                     () -> Component.translatable("command.warfront.base.place_success",
-                            region.owner().displayName().getString(), anchor != null ? anchor.toShortString() : "anchor", rx, rz), true);
+                            region.owner().displayName(),
+                            anchor != null ? Component.literal(anchor.toShortString()) : Component.translatable("command.warfront.base.info_no_anchor"),
+                            rx, rz), true);
             return Command.SINGLE_SUCCESS;
         } else {
             context.getSource().sendFailure(Component.translatable("command.warfront.base.place_failure", rx, rz));
@@ -422,23 +426,23 @@ public final class RegionCommands {
 
         int minY = anchor.getY();
         if ("mountain_lookout_post".equals(typeArg)) {
-            com.warfront.mission.site.TemporaryStructureBuilder.buildMountainLookoutPostDetailed(level, anchor, null);
+            com.warfront.mission.site.MountainMissionStructures.buildMountainLookoutPostDetailed(level, anchor, null);
         } else if ("mountain_ridge_camp".equals(typeArg)) {
-            com.warfront.mission.site.TemporaryStructureBuilder.buildMountainRidgeCampDetailed(level, anchor, null);
+            com.warfront.mission.site.MountainMissionStructures.buildMountainRidgeCampDetailed(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("mountain_beacon_bastion".equals(typeArg)) {
-            com.warfront.mission.site.TemporaryStructureBuilder.buildSummitBeaconBastionDetailed(level, anchor, null);
+            com.warfront.mission.site.MountainMissionStructures.buildSummitBeaconBastionDetailed(level, anchor, null);
         } else if ("forest_logging_depot".equals(typeArg)) {
-            com.warfront.mission.site.TemporaryStructureBuilder.buildForestLoggingDepotDetailed(level, anchor, null);
+            com.warfront.mission.site.ForestMissionStructures.buildForestLoggingDepotDetailed(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("forest_hunting_stash_shack".equals(typeArg)) {
-            com.warfront.mission.site.TemporaryStructureBuilder.buildForestHuntingStashShackSingle(level, anchor, null);
+            com.warfront.mission.site.ForestMissionStructures.buildForestHuntingStashShackSingle(level, anchor, null);
             minY = anchor.getY() - 1;
         } else if ("forest_hunting_stash".equals(typeArg)) {
-            com.warfront.mission.site.TemporaryStructureBuilder.buildForestHuntingStashDetailed(level, anchor, null);
+            com.warfront.mission.site.ForestMissionStructures.buildForestHuntingStashDetailed(level, anchor, null);
             minY = anchor.getY() - 1;
         } else {
-            com.warfront.mission.site.TemporaryStructureBuilder.buildMountainRidgeBatteryDetailed(level, anchor, null);
+            com.warfront.mission.site.MountainMissionStructures.buildMountainRidgeBatteryDetailed(level, anchor, null);
             minY = anchor.getY() - 2;
         }
 

@@ -2,6 +2,7 @@ package com.warfront.region.base.garrison;
 
 import com.warfront.Warfront;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.region.BaseType;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
@@ -195,7 +196,7 @@ public final class BaseGarrisonManager {
             int rx, int rz, int sx, int sz,
             BlockPos anchor,
             UUID instanceId,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         if (level == null || anchor == null || progress == null) {
             return;
@@ -427,7 +428,7 @@ public final class BaseGarrisonManager {
             Mob mob,
             UUID instanceId,
             int rx, int rz, int sx, int sz,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             boolean trackInMissionProgress
     ) {
         mob.addTag("warfront_mission");

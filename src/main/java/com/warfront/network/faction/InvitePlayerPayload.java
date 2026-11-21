@@ -16,7 +16,7 @@ public record InvitePlayerPayload(String playerName) implements CustomPacketPayl
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "invite_player"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, InvitePlayerPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, InvitePlayerPayload::playerName,
+            ByteBufCodecs.stringUtf8(32), InvitePlayerPayload::playerName,
             InvitePlayerPayload::new
     );
 

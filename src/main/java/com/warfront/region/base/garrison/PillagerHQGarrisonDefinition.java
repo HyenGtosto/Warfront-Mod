@@ -6,7 +6,7 @@ import com.warfront.entity.ai.goal.HQStablesScoutGuardGoal;
 import com.warfront.entity.ai.goal.HQWallIroncladPatrolGoal;
 import com.warfront.entity.ai.goal.HQWallSentryGuardGoal;
 import com.warfront.region.RegionData;
-import com.warfront.region.base.PillagerHeadquartersGenerator;
+import com.warfront.region.base.HQLayoutGeometry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -45,7 +45,7 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
     public static final int KEEP_SLOT_END = 59;
 
     public static final Vec3i SHELL_SIZE = new Vec3i(52, 17, 93);
-    public static final Vec3i KEEP_SIZE = PillagerHeadquartersGenerator.KEEP_SIZE;
+    public static final Vec3i KEEP_SIZE = HQLayoutGeometry.KEEP_SIZE;
 
     private PillagerHQGarrisonDefinition() {
     }
@@ -273,7 +273,7 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
     @Override
     public boolean isSlotApplicable(ServerLevel level, BlockPos anchor, int slotIndex) {
         if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
-            return PillagerHeadquartersGenerator.resolveKeepIsSlotA(level, anchor) != null;
+            return HQLayoutGeometry.resolveKeepIsSlotA(level, anchor) != null;
         }
         return slotIndex >= 0 && slotIndex <= KEEP_SLOT_END;
     }
@@ -289,27 +289,27 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
     }
 
     private BlockPos getSlotSpawnPosInternal(@Nullable ServerLevel level, BlockPos anchor, int slotIndex) {
-        boolean isEastWest = PillagerHeadquartersGenerator.isEastWest(anchor);
-        BlockPos shellBoxMin = PillagerHeadquartersGenerator.getShellBoxMin(anchor);
+        boolean isEastWest = HQLayoutGeometry.isEastWest(anchor);
+        BlockPos shellBoxMin = HQLayoutGeometry.getShellBoxMin(anchor);
 
         if (slotIndex >= 0 && slotIndex <= SHELL_SLOT_END) {
             // Shell sentry & ground patrol slots
             Direction targetShellFacing = isEastWest ? Direction.SOUTH : Direction.WEST;
-            Rotation shellRot = PillagerHeadquartersGenerator.getRotationBetween(
-                    PillagerHeadquartersGenerator.SHELL_INITIAL_FACING, targetShellFacing);
-            BlockPos shellOrigin = PillagerHeadquartersGenerator.getRotatedOrigin(shellBoxMin, SHELL_SIZE, shellRot);
+            Rotation shellRot = HQLayoutGeometry.getRotationBetween(
+                    HQLayoutGeometry.SHELL_INITIAL_FACING, targetShellFacing);
+            BlockPos shellOrigin = HQLayoutGeometry.getRotatedOrigin(shellBoxMin, SHELL_SIZE, shellRot);
 
             BlockPos localPos = getLocalShellPos(slotIndex);
             return shellOrigin.offset(StructureTemplate.transform(localPos, Mirror.NONE, shellRot, BlockPos.ZERO));
         } else if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
             // Commander's Keep slots (placed dynamically in Slot A or Slot B per HQWingContract)
-            Boolean resolvedIsSlotA = PillagerHeadquartersGenerator.resolveKeepIsSlotA(level, anchor);
+            Boolean resolvedIsSlotA = HQLayoutGeometry.resolveKeepIsSlotA(level, anchor);
             if (level != null && resolvedIsSlotA == null) {
                 return anchor;
             }
             boolean isSlotA = (resolvedIsSlotA == null) || resolvedIsSlotA;
-            Rotation keepRot = PillagerHeadquartersGenerator.getKeepRotation(anchor, isSlotA);
-            BlockPos keepOrigin = PillagerHeadquartersGenerator.getKeepOrigin(anchor, isSlotA);
+            Rotation keepRot = HQLayoutGeometry.getKeepRotation(anchor, isSlotA);
+            BlockPos keepOrigin = HQLayoutGeometry.getKeepOrigin(anchor, isSlotA);
 
             BlockPos localPos = getLocalKeepPos(slotIndex);
             return keepOrigin.offset(StructureTemplate.transform(localPos, Mirror.NONE, keepRot, BlockPos.ZERO));
@@ -323,17 +323,17 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
     }
 
     public Direction getSlotFacing(@Nullable ServerLevel level, BlockPos anchor, int slotIndex) {
-        boolean isEastWest = PillagerHeadquartersGenerator.isEastWest(anchor);
+        boolean isEastWest = HQLayoutGeometry.isEastWest(anchor);
 
         if (slotIndex >= 0 && slotIndex <= SHELL_SLOT_END) {
             Direction targetShellFacing = isEastWest ? Direction.SOUTH : Direction.WEST;
-            Rotation shellRot = PillagerHeadquartersGenerator.getRotationBetween(
-                    PillagerHeadquartersGenerator.SHELL_INITIAL_FACING, targetShellFacing);
+            Rotation shellRot = HQLayoutGeometry.getRotationBetween(
+                    HQLayoutGeometry.SHELL_INITIAL_FACING, targetShellFacing);
             return shellRot.rotate(getLocalShellFacing(slotIndex));
         } else if (slotIndex >= KEEP_SLOT_START && slotIndex <= KEEP_SLOT_END) {
-            Boolean resolvedIsSlotA = PillagerHeadquartersGenerator.resolveKeepIsSlotA(level, anchor);
+            Boolean resolvedIsSlotA = HQLayoutGeometry.resolveKeepIsSlotA(level, anchor);
             boolean isSlotA = (resolvedIsSlotA == null) || resolvedIsSlotA;
-            Rotation keepRot = PillagerHeadquartersGenerator.getKeepRotation(anchor, isSlotA);
+            Rotation keepRot = HQLayoutGeometry.getKeepRotation(anchor, isSlotA);
             return keepRot.rotate(getLocalKeepFacing(slotIndex));
         }
 
@@ -386,12 +386,12 @@ public final class PillagerHQGarrisonDefinition implements BaseGarrisonDefinitio
     }
 
     private static BlockPos computeIroncladPatrolEnd(BlockPos anchor, int slotIndex) {
-        boolean isEastWest = PillagerHeadquartersGenerator.isEastWest(anchor);
-        BlockPos shellBoxMin = PillagerHeadquartersGenerator.getShellBoxMin(anchor);
+        boolean isEastWest = HQLayoutGeometry.isEastWest(anchor);
+        BlockPos shellBoxMin = HQLayoutGeometry.getShellBoxMin(anchor);
         Direction targetShellFacing = isEastWest ? Direction.SOUTH : Direction.WEST;
-        Rotation shellRot = PillagerHeadquartersGenerator.getRotationBetween(
-                PillagerHeadquartersGenerator.SHELL_INITIAL_FACING, targetShellFacing);
-        BlockPos shellOrigin = PillagerHeadquartersGenerator.getRotatedOrigin(shellBoxMin, SHELL_SIZE, shellRot);
+        Rotation shellRot = HQLayoutGeometry.getRotationBetween(
+                HQLayoutGeometry.SHELL_INITIAL_FACING, targetShellFacing);
+        BlockPos shellOrigin = HQLayoutGeometry.getRotatedOrigin(shellBoxMin, SHELL_SIZE, shellRot);
 
         BlockPos localEnd = switch (slotIndex) {
             case 30 -> new BlockPos(3, 7, 80);

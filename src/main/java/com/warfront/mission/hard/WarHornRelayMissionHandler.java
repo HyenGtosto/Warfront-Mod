@@ -5,15 +5,16 @@ import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.TemporaryStructureBuilder;
+import com.warfront.mission.site.HardMissionStructures;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEncounterSpawner;
-import com.warfront.spawn.ExplorationSpawnManager;
+import com.warfront.region.SubRegionPos;
 import com.warfront.spawn.MissionEntityTracker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -89,7 +90,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -105,7 +106,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
                 progress.setTemporaryStructuresBuilt(true);
                 BlockPos anc = progress.missionSiteAnchor();
                 MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
-                TemporaryStructureBuilder.WarHornTowerResult result = TemporaryStructureBuilder.buildWarHornTower(level, anc, snapshot);
+                HardMissionStructures.WarHornTowerResult result = HardMissionStructures.buildWarHornTower(level, anc, snapshot);
 
                 for (BlockPos b : result.hornBellPositions()) {
                     SalvageMachineryBlock.rearm(level, b);
@@ -144,7 +145,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
                 progress.setMissionSiteAnchor(anchor);
 
                 MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
-                TemporaryStructureBuilder.WarHornTowerResult result = TemporaryStructureBuilder.buildWarHornTower(level, anchor, snapshot);
+                HardMissionStructures.WarHornTowerResult result = HardMissionStructures.buildWarHornTower(level, anchor, snapshot);
 
                 data = new HornTowerData(anchor, result.fuseRelayPositions(), result.hornBellPositions());
                 towerDataMap.put(instanceId, data);
@@ -188,7 +189,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             if (data.countdownTicks % 20 == 0) {
                 if (player != null) {
                     player.displayClientMessage(
-                            Component.literal(String.format("§e📯 War Horn Signal: §c%ds §eleft! Sabotage summit fuse!", remainingSeconds)),
+                            Component.translatable("chat.warfront.mission.warhorn_countdown", remainingSeconds),
                             true
                     );
                 }
@@ -219,7 +220,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             HornTowerData data,
             boolean fuseSabotaged
     ) {
@@ -227,9 +228,9 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
         progress.setTargetProgress(data.targetBattalionKills);
         progress.setCurrentProgress(0);
 
-        String titleMsg = fuseSabotaged
-                ? "§a⚡ Signal Fuse Sabotaged! Eliminate the defense battalion!"
-                : "§c📯 Horn Signal sounded! Repel incoming response battalion!";
+        Component titleMsg = Component.translatable(fuseSabotaged
+                ? "chat.warfront.mission.warhorn_phase2_sabotaged"
+                : "chat.warfront.mission.warhorn_phase2_sounded");
 
         ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(level, regionX, regionZ, titleMsg);
 
@@ -323,7 +324,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             HornTowerData data
     ) {
         List<SubRegionBorder> borders = getPillagerControlledBorders(level, regionX, regionZ, subX, subZ);
@@ -338,14 +339,14 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             return;
         }
 
-        String borderName = switch (border) {
-            case NORTH -> "Northern";
-            case SOUTH -> "Southern";
-            case WEST -> "Western";
-            case EAST -> "Eastern";
-        };
+        Component borderName = Component.translatable(switch (border) {
+            case NORTH -> "direction.warfront.north";
+            case SOUTH -> "direction.warfront.south";
+            case WEST -> "direction.warfront.west";
+            case EAST -> "direction.warfront.east";
+        });
         ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(level, regionX, regionZ,
-                "§c📯 Pillager reinforcements marching from the " + borderName + " border!");
+                Component.translatable("chat.warfront.mission.warhorn_reinforcements", borderName));
 
         // Play Tri-Tone War Siren Cluster from the tower summit acoustic bell (deafening war siren)
         BlockPos sirenPos = data.anchor.above(14);
@@ -377,9 +378,9 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
     }
 
     private BlockPos pickBorderPointOnEdge(ServerLevel level, SubRegionBorder border, int rx, int rz, int sx, int sz) {
-        int subMinX = rx * RegionData.REGION_SIZE_BLOCKS + sx * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMinZ = rz * RegionData.REGION_SIZE_BLOCKS + sz * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int size = ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
+        int subMinX = rx * RegionData.REGION_SIZE_BLOCKS + sx * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMinZ = rz * RegionData.REGION_SIZE_BLOCKS + sz * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int size = SubRegionPos.SUBREGION_SIZE_BLOCKS;
 
         for (int attempt = 0; attempt < 16; attempt++) {
             int x, z;
@@ -400,7 +401,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
         return null;
     }
 
-    private void setupMob(Mob mob, UUID instanceId, int rx, int rz, int sx, int sz, ActiveCampaignMissionManager.ActiveSubRegionProgress progress) {
+    private void setupMob(Mob mob, UUID instanceId, int rx, int rz, int sx, int sz, ActiveSubRegionProgress progress) {
         mob.addTag("warfront_mission");
         mob.getPersistentData().putBoolean("isMissionMob", true);
         mob.getPersistentData().putUUID("missionInstanceId", instanceId);
@@ -419,7 +420,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -460,7 +461,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -501,7 +502,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             HornTowerData data,
             ServerPlayer player
     ) {
@@ -517,7 +518,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             player.sendSystemMessage(Component.translatable("chat.warfront.mission.warhorn_neutralized"));
         } else {
             ActiveCampaignMissionManager.notifyAttackingPlayers(level, regionX, regionZ,
-                    "§a§l[WARFRONT] 🏆 Warhorn Broadcast Tower Neutralized! Acoustic Horn Bell Disarmed.");
+                    Component.translatable("chat.warfront.mission.warhorn_neutralized"));
         }
 
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
@@ -528,7 +529,7 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         HornTowerData data = towerDataMap.remove(progress.missionInstanceId());
         if (data != null && data.hornBellPositions != null && !data.hornBellPositions.isEmpty()) {

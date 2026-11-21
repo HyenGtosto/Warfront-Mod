@@ -16,8 +16,8 @@ public record CreateFactionPayload(String name, String description, int color) i
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "create_faction"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, CreateFactionPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, CreateFactionPayload::name,
-            ByteBufCodecs.STRING_UTF8, CreateFactionPayload::description,
+            ByteBufCodecs.stringUtf8(24), CreateFactionPayload::name,
+            ByteBufCodecs.stringUtf8(128), CreateFactionPayload::description,
             ByteBufCodecs.INT, CreateFactionPayload::color,
             CreateFactionPayload::new
     );

@@ -21,7 +21,7 @@ public interface MissionObjectiveHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     );
 
@@ -34,7 +34,7 @@ public interface MissionObjectiveHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -49,7 +49,7 @@ public interface MissionObjectiveHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -63,6 +63,12 @@ public interface MissionObjectiveHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     );
+
+    /**
+     * Clears any handler-local static/in-memory site tracking caches on world unload/reset.
+     */
+    default void clearAll() {
+    }
 }

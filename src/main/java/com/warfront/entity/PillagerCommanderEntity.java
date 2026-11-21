@@ -8,6 +8,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -35,6 +36,7 @@ import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -52,7 +54,7 @@ import java.util.List;
  * Holds backline position behind frontline troops, rallying them with banner swings
  * and sword raises until personally threatened, where he draws his sword for fierce melee defense.
  */
-public class PillagerCommanderEntity extends AbstractIllager implements GeoEntity {
+public class PillagerCommanderEntity extends AbstractWarfrontPillager {
 
     public static final byte ACTION_NONE = 0;
     public static final byte ACTION_UNSHEATHE = 1;
@@ -77,7 +79,6 @@ public class PillagerCommanderEntity extends AbstractIllager implements GeoEntit
     private static final RawAnimation SWORD_RAISE = RawAnimation.begin().thenPlay("sword_raise");
     private static final RawAnimation BANNER_SWING = RawAnimation.begin().thenPlay("banner_swing");
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int actionDurationTicks = 0;
     private int attackCooldownTicks = 0;
     private boolean alternateAttack = false;
@@ -257,26 +258,6 @@ public class PillagerCommanderEntity extends AbstractIllager implements GeoEntit
     }
 
     @Override
-    public boolean isAlliedTo(Entity other) {
-        if (AlliedFactionHelper.isAllied(this, other)) return true;
-        return super.isAlliedTo(other);
-    }
-
-    @Override
-    public boolean canAttack(LivingEntity target) {
-        if (AlliedFactionHelper.isAllied(this, target)) return false;
-        return super.canAttack(target);
-    }
-
-    @Override
-    public void setTarget(LivingEntity target) {
-        if (target != null && AlliedFactionHelper.isAllied(this, target)) {
-            return;
-        }
-        super.setTarget(target);
-    }
-
-    @Override
     public boolean doHurtTarget(Entity target) {
         if (!(target instanceof LivingEntity livingTarget)) return false;
         if (this.attackImpactTicks > 0 || this.actionDurationTicks > 0 || this.attackCooldownTicks > 0) return false;
@@ -295,8 +276,8 @@ public class PillagerCommanderEntity extends AbstractIllager implements GeoEntit
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 4, this::movementPredicate));
-        controllers.add(new AnimationController<>(this, "action", 2, this::actionPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_MOVEMENT, 4, this::movementPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_COMBAT, 2, this::actionPredicate));
     }
 
     private PlayState movementPredicate(AnimationState<PillagerCommanderEntity> state) {
@@ -334,35 +315,6 @@ public class PillagerCommanderEntity extends AbstractIllager implements GeoEntit
                 yield PlayState.STOP;
             }
         };
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
-    }
-
-    @Override
-    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
-    }
-
-    @Override
-    public SoundEvent getCelebrateSound() {
-        return SoundEvents.PILLAGER_CELEBRATE;
-    }
-
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return SoundEvents.PILLAGER_AMBIENT;
-    }
-
-    @Override
-    protected SoundEvent getHurtSound(DamageSource damageSource) {
-        return SoundEvents.PILLAGER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return SoundEvents.PILLAGER_DEATH;
     }
 
     @Override
@@ -463,6 +415,11 @@ public class PillagerCommanderEntity extends AbstractIllager implements GeoEntit
         }
 
         @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
         public boolean canUse() {
             LivingEntity target = this.commander.getTarget();
             return target != null && target.isAlive() && !this.commander.isSwordDrawn() && !this.commander.isDirectlyThreatened();
@@ -507,7 +464,12 @@ public class PillagerCommanderEntity extends AbstractIllager implements GeoEntit
                         dirZ /= dist;
                         double destX = avgX + dirX * 6.0D;
                         double destZ = avgZ + dirZ * 6.0D;
-                        this.commander.getNavigation().moveTo(destX, this.commander.getY(), destZ, 1.0D);
+                        int blockDestX = Mth.floor(destX);
+                        int blockDestZ = Mth.floor(destZ);
+                        double destY = this.commander.level().hasChunk(blockDestX >> 4, blockDestZ >> 4)
+                                ? this.commander.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockDestX, blockDestZ)
+                                : this.commander.getY();
+                        this.commander.getNavigation().moveTo(destX, destY, destZ, 1.0D);
                     }
                 }
             }

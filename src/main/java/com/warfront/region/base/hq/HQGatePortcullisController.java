@@ -1,7 +1,7 @@
 package com.warfront.region.base.hq;
 
 import com.warfront.Warfront;
-import com.warfront.region.base.PillagerHeadquartersGenerator;
+import com.warfront.region.base.HQLayoutGeometry;
 import com.warfront.region.base.garrison.PillagerHQGarrisonDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -93,12 +93,12 @@ public class HQGatePortcullisController {
     public HQGatePortcullisController(ServerLevel level, BlockPos hqAnchor) {
         this.hqAnchor = hqAnchor;
 
-        boolean isEastWest = PillagerHeadquartersGenerator.isEastWest(hqAnchor);
-        BlockPos shellBoxMin = PillagerHeadquartersGenerator.getShellBoxMin(hqAnchor);
+        boolean isEastWest = HQLayoutGeometry.isEastWest(hqAnchor);
+        BlockPos shellBoxMin = HQLayoutGeometry.getShellBoxMin(hqAnchor);
         Direction targetShellFacing = isEastWest ? Direction.SOUTH : Direction.WEST;
-        Rotation shellRot = PillagerHeadquartersGenerator.getRotationBetween(
-                PillagerHeadquartersGenerator.SHELL_INITIAL_FACING, targetShellFacing);
-        BlockPos shellOrigin = PillagerHeadquartersGenerator.getRotatedOrigin(
+        Rotation shellRot = HQLayoutGeometry.getRotationBetween(
+                HQLayoutGeometry.SHELL_INITIAL_FACING, targetShellFacing);
+        BlockPos shellOrigin = HQLayoutGeometry.getRotatedOrigin(
                 shellBoxMin, PillagerHQGarrisonDefinition.SHELL_SIZE, shellRot);
 
         BlockState canonicalBar = Blocks.IRON_BARS.defaultBlockState()

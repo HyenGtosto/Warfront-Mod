@@ -3,11 +3,12 @@ package com.warfront.mission.defense;
 import com.warfront.ai.goal.AdvanceToLocationGoal;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEncounterSpawner;
-import com.warfront.spawn.ExplorationSpawnManager;
+import com.warfront.region.SubRegionPos;
 import com.warfront.spawn.MissionEntityTracker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -66,7 +67,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -76,10 +77,10 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
         UUID instanceId = progress.missionInstanceId();
 
         // Subregion boundaries & perimeter center
-        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMaxX = subMinX + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 1;
-        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMaxZ = subMinZ + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxX = subMinX + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxZ = subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
         int centerX = (subMinX + subMaxX) / 2;
         int centerZ = (subMinZ + subMaxZ) / 2;
 
@@ -153,10 +154,10 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
 
                 if (dirX != 0) {
                     spawnX = (dirX < 0) ? subMinX + 3 : subMaxX - 3;
-                    spawnZ = subMinZ + 8 + level.getRandom().nextInt(Math.max(1, ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 16));
+                    spawnZ = subMinZ + 8 + level.getRandom().nextInt(Math.max(1, SubRegionPos.SUBREGION_SIZE_BLOCKS - 16));
                 } else {
                     spawnZ = (dirZ < 0) ? subMinZ + 3 : subMaxZ - 3;
-                    spawnX = subMinX + 8 + level.getRandom().nextInt(Math.max(1, ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 16));
+                    spawnX = subMinX + 8 + level.getRandom().nextInt(Math.max(1, SubRegionPos.SUBREGION_SIZE_BLOCKS - 16));
                 }
 
                 int spawnY = EnemyEncounterSpawner.findDryLandSurfaceY(level, spawnX, spawnZ);
@@ -264,7 +265,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             // Failure Condition: Defense Integrity reaches 0%
             if (data.defenseIntegrity <= 0) {
                 ActiveCampaignMissionManager.failMission(level, regionX, regionZ, subX, subZ, progress,
-                        "Defense perimeter overrun! Defense Integrity collapsed to 0%.");
+                        Component.translatable("log.warfront.mission.chokepoint_overrun_reason"));
                 dataMap.remove(instanceId);
                 return;
             }
@@ -295,7 +296,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -338,7 +339,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -351,7 +352,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         if (progress != null) {
             dataMap.remove(progress.missionInstanceId());

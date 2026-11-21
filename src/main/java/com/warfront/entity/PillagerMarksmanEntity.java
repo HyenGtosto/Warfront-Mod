@@ -58,7 +58,7 @@ import java.util.List;
 /**
  * Pillager Marksman — specialized crossbow sniper who attacks with arrows from long range.
  */
-public class PillagerMarksmanEntity extends AbstractIllager implements GeoEntity, RangedAttackMob {
+public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements RangedAttackMob {
 
     public static final byte STATE_IDLE = 0;
     public static final byte STATE_AIMING = 1;
@@ -66,8 +66,6 @@ public class PillagerMarksmanEntity extends AbstractIllager implements GeoEntity
     public static final byte STATE_RELOADING = 3;
 
     private static final EntityDataAccessor<Byte> COMBAT_STATE =
-            SynchedEntityData.defineId(PillagerMarksmanEntity.class, EntityDataSerializers.BYTE);
-    private static final EntityDataAccessor<Byte> TERRAIN_VARIANT =
             SynchedEntityData.defineId(PillagerMarksmanEntity.class, EntityDataSerializers.BYTE);
 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
@@ -77,13 +75,16 @@ public class PillagerMarksmanEntity extends AbstractIllager implements GeoEntity
     private static final RawAnimation SHOOTING = RawAnimation.begin().thenPlay("shooting");
     private static final RawAnimation RELOADING = RawAnimation.begin().thenPlay("reloading");
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private byte lastCombatState = STATE_IDLE;
-    private boolean terrainVariantResolved = false;
 
     public PillagerMarksmanEntity(EntityType<? extends AbstractIllager> entityType, Level level) {
         super(entityType, level);
         this.xpReward = 8;
+    }
+
+    @Override
+    protected boolean usesTerrainVariant() {
+        return true;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -99,39 +100,6 @@ public class PillagerMarksmanEntity extends AbstractIllager implements GeoEntity
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(COMBAT_STATE, STATE_IDLE);
-        builder.define(TERRAIN_VARIANT, EntityTerrainVariant.STANDARD.id());
-    }
-
-    public EntityTerrainVariant getTerrainVariant() {
-        return EntityTerrainVariant.byId(this.entityData.get(TERRAIN_VARIANT));
-    }
-
-    public void setTerrainVariant(EntityTerrainVariant variant) {
-        this.entityData.set(TERRAIN_VARIANT, variant != null ? variant.id() : EntityTerrainVariant.STANDARD.id());
-        this.terrainVariantResolved = true;
-    }
-
-    @Nullable
-    @Override
-    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
-        SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
-        this.setTerrainVariant(EntityTerrainVariant.resolveForMob(this, level.getLevel()));
-        return data;
-    }
-
-    @Override
-    public void addAdditionalSaveData(CompoundTag compound) {
-        super.addAdditionalSaveData(compound);
-        compound.putByte("TerrainVariant", this.entityData.get(TERRAIN_VARIANT));
-    }
-
-    @Override
-    public void readAdditionalSaveData(CompoundTag compound) {
-        super.readAdditionalSaveData(compound);
-        if (compound.contains("TerrainVariant")) {
-            this.entityData.set(TERRAIN_VARIANT, compound.getByte("TerrainVariant"));
-            this.terrainVariantResolved = true;
-        }
     }
 
     public byte getCombatState() {
@@ -261,9 +229,6 @@ public class PillagerMarksmanEntity extends AbstractIllager implements GeoEntity
     public void aiStep() {
         super.aiStep();
         if (!this.level().isClientSide) {
-            if (!this.terrainVariantResolved && this.level() instanceof ServerLevel serverLevel) {
-                this.setTerrainVariant(EntityTerrainVariant.resolveForMob(this, serverLevel));
-            }
             LivingEntity target = this.getTarget();
             boolean hasTarget = target != null && target.isAlive();
             this.setAggressive(hasTarget);
@@ -273,8 +238,8 @@ public class PillagerMarksmanEntity extends AbstractIllager implements GeoEntity
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 4, this::movementPredicate));
-        controllers.add(new AnimationController<>(this, "attack", 2, this::attackPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_MOVEMENT, 4, this::movementPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_COMBAT, 2, this::attackPredicate));
     }
 
     private PlayState movementPredicate(AnimationState<PillagerMarksmanEntity> state) {
@@ -312,55 +277,6 @@ public class PillagerMarksmanEntity extends AbstractIllager implements GeoEntity
     }
 
     @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
-    }
-
-    @Override
-    public boolean isAlliedTo(Entity other) {
-        if (AlliedFactionHelper.isAllied(this, other)) return true;
-        return super.isAlliedTo(other);
-    }
-
-    @Override
-    public boolean canAttack(LivingEntity target) {
-        if (AlliedFactionHelper.isAllied(this, target)) return false;
-        return super.canAttack(target);
-    }
-
-    @Override
-    public void setTarget(LivingEntity target) {
-        if (target != null && AlliedFactionHelper.isAllied(this, target)) {
-            return;
-        }
-        super.setTarget(target);
-    }
-
-    @Override
-    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
-    }
-
-    @Override
-    public SoundEvent getCelebrateSound() {
-        return SoundEvents.PILLAGER_CELEBRATE;
-    }
-
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return SoundEvents.PILLAGER_AMBIENT;
-    }
-
-    @Override
-    protected SoundEvent getHurtSound(DamageSource damageSource) {
-        return SoundEvents.PILLAGER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return SoundEvents.PILLAGER_DEATH;
-    }
-
-    @Override
     public AbstractIllager.IllagerArmPose getArmPose() {
         if (getCombatState() == STATE_AIMING || getCombatState() == STATE_SHOOTING) {
             return AbstractIllager.IllagerArmPose.CROSSBOW_HOLD;
@@ -388,6 +304,11 @@ public class PillagerMarksmanEntity extends AbstractIllager implements GeoEntity
             this.speedModifier = speedModifier;
             this.attackRadius = attackRadius;
             this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
         }
 
         @Override

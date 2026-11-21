@@ -1,196 +1,35 @@
 package com.warfront.network;
 
 import com.warfront.Warfront;
-import com.warfront.client.map.RegionMapScreen;
-import net.minecraft.client.Minecraft;
+import com.warfront.region.BaseType;
+import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.jetbrains.annotations.Nullable;
 
 public record RegionDetailsPayload(
-        int regionX, int regionZ, int subX, int subZ,
-        int factionId, float stability, float resistance,
-        int baseTypeId, boolean underSiege, boolean isVisited,
-        long remainingSiegeTicks, int dominoThreshold,
-        int reachableMask, boolean regionReachable,
-        int existingSiegeMask, int conqueredMask,
-        int attackerFactionId,
-        boolean isAwaitingReinforcements,
-        long reinforcementRemainingTicks,
-        boolean isEncircled,
-        BlockPos baseAnchor,
-        long missionSeed,
-        long baseSeed,
-        String playerFactionName,
-        String attackerFactionName,
-        boolean isFieldBattle,
-        float attackerProgress,
-        float defenderProgress,
-        boolean playerInFactionRegion,
-        String terrainName,
-        int subTerrainsPacked,
-        int subElevationsPacked,
-        boolean hasArmy,
-        int armyOrdinalIndex,
-        int armyEpithetIndex,
-        boolean readyToCollapse
+        RegionIdentity identity,
+        SiegeStatus siege,
+        FieldBattleStatus fieldBattle,
+        ArmyInfo army,
+        TerrainInfo terrain
 ) implements CustomPacketPayload {
 
-    public RegionDetailsPayload(
-            int regionX, int regionZ, int subX, int subZ,
-            int factionId, float stability, float resistance,
-            int baseTypeId, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            int attackerFactionId,
-            boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks,
-            boolean isEncircled,
-            BlockPos baseAnchor,
-            long missionSeed,
-            long baseSeed,
-            String playerFactionName,
-            String attackerFactionName,
-            boolean isFieldBattle,
-            float attackerProgress,
-            float defenderProgress,
-            boolean playerInFactionRegion,
-            String terrainName,
-            int subTerrainsPacked,
-            int subElevationsPacked,
-            boolean hasArmy,
-            int armyOrdinalIndex,
-            int armyEpithetIndex
-    ) {
-        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, false);
-    }
-
-    public RegionDetailsPayload(
-            int regionX, int regionZ, int subX, int subZ,
-            int factionId, float stability, float resistance,
-            int baseTypeId, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            int attackerFactionId,
-            boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks,
-            boolean isEncircled,
-            BlockPos baseAnchor,
-            long missionSeed,
-            String playerFactionName,
-            String attackerFactionName,
-            boolean isFieldBattle,
-            float attackerProgress,
-            float defenderProgress,
-            boolean playerInFactionRegion,
-            String terrainName,
-            int subTerrainsPacked,
-            int subElevationsPacked
-    ) {
-        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, 0L, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, false, 0, 0);
-    }
-
-    public RegionDetailsPayload(
-            int regionX, int regionZ, int subX, int subZ,
-            int factionId, float stability, float resistance,
-            int baseTypeId, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            int attackerFactionId,
-            boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks,
-            boolean isEncircled,
-            BlockPos baseAnchor,
-            long missionSeed,
-            String playerFactionName,
-            String attackerFactionName,
-            boolean isFieldBattle,
-            float attackerProgress,
-            float defenderProgress,
-            boolean playerInFactionRegion,
-            String terrainName,
-            int subTerrainsPacked,
-            int subElevationsPacked,
-            boolean hasArmy,
-            int armyOrdinalIndex,
-            int armyEpithetIndex
-    ) {
-        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, 0L, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex);
-    }
-
-    public RegionDetailsPayload(int regionX, int regionZ, int subX, int subZ, int factionId, float stability, float resistance, int baseTypeId, boolean underSiege, boolean isVisited) {
-        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, 0L, 3, 0xF, true, 0, 0, 0, false, 0L, false, null, 0L, "", "", false, 0.0F, 0.0F, false, "Unknown", 0, 0);
-    }
-
-    public RegionDetailsPayload(
-            int regionX, int regionZ, int subX, int subZ,
-            int factionId, float stability, float resistance,
-            int baseTypeId, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            int attackerFactionId,
-            boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks,
-            boolean isEncircled,
-            BlockPos baseAnchor,
-            long missionSeed
-    ) {
-        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, "", "", false, 0.0F, 0.0F, false, "Plains", 0, 0);
-    }
-
-    public RegionDetailsPayload(
-            int regionX, int regionZ, int subX, int subZ,
-            int factionId, float stability, float resistance,
-            int baseTypeId, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            int attackerFactionId,
-            boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks,
-            boolean isEncircled,
-            BlockPos baseAnchor,
-            long missionSeed,
-            String playerFactionName,
-            String attackerFactionName,
-            boolean isFieldBattle,
-            float attackerProgress,
-            float defenderProgress,
-            boolean playerInFactionRegion
-    ) {
-        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, "Plains", 0, 0);
-    }
-
-    public RegionDetailsPayload(
-            int regionX, int regionZ, int subX, int subZ,
-            int factionId, float stability, float resistance,
-            int baseTypeId, boolean underSiege, boolean isVisited,
-            long remainingSiegeTicks, int dominoThreshold,
-            int reachableMask, boolean regionReachable,
-            int existingSiegeMask, int conqueredMask,
-            int attackerFactionId,
-            boolean isAwaitingReinforcements,
-            long reinforcementRemainingTicks,
-            boolean isEncircled,
-            BlockPos baseAnchor,
-            long missionSeed,
-            String playerFactionName,
-            String attackerFactionName,
-            boolean isFieldBattle,
-            float attackerProgress,
-            float defenderProgress,
-            boolean playerInFactionRegion,
-            String terrainName
-    ) {
-        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, 0, 0);
+    public static RegionDetailsPayload unvisited(int regionX, int regionZ, int subX, int subZ) {
+        return new RegionDetailsPayload(
+                new RegionIdentity(regionX, regionZ, subX, subZ,
+                        Faction.UNCLAIMED.id(), 0.0F, 0.0F, BaseType.NONE.id(),
+                        false, null, 0L, 0L, "", false),
+                new SiegeStatus(false, 0L, 3, 0xF, true, 0, 0,
+                        Faction.UNCLAIMED.id(), "", false, 0L, false, false),
+                new FieldBattleStatus(false, 0.0F, 0.0F),
+                new ArmyInfo(false, 0, 0),
+                new TerrainInfo("Unknown", 0, 0)
+        );
     }
 
     public static final Type<RegionDetailsPayload> TYPE = new Type<>(
@@ -207,8 +46,15 @@ public record RegionDetailsPayload(
             float stability = ByteBufCodecs.FLOAT.decode(buf);
             float resistance = ByteBufCodecs.FLOAT.decode(buf);
             int baseTypeId = ByteBufCodecs.VAR_INT.decode(buf);
-            boolean underSiege = ByteBufCodecs.BOOL.decode(buf);
             boolean isVisited = ByteBufCodecs.BOOL.decode(buf);
+            boolean hasAnchor = buf.readBoolean();
+            BlockPos baseAnchor = hasAnchor ? buf.readBlockPos() : null;
+            long missionSeed = ByteBufCodecs.VAR_LONG.decode(buf);
+            long baseSeed = ByteBufCodecs.VAR_LONG.decode(buf);
+            String playerFactionName = ByteBufCodecs.STRING_UTF8.decode(buf);
+            boolean playerInFactionRegion = ByteBufCodecs.BOOL.decode(buf);
+
+            boolean underSiege = ByteBufCodecs.BOOL.decode(buf);
             long remainingSiegeTicks = ByteBufCodecs.VAR_LONG.decode(buf);
             int dominoThreshold = ByteBufCodecs.VAR_INT.decode(buf);
             int reachableMask = ByteBufCodecs.VAR_INT.decode(buf);
@@ -216,114 +62,142 @@ public record RegionDetailsPayload(
             int existingSiegeMask = ByteBufCodecs.VAR_INT.decode(buf);
             int conqueredMask = ByteBufCodecs.VAR_INT.decode(buf);
             int attackerFactionId = ByteBufCodecs.VAR_INT.decode(buf);
+            String attackerFactionName = ByteBufCodecs.STRING_UTF8.decode(buf);
             boolean isAwaitingReinforcements = ByteBufCodecs.BOOL.decode(buf);
             long reinforcementRemainingTicks = ByteBufCodecs.VAR_LONG.decode(buf);
             boolean isEncircled = ByteBufCodecs.BOOL.decode(buf);
+            boolean readyToCollapse = ByteBufCodecs.BOOL.decode(buf);
 
-            boolean hasAnchor = buf.readBoolean();
-            BlockPos baseAnchor = hasAnchor ? buf.readBlockPos() : null;
-            long missionSeed = ByteBufCodecs.VAR_LONG.decode(buf);
-            long baseSeed = ByteBufCodecs.VAR_LONG.decode(buf);
-
-            String playerFactionName = ByteBufCodecs.STRING_UTF8.decode(buf);
-            String attackerFactionName = ByteBufCodecs.STRING_UTF8.decode(buf);
             boolean isFieldBattle = ByteBufCodecs.BOOL.decode(buf);
             float attackerProgress = ByteBufCodecs.FLOAT.decode(buf);
             float defenderProgress = ByteBufCodecs.FLOAT.decode(buf);
-            boolean playerInFactionRegion = ByteBufCodecs.BOOL.decode(buf);
-            String terrainName = ByteBufCodecs.STRING_UTF8.decode(buf);
-            int subTerrainsPacked = ByteBufCodecs.VAR_INT.decode(buf);
-            int subElevationsPacked = ByteBufCodecs.VAR_INT.decode(buf);
+
             boolean hasArmy = ByteBufCodecs.BOOL.decode(buf);
             int armyOrdinalIndex = ByteBufCodecs.VAR_INT.decode(buf);
             int armyEpithetIndex = ByteBufCodecs.VAR_INT.decode(buf);
-            boolean readyToCollapse = ByteBufCodecs.BOOL.decode(buf);
+
+            String terrainName = ByteBufCodecs.STRING_UTF8.decode(buf);
+            int subTerrainsPacked = ByteBufCodecs.VAR_INT.decode(buf);
+            int subElevationsPacked = ByteBufCodecs.VAR_INT.decode(buf);
 
             return new RegionDetailsPayload(
-                    rx, rz, sx, sz,
-                    factionId, stability, resistance,
-                    baseTypeId, underSiege, isVisited,
-                    remainingSiegeTicks, dominoThreshold,
-                    reachableMask, regionReachable,
-                    existingSiegeMask, conqueredMask,
-                    attackerFactionId,
-                    isAwaitingReinforcements,
-                    reinforcementRemainingTicks,
-                    isEncircled,
-                    baseAnchor,
-                    missionSeed,
-                    baseSeed,
-                    playerFactionName,
-                    attackerFactionName,
-                    isFieldBattle,
-                    attackerProgress,
-                    defenderProgress,
-                    playerInFactionRegion,
-                    terrainName,
-                    subTerrainsPacked,
-                    subElevationsPacked,
-                    hasArmy,
-                    armyOrdinalIndex,
-                    armyEpithetIndex,
-                    readyToCollapse
+                    new RegionIdentity(rx, rz, sx, sz, factionId, stability, resistance, baseTypeId,
+                            isVisited, baseAnchor, missionSeed, baseSeed, playerFactionName, playerInFactionRegion),
+                    new SiegeStatus(underSiege, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable,
+                            existingSiegeMask, conqueredMask, attackerFactionId, attackerFactionName,
+                            isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, readyToCollapse),
+                    new FieldBattleStatus(isFieldBattle, attackerProgress, defenderProgress),
+                    new ArmyInfo(hasArmy, armyOrdinalIndex, armyEpithetIndex),
+                    new TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked)
             );
         }
 
         @Override
         public void encode(RegistryFriendlyByteBuf buf, RegionDetailsPayload payload) {
-            ByteBufCodecs.VAR_INT.encode(buf, payload.regionX());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.regionZ());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.subX());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.subZ());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.factionId());
-            ByteBufCodecs.FLOAT.encode(buf, payload.stability());
-            ByteBufCodecs.FLOAT.encode(buf, payload.resistance());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.baseTypeId());
-            ByteBufCodecs.BOOL.encode(buf, payload.underSiege());
-            ByteBufCodecs.BOOL.encode(buf, payload.isVisited());
-            ByteBufCodecs.VAR_LONG.encode(buf, payload.remainingSiegeTicks());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.dominoThreshold());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.reachableMask());
-            ByteBufCodecs.BOOL.encode(buf, payload.regionReachable());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.existingSiegeMask());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.conqueredMask());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.attackerFactionId());
-            ByteBufCodecs.BOOL.encode(buf, payload.isAwaitingReinforcements());
-            ByteBufCodecs.VAR_LONG.encode(buf, payload.reinforcementRemainingTicks());
-            ByteBufCodecs.BOOL.encode(buf, payload.isEncircled());
-
-            buf.writeBoolean(payload.baseAnchor() != null);
-            if (payload.baseAnchor() != null) {
-                buf.writeBlockPos(payload.baseAnchor());
+            RegionIdentity id = payload.identity();
+            ByteBufCodecs.VAR_INT.encode(buf, id.regionX());
+            ByteBufCodecs.VAR_INT.encode(buf, id.regionZ());
+            ByteBufCodecs.VAR_INT.encode(buf, id.subX());
+            ByteBufCodecs.VAR_INT.encode(buf, id.subZ());
+            ByteBufCodecs.VAR_INT.encode(buf, id.factionId());
+            ByteBufCodecs.FLOAT.encode(buf, id.stability());
+            ByteBufCodecs.FLOAT.encode(buf, id.resistance());
+            ByteBufCodecs.VAR_INT.encode(buf, id.baseTypeId());
+            ByteBufCodecs.BOOL.encode(buf, id.isVisited());
+            buf.writeBoolean(id.baseAnchor() != null);
+            if (id.baseAnchor() != null) {
+                buf.writeBlockPos(id.baseAnchor());
             }
-            ByteBufCodecs.VAR_LONG.encode(buf, payload.missionSeed());
-            ByteBufCodecs.VAR_LONG.encode(buf, payload.baseSeed());
+            ByteBufCodecs.VAR_LONG.encode(buf, id.missionSeed());
+            ByteBufCodecs.VAR_LONG.encode(buf, id.baseSeed());
+            ByteBufCodecs.STRING_UTF8.encode(buf, id.playerFactionName() != null ? id.playerFactionName() : "");
+            ByteBufCodecs.BOOL.encode(buf, id.playerInFactionRegion());
 
-            ByteBufCodecs.STRING_UTF8.encode(buf, payload.playerFactionName() != null ? payload.playerFactionName() : "");
-            ByteBufCodecs.STRING_UTF8.encode(buf, payload.attackerFactionName() != null ? payload.attackerFactionName() : "");
-            ByteBufCodecs.BOOL.encode(buf, payload.isFieldBattle());
-            ByteBufCodecs.FLOAT.encode(buf, payload.attackerProgress());
-            ByteBufCodecs.FLOAT.encode(buf, payload.defenderProgress());
-            ByteBufCodecs.BOOL.encode(buf, payload.playerInFactionRegion());
-            ByteBufCodecs.STRING_UTF8.encode(buf, payload.terrainName() != null ? payload.terrainName() : "Plains");
-            ByteBufCodecs.VAR_INT.encode(buf, payload.subTerrainsPacked());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.subElevationsPacked());
-            ByteBufCodecs.BOOL.encode(buf, payload.hasArmy());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.armyOrdinalIndex());
-            ByteBufCodecs.VAR_INT.encode(buf, payload.armyEpithetIndex());
-            ByteBufCodecs.BOOL.encode(buf, payload.readyToCollapse());
+            SiegeStatus s = payload.siege();
+            ByteBufCodecs.BOOL.encode(buf, s.underSiege());
+            ByteBufCodecs.VAR_LONG.encode(buf, s.remainingSiegeTicks());
+            ByteBufCodecs.VAR_INT.encode(buf, s.dominoThreshold());
+            ByteBufCodecs.VAR_INT.encode(buf, s.reachableMask());
+            ByteBufCodecs.BOOL.encode(buf, s.regionReachable());
+            ByteBufCodecs.VAR_INT.encode(buf, s.existingSiegeMask());
+            ByteBufCodecs.VAR_INT.encode(buf, s.conqueredMask());
+            ByteBufCodecs.VAR_INT.encode(buf, s.attackerFactionId());
+            ByteBufCodecs.STRING_UTF8.encode(buf, s.attackerFactionName() != null ? s.attackerFactionName() : "");
+            ByteBufCodecs.BOOL.encode(buf, s.isAwaitingReinforcements());
+            ByteBufCodecs.VAR_LONG.encode(buf, s.reinforcementRemainingTicks());
+            ByteBufCodecs.BOOL.encode(buf, s.isEncircled());
+            ByteBufCodecs.BOOL.encode(buf, s.readyToCollapse());
+
+            FieldBattleStatus fb = payload.fieldBattle();
+            ByteBufCodecs.BOOL.encode(buf, fb.isFieldBattle());
+            ByteBufCodecs.FLOAT.encode(buf, fb.attackerProgress());
+            ByteBufCodecs.FLOAT.encode(buf, fb.defenderProgress());
+
+            ArmyInfo army = payload.army();
+            ByteBufCodecs.BOOL.encode(buf, army.hasArmy());
+            ByteBufCodecs.VAR_INT.encode(buf, army.armyOrdinalIndex());
+            ByteBufCodecs.VAR_INT.encode(buf, army.armyEpithetIndex());
+
+            TerrainInfo terrain = payload.terrain();
+            ByteBufCodecs.STRING_UTF8.encode(buf, terrain.terrainName() != null ? terrain.terrainName() : "Plains");
+            ByteBufCodecs.VAR_INT.encode(buf, terrain.subTerrainsPacked());
+            ByteBufCodecs.VAR_INT.encode(buf, terrain.subElevationsPacked());
         }
     };
-
-    public static void handle(RegionDetailsPayload payload, IPayloadContext context) {
-        if (Minecraft.getInstance().screen instanceof RegionMapScreen screen) {
-            Warfront.LOGGER.debug("Received details for region {}, {}", payload.regionX(), payload.regionZ());
-            screen.selectRegion(payload);
-        }
-    }
 
     @Override
     public Type<RegionDetailsPayload> type() {
         return TYPE;
     }
+
+    public record RegionIdentity(
+            int regionX,
+            int regionZ,
+            int subX,
+            int subZ,
+            int factionId,
+            float stability,
+            float resistance,
+            int baseTypeId,
+            boolean isVisited,
+            @Nullable BlockPos baseAnchor,
+            long missionSeed,
+            long baseSeed,
+            String playerFactionName,
+            boolean playerInFactionRegion
+    ) {}
+
+    public record SiegeStatus(
+            boolean underSiege,
+            long remainingSiegeTicks,
+            int dominoThreshold,
+            int reachableMask,
+            boolean regionReachable,
+            int existingSiegeMask,
+            int conqueredMask,
+            int attackerFactionId,
+            String attackerFactionName,
+            boolean isAwaitingReinforcements,
+            long reinforcementRemainingTicks,
+            boolean isEncircled,
+            boolean readyToCollapse
+    ) {}
+
+    public record FieldBattleStatus(
+            boolean isFieldBattle,
+            float attackerProgress,
+            float defenderProgress
+    ) {}
+
+    public record ArmyInfo(
+            boolean hasArmy,
+            int armyOrdinalIndex,
+            int armyEpithetIndex
+    ) {}
+
+    public record TerrainInfo(
+            String terrainName,
+            int subTerrainsPacked,
+            int subElevationsPacked
+    ) {}
 }

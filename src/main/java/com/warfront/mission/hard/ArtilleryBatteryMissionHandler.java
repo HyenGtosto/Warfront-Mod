@@ -5,11 +5,12 @@ import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.TemporaryStructureBuilder;
+import com.warfront.mission.site.HardMissionStructures;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.MissionEntityTracker;
@@ -67,7 +68,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -83,7 +84,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
                 progress.setTemporaryStructuresBuilt(true);
                 BlockPos anc = progress.missionSiteAnchor();
                 MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
-                TemporaryStructureBuilder.ArtilleryBatteryResult result = TemporaryStructureBuilder.buildArtilleryBattery(level, anc, snapshot);
+                HardMissionStructures.ArtilleryBatteryResult result = HardMissionStructures.buildArtilleryBattery(level, anc, snapshot);
 
                 for (BlockPos m : result.mortarPositions()) {
                     SalvageMachineryBlock.rearm(level, m);
@@ -119,7 +120,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
                 progress.setMissionSiteAnchor(anchor);
 
                 MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
-                TemporaryStructureBuilder.ArtilleryBatteryResult result = TemporaryStructureBuilder.buildArtilleryBattery(level, anchor, snapshot);
+                HardMissionStructures.ArtilleryBatteryResult result = HardMissionStructures.buildArtilleryBattery(level, anchor, snapshot);
 
                 data = new BatteryMissionData(anchor, result.mortarPositions());
                 batteryDataMap.put(instanceId, data);
@@ -216,7 +217,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             UUID instanceId,
             int rx, int rz,
             int sx, int sz,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         BlockPos warriorPos = findSafeGuardPositionNearMortar(level, mortarPos);
         Mob warrior = ModEntities.PILLAGER_WARRIOR.get().create(level);
@@ -239,7 +240,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
         }
     }
 
-    private void setupMob(Mob mob, BlockPos postPos, UUID instanceId, int rx, int rz, int sx, int sz, ActiveCampaignMissionManager.ActiveSubRegionProgress progress) {
+    private void setupMob(Mob mob, BlockPos postPos, UUID instanceId, int rx, int rz, int sx, int sz, ActiveSubRegionProgress progress) {
         mob.addTag("warfront_mission");
         mob.getPersistentData().putBoolean("isMissionMob", true);
         mob.getPersistentData().putBoolean("preventActiveDespawn", true);
@@ -264,7 +265,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -288,7 +289,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -326,7 +327,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BatteryMissionData data,
             ServerPlayer player
     ) {
@@ -334,7 +335,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             player.sendSystemMessage(Component.translatable("chat.warfront.mission.battery_neutralized"));
         } else {
             ActiveCampaignMissionManager.notifyAttackingPlayers(level, regionX, regionZ,
-                    "§a§l[WARFRONT] 🏆 Mortar Emplacement Neutralized! All Mortars Destroyed.");
+                    Component.translatable("chat.warfront.mission.battery_neutralized"));
         }
 
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
@@ -345,7 +346,7 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         batteryDataMap.remove(progress.missionInstanceId());
 

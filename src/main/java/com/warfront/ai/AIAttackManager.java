@@ -44,6 +44,12 @@ public final class AIAttackManager {
         return turboMode;
     }
 
+    public static void resetSessionState() {
+        lastEvaluationTick = 0L;
+        lastArmyMovementTick = 0L;
+        turboMode = false;
+    }
+
     public static void setTurboMode(ServerLevel level, boolean enabled) {
         turboMode = enabled;
         if (enabled && level != null) {
@@ -134,6 +140,9 @@ public final class AIAttackManager {
         Iterator<RegionData.SiegeCampaign> iterator = new ArrayList<>(regions.getActiveSieges().values()).iterator();
         while (iterator.hasNext()) {
             RegionData.SiegeCampaign campaign = iterator.next();
+            if (campaign.isFieldBattle()) {
+                continue;
+            }
             try {
                 if (gameTime - campaign.startTick() >= campaign.durationTicks()) {
                     int trx = campaign.targetRegionX();
@@ -153,14 +162,14 @@ public final class AIAttackManager {
                         }
 
                         RegionData.Region targetReg = regions.regionAt(trx, trz);
-                        String defenderName = "Humanity";
+                        Component defenderComp = Faction.HUMANITY.displayName();
                         java.util.UUID defPfId = campaign.defenderPlayerFactionId();
                         if (defPfId == null) {
                             defPfId = targetReg.playerFactionId();
                         }
                         if (defPfId != null) {
                             com.warfront.faction.PlayerFaction pf = com.warfront.faction.PlayerFactionData.get(level).getFactionById(defPfId);
-                            if (pf != null) defenderName = pf.getName();
+                            if (pf != null) defenderComp = Component.literal(pf.getName());
                         }
 
                         boolean allMandatorySecured = regions.areAllMandatoryBaseMissionsSecured(trx, trz, targetReg);
@@ -172,18 +181,18 @@ public final class AIAttackManager {
                             com.warfront.mission.ActiveCampaignMissionManager.endCampaignWithScenario(level, trx, trz, securedCount, dominoThreshold, true);
                             if (targetReg.owner() == Faction.UNCLAIMED && defPfId != null) {
                                 regions.claim(level, trx, trz, Faction.HUMANITY, 20.0F, 20.0F, BaseType.NONE, defPfId);
-                                regions.addLog(level, String.format("§aWilderness incursion repelled: Region (%d, %d) claimed by %s!", trx, trz, defenderName));
+                                regions.addLog(level, Component.translatable("log.warfront.wilderness_repelled", trx, trz, defenderComp));
                             } else {
-                                regions.addLog(level, String.format("§aSiege expired: Region (%d, %d) defended by %s against %s.", trx, trz, defenderName, attacker.commandName()));
+                                regions.addLog(level, Component.translatable("log.warfront.siege_expired_defended", trx, trz, defenderComp, attacker.displayName()));
                             }
-                            Warfront.LOGGER.info("Siege expired: Region ({}, {}) defended by {}.", trx, trz, defenderName);
+                            Warfront.LOGGER.info("Siege expired: Region ({}, {}) defended by {}.", trx, trz, defenderComp.getString());
                         } else {
                             // Defense failed -> Defending region falls to attacking AI faction!
                             BaseType baseType = regions.determineBaseTypeForConqueredRegion(trx, trz, attacker);
                             regions.claim(level, trx, trz, attacker, 0.0F, 0.0F, baseType);
                             com.warfront.mission.ActiveCampaignMissionManager.endCampaignWithScenario(level, trx, trz, 0, dominoThreshold, false);
-                            regions.addLog(level, String.format("§cSiege expired: Region (%d, %d) [%s] conquered by %s.", trx, trz, defenderName, attacker.commandName()));
-                            Warfront.LOGGER.info("Siege expired: Region ({}, {}) [{}] conquered by {}.", trx, trz, defenderName, attacker.commandName());
+                            regions.addLog(level, Component.translatable("log.warfront.siege_expired_conquered", trx, trz, defenderComp, attacker.displayName()));
+                            Warfront.LOGGER.info("Siege expired: Region ({}, {}) [{}] conquered by {}.", trx, trz, defenderComp.getString(), attacker.commandName());
                         }
                     } else {
                         // Player campaign expired
@@ -231,13 +240,18 @@ public final class AIAttackManager {
                             regions.startReinforcement(trx, trz, enemyFaction, origStab, origRes, durationTicks, gameTime);
 
                             boolean encircled = regions.isEncircled(trx, trz, enemyFaction);
-                            String statusStr = encircled ? "Encircled (reinforcements blocked)" : String.format("Reinforcements arriving in %d mins", durationTicks / (20 * 60));
+                            Component statusComp = encircled
+                                    ? Component.translatable("log.warfront.status_encircled")
+                                    : Component.translatable("log.warfront.status_reinforcements_mins", durationTicks / (20 * 60));
 
-                            String outcome = String.format("§eCampaign expired: Region (%d, %d). Partial victory (%d/4 sectors): Enemy regained control with degraded stats (lost %.0f%% Stability, %.0f%% Resistance). [%s]",
-                                    trx, trz, heldSectors, stabLoss, resLoss, statusStr);
+                            Component outcome = Component.translatable("log.warfront.campaign_partial_victory",
+                                    trx, trz, heldSectors,
+                                    String.format(java.util.Locale.ROOT, "%.0f", stabLoss),
+                                    String.format(java.util.Locale.ROOT, "%.0f", resLoss),
+                                    statusComp);
                             regions.addLog(level, outcome);
                             Warfront.LOGGER.info("Campaign partial victory: Region ({}, {}) , {} sectors. New stats: stab={}, res={}. {}",
-                                    trx, trz, heldSectors, newStab, newRes, statusStr);
+                                    trx, trz, heldSectors, newStab, newRes, statusComp.getString());
                         } else {
                             // Complete failure (Scenario 1): Zero missions finished when war timer ends -> builds decay without further checks
                             com.warfront.mission.ActiveCampaignMissionManager.endCampaignWithScenario(level, trx, trz, heldSectors, dominoThreshold, allMandatoryCompleted);
@@ -248,8 +262,7 @@ public final class AIAttackManager {
                             float hardenedRes = Math.min(100.0F, curRes + 10.0F);
                             regions.setRegion(level, trx, trz, enemyFaction, hardenedStab, hardenedRes, targetRegion.baseType(), targetRegion.clusterId());
 
-                            String outcome = String.format("§cCampaign expired: Region (%d, %d). Assault repelled! Enemy reinforced positions (+10%% Stability, +10%% Resistance).", trx, trz);
-                            regions.addLog(level, outcome);
+                            regions.addLog(level, Component.translatable("log.warfront.campaign_defeat", trx, trz));
                             Warfront.LOGGER.info("Campaign expired with defeat: Region ({}, {}). Hardened to stab={}, res={}.", trx, trz, hardenedStab, hardenedRes);
                         }
                     }
@@ -280,7 +293,7 @@ public final class AIAttackManager {
                 RegionData.Region reg = regions.regionAt(rs.regionX(), rs.regionZ());
                 if (reg.owner() == rs.owner()) {
                     regions.setRegion(level, rs.regionX(), rs.regionZ(), rs.owner(), rs.originalStability(), rs.originalResistance(), reg.baseType(), reg.clusterId());
-                    regions.addLog(level, String.format("§cReinforcements arrived: Region (%d, %d) defenses fully restored.", rs.regionX(), rs.regionZ()));
+                    regions.addLog(level, Component.translatable("log.warfront.reinforcements_arrived", rs.regionX(), rs.regionZ()));
                     Warfront.LOGGER.info("Reinforcements arrived for Region ({}, {}). Defenses restored to stab={}, res={}.",
                             rs.regionX(), rs.regionZ(), rs.originalStability(), rs.originalResistance());
                     mapStateChanged = true;
@@ -459,22 +472,27 @@ public final class AIAttackManager {
 
             RegionData.RegionState targetRegion = getRawOrSavedRegionState(level, regions, chosen.targetRegionX(), chosen.targetRegionZ());
             String ownerName = targetRegion.owner().commandName();
+            Component ownerComp = targetRegion.owner().displayName();
             if (targetRegion.playerFactionId() != null) {
                 com.warfront.faction.PlayerFaction pf = com.warfront.faction.PlayerFactionData.get(level).getFactionById(targetRegion.playerFactionId());
-                if (pf != null) ownerName = pf.getName();
+                if (pf != null) {
+                    ownerName = pf.getName();
+                    ownerComp = Component.literal(ownerName);
+                }
             }
             String defenderInfo = String.format("[%s - %s]", ownerName, targetRegion.baseType().name());
+            Component baseComp = targetRegion.baseType().getDisplayName(targetRegion.owner());
 
-            String logMsg;
+            Component logMsg;
             if (details.encircled()) {
-                logMsg = String.format("§cAttack launched: %s → Region (%d, %d) %s, encircled.",
-                        faction.commandName(), chosen.targetRegionX(), chosen.targetRegionZ(), defenderInfo);
+                logMsg = Component.translatable("log.warfront.ai_attack_encircled",
+                        faction.displayName(), chosen.targetRegionX(), chosen.targetRegionZ(), ownerComp, baseComp);
             } else if (details.sources().size() > 1) {
-                logMsg = String.format("§cAttack launched: %s → Region (%d, %d) %s, %d sources.",
-                        faction.commandName(), chosen.targetRegionX(), chosen.targetRegionZ(), defenderInfo, details.sources().size());
+                logMsg = Component.translatable("log.warfront.ai_attack_multi",
+                        faction.displayName(), chosen.targetRegionX(), chosen.targetRegionZ(), ownerComp, baseComp, details.sources().size());
             } else {
-                logMsg = String.format("§cAttack launched: %s → Region (%d, %d) %s.",
-                        faction.commandName(), chosen.targetRegionX(), chosen.targetRegionZ(), defenderInfo);
+                logMsg = Component.translatable("log.warfront.ai_attack",
+                        faction.displayName(), chosen.targetRegionX(), chosen.targetRegionZ(), ownerComp, baseComp);
             }
             regions.addLog(level, logMsg);
 
@@ -592,7 +610,7 @@ public final class AIAttackManager {
                 RegionData.RegionState targetState = getRawOrSavedRegionState(level, regions, targetRX, targetRZ);
 
                 if (targetState.owner() != attacker
-                        && !regions.subRegionAt(targetRX, targetRZ, 0, 0).underSiege()
+                        && regions.getSiege(targetRX, targetRZ) == null
                         && com.warfront.region.generator.ProceduralRegionGenerator.getInstance().biomeAvailableForExpansion(level, targetRX, targetRZ)) {
                     com.warfront.ai.strategy.AttackCandidate candidate = new com.warfront.ai.strategy.AttackCandidate(rx, rz, targetRX, targetRZ);
                     if (isLocal) {

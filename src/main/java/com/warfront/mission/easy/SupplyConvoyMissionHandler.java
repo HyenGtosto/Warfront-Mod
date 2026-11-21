@@ -5,13 +5,14 @@ import com.warfront.entity.ModEntities;
 import com.warfront.entity.SupplyWagonCartEntity;
 import com.warfront.entity.SupplyWagonExtensionEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEncounterSpawner;
-import com.warfront.spawn.ExplorationSpawnManager;
+import com.warfront.region.SubRegionPos;
 import com.warfront.spawn.MissionEntityTracker;
-import com.warfront.spawn.SubregionPatrolManager;
+import com.warfront.ai.goal.PatrolNavigationHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -60,7 +61,7 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -75,7 +76,7 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
         UUID instanceId = progress.missionInstanceId();
 
         // 1. Pick starting point strictly on a subregion border with harsh checks
-        BlockPos startPos = SubregionPatrolManager.pickRandomBorderPoint(level, regionX, regionZ, subX, subZ);
+        BlockPos startPos = PatrolNavigationHelper.pickRandomBorderPoint(level, regionX, regionZ, subX, subZ);
         if (startPos == null) {
             com.warfront.Warfront.LOGGER.error("[Warfront Convoy] Failed to stage supply convoy: no valid dry surface border point found in Region ({}, {}) Sub ({}, {}). Retrying on next check.",
                     regionX, regionZ, subX, subZ);
@@ -83,8 +84,8 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
         }
 
         // Calculate initial facing towards subregion center
-        int subCenterX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS / 2;
-        int subCenterZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS / 2;
+        int subCenterX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SubRegionPos.SUBREGION_SIZE_BLOCKS + SubRegionPos.SUBREGION_SIZE_BLOCKS / 2;
+        int subCenterZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SubRegionPos.SUBREGION_SIZE_BLOCKS + SubRegionPos.SUBREGION_SIZE_BLOCKS / 2;
         float startYaw = (float) (Mth.atan2(subCenterZ - startPos.getZ(), subCenterX - startPos.getX()) * Mth.RAD_TO_DEG) - 90.0F;
 
         // 2. Spawn Front Cart Wagon
@@ -98,6 +99,12 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
         cart.setYHeadRot(startYaw);
         cart.yBodyRot = startYaw;
         cart.setConvoySubregion(regionX, regionZ, subX, subZ);
+        cart.setNextWaypointSupplier(() -> {
+            BlockPos anchorPos = cart.getCurrentTargetWaypoint() != null ? cart.getCurrentTargetWaypoint() : cart.blockPosition();
+            return PatrolNavigationHelper.pickNextBorderWaypoint(
+                    level, cart.getOriginRegionX(), cart.getOriginRegionZ(), cart.getOriginSubX(), cart.getOriginSubZ(), anchorPos);
+        });
+        cart.setOnEscapedCallback(() -> onConvoyEscaped(level, cart));
         if (!level.addFreshEntity(cart)) {
             return;
         }
@@ -203,7 +210,7 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
             UUID instanceId,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         if (assignedWagon == null) return;
 
@@ -247,16 +254,22 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
         }
     }
 
+    public static void registerCartCallbacks() {
+        SupplyWagonCartEntity.setDefaultWaypointResolver(PatrolNavigationHelper::pickNextBorderWaypoint);
+        SupplyWagonCartEntity.setDefaultEscapeHandler((lvl, cart) -> getInstance().onConvoyEscaped(lvl, cart));
+    }
+
     public void onConvoyEscaped(ServerLevel level, SupplyWagonCartEntity cart) {
         if (level == null || cart == null) return;
         int rx = cart.getOriginRegionX();
         int rz = cart.getOriginRegionZ();
         int sx = cart.getOriginSubX();
         int sz = cart.getOriginSubZ();
-        ActiveCampaignMissionManager.ActiveSubRegionProgress progress =
+        ActiveSubRegionProgress progress =
                 ActiveCampaignMissionManager.getActiveProgress(rx, rz, sx, sz);
         if (progress != null && !progress.isCompleted()) {
-            ActiveCampaignMissionManager.failMission(level, rx, rz, sx, sz, progress, "Supply convoy escaped across the border!");
+            ActiveCampaignMissionManager.failMission(level, rx, rz, sx, sz, progress,
+                    net.minecraft.network.chat.Component.translatable("log.warfront.mission.convoy_escaped_reason"));
             for (ServerPlayer player : level.players()) {
                 if (player.distanceToSqr(cart) < 16384.0D) {
                     player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.mission.convoy_escaped"));
@@ -265,7 +278,7 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
         }
     }
 
-    private void setupMob(Mob mob, UUID instanceId, int rx, int rz, int sx, int sz, ActiveCampaignMissionManager.ActiveSubRegionProgress progress) {
+    private void setupMob(Mob mob, UUID instanceId, int rx, int rz, int sx, int sz, ActiveSubRegionProgress progress) {
         mob.addTag("warfront_mission");
         mob.getPersistentData().putBoolean("isMissionMob", true);
         mob.getPersistentData().putBoolean("preventActiveDespawn", true);
@@ -287,7 +300,7 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -323,7 +336,7 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -352,7 +365,7 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
     }

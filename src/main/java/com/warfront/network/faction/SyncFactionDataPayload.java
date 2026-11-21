@@ -1,7 +1,6 @@
 package com.warfront.network.faction;
 
 import com.warfront.Warfront;
-import com.warfront.client.faction.FactionClientState;
 import com.warfront.faction.FactionChatMessage;
 import com.warfront.faction.FactionMember;
 import com.warfront.faction.PlayerFaction;
@@ -11,10 +10,11 @@ import java.util.List;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record SyncFactionDataPayload(
         boolean inFaction,
@@ -60,7 +60,7 @@ public record SyncFactionDataPayload(
                 boolean hasSender = buf.readBoolean();
                 UUID senderUuid = hasSender ? buf.readUUID() : null;
                 String senderName = buf.readUtf();
-                String text = buf.readUtf();
+                Component content = ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buf);
                 long time = buf.readLong();
                 int typeId = buf.readVarInt();
                 boolean hasTarget = buf.readBoolean();
@@ -68,7 +68,7 @@ public record SyncFactionDataPayload(
                 boolean hasTargetName = buf.readBoolean();
                 String targetName = hasTargetName ? buf.readUtf() : null;
 
-                chat.add(new FactionChatMessage(msgId, senderUuid, senderName, text, time, com.warfront.faction.FactionMessageType.byId(typeId), targetUuid, targetName));
+                chat.add(new FactionChatMessage(msgId, senderUuid, senderName, content, time, com.warfront.faction.FactionMessageType.byId(typeId), targetUuid, targetName));
             }
 
             return new SyncFactionDataPayload(true, factionId, factionName, description, color, ownerId, members, chat);
@@ -102,7 +102,7 @@ public record SyncFactionDataPayload(
                     buf.writeUUID(msg.senderUuid());
                 }
                 buf.writeUtf(msg.senderName());
-                buf.writeUtf(msg.text());
+                ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buf, msg.content() != null ? msg.content() : Component.empty());
                 buf.writeLong(msg.timestampMs());
                 buf.writeVarInt(msg.type().id());
                 buf.writeBoolean(msg.targetPlayerUuid() != null);
@@ -132,12 +132,6 @@ public record SyncFactionDataPayload(
                 new ArrayList<>(faction.getMembers().values()),
                 new ArrayList<>(faction.getChatHistory())
         );
-    }
-
-    public static void handle(SyncFactionDataPayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            FactionClientState.get().updateFromPayload(payload);
-        });
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.warfront.spawn;
 
+import com.warfront.region.SubRegionPos;
+
 import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
@@ -22,7 +24,7 @@ import java.util.UUID;
  * Central spawn service for enemy encounters.
  *
  * Provides two explicit, decoupled spawn pathways:
- *   1. spawnWanderingEncounter: Out-of-war exploration roaming mobs (ExplorationSpawnManager).
+ *   1. spawnWanderingEncounter: Out-of-war exploration roaming mobs (SubregionPatrolManager).
  *   2. spawnMissionEncounter: Active campaign mission wave mobs (KillCountMissionHandler).
  *
  * Stability has no effect on this system. Resistance drives role selection and tiering.
@@ -95,7 +97,7 @@ public final class EnemyEncounterSpawner {
 
     /**
      * Spawns a wandering roaming encounter in enemy territory outside an active war.
-     * Managed exclusively by ExplorationSpawnManager and RoamingEntityTracker.
+     * Managed exclusively by SubregionPatrolManager and RoamingEntityTracker.
      */
     public static int spawnWanderingEncounter(
             ServerLevel level,
@@ -116,10 +118,10 @@ public final class EnemyEncounterSpawner {
             return 0;
         }
 
-        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMaxX = subMinX + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 1;
-        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMaxZ = subMinZ + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxX = subMinX + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxZ = subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
         final int SCATTER = 12;
 
         SquadUpgradeTracker upgradeTracker = SquadUpgradeTracker.forSquadSize(encounterSize);
@@ -263,10 +265,10 @@ public final class EnemyEncounterSpawner {
             return 0;
         }
 
-        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMaxX = subMinX + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 1;
-        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMaxZ = subMinZ + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxX = subMinX + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxZ = subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
         final int SCATTER = 12;
 
         SquadUpgradeTracker upgradeTracker = SquadUpgradeTracker.forSquadSize(encounterSize);

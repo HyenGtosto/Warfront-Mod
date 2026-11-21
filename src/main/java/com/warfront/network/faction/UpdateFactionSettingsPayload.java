@@ -16,8 +16,8 @@ public record UpdateFactionSettingsPayload(String name, String description, int 
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "update_faction_settings"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, UpdateFactionSettingsPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, UpdateFactionSettingsPayload::name,
-            ByteBufCodecs.STRING_UTF8, UpdateFactionSettingsPayload::description,
+            ByteBufCodecs.stringUtf8(24), UpdateFactionSettingsPayload::name,
+            ByteBufCodecs.stringUtf8(128), UpdateFactionSettingsPayload::description,
             ByteBufCodecs.INT, UpdateFactionSettingsPayload::color,
             UpdateFactionSettingsPayload::new
     );

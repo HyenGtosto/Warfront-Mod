@@ -65,33 +65,34 @@ public final class PlayerFactionData extends SavedData {
     public boolean createFaction(ServerPlayer player, String name, String description, int color) {
         UUID playerUuid = player.getUUID();
         if (getFactionByPlayer(playerUuid) != null) {
-            sendFeedback(player, false, "You are already in a faction!");
+            sendFeedback(player, false, Component.translatable("feedback.warfront.faction.already_in_faction"));
             return false;
         }
 
         String trimmedName = name != null ? name.trim() : "";
         if (trimmedName.length() < 2 || trimmedName.length() > 24) {
-            sendFeedback(player, false, "Faction name must be between 2 and 24 characters!");
+            sendFeedback(player, false, Component.translatable("feedback.warfront.faction.name_length"));
             return false;
         }
 
         String nameKey = trimmedName.toLowerCase(Locale.ROOT);
         if (factionIdByName.containsKey(nameKey)) {
-            sendFeedback(player, false, "Faction name '" + trimmedName + "' is already taken!");
+            sendFeedback(player, false, Component.translatable("feedback.warfront.faction.name_taken", trimmedName));
             return false;
         }
 
         UUID factionId = UUID.randomUUID();
         PlayerFaction faction = new PlayerFaction(factionId, trimmedName, description, color, playerUuid);
         faction.addMember(new FactionMember(playerUuid, player.getName().getString(), FactionRole.LEADER));
-        faction.addChatMessage(FactionChatMessage.createSystem("Faction '" + trimmedName + "' was created by " + player.getName().getString() + "."));
+        faction.addChatMessage(FactionChatMessage.createSystem(
+                Component.translatable("chat.warfront.faction.sys_created", trimmedName, player.getName().getString())));
 
         factionsById.put(factionId, faction);
         factionIdByName.put(nameKey, factionId);
         playerToFactionMap.put(playerUuid, factionId);
 
         setDirty();
-        sendFeedback(player, true, "Faction '" + trimmedName + "' created successfully!");
+        sendFeedback(player, true, Component.translatable("feedback.warfront.faction.created_success", trimmedName));
         syncToPlayer(player);
         return true;
     }
@@ -99,18 +100,18 @@ public final class PlayerFactionData extends SavedData {
     public boolean requestJoin(ServerPlayer player, String targetFactionName) {
         UUID playerUuid = player.getUUID();
         if (getFactionByPlayer(playerUuid) != null) {
-            sendFeedback(player, false, "You are already in a faction!");
+            sendFeedback(player, false, Component.translatable("feedback.warfront.faction.already_in_faction"));
             return false;
         }
 
         PlayerFaction target = getFactionByName(targetFactionName);
         if (target == null) {
-            sendFeedback(player, false, "Faction '" + targetFactionName + "' does not exist!");
+            sendFeedback(player, false, Component.translatable("feedback.warfront.faction.does_not_exist", targetFactionName));
             return false;
         }
 
         if (target.hasJoinRequest(playerUuid)) {
-            sendFeedback(player, false, "You already have a pending request to join " + target.getName() + "!");
+            sendFeedback(player, false, Component.translatable("feedback.warfront.faction.pending_request_exists", target.getName()));
             return false;
         }
 
@@ -119,7 +120,7 @@ public final class PlayerFactionData extends SavedData {
         target.addChatMessage(requestMsg);
 
         setDirty();
-        sendFeedback(player, true, "Join request sent to " + target.getName() + "!");
+        sendFeedback(player, true, Component.translatable("feedback.warfront.faction.join_request_sent", target.getName()));
         syncToFaction(target, player.server);
         return true;
     }
@@ -127,29 +128,29 @@ public final class PlayerFactionData extends SavedData {
     public boolean acceptJoinRequest(ServerPlayer approver, UUID requesterUuid) {
         PlayerFaction faction = getFactionByPlayer(approver.getUUID());
         if (faction == null) {
-            sendFeedback(approver, false, "You are not in a faction!");
+            sendFeedback(approver, false, Component.translatable("feedback.warfront.faction.not_in_faction"));
             return false;
         }
 
         if (!faction.isOwner(approver.getUUID())) {
-            sendFeedback(approver, false, "Only the faction owner can approve join requests!");
+            sendFeedback(approver, false, Component.translatable("feedback.warfront.faction.owner_only_approve"));
             return false;
         }
 
         if (!faction.removeJoinRequest(requesterUuid)) {
-            sendFeedback(approver, false, "No pending join request found for that player.");
+            sendFeedback(approver, false, Component.translatable("feedback.warfront.faction.no_join_request_found"));
             return false;
         }
 
         if (playerToFactionMap.containsKey(requesterUuid)) {
-            sendFeedback(approver, false, "That player has already joined another faction.");
+            sendFeedback(approver, false, Component.translatable("feedback.warfront.faction.player_already_in_other"));
             setDirty();
             syncToFaction(faction, approver.server);
             return false;
         }
 
         ServerPlayer requesterPlayer = approver.server.getPlayerList().getPlayer(requesterUuid);
-        String requesterName = requesterPlayer != null ? requesterPlayer.getName().getString() : "Unknown";
+        String requesterName = requesterPlayer != null ? requesterPlayer.getName().getString() : requesterUuid.toString().substring(0, 8);
 
         // If requester is not online, find their name from previous chat message if possible
         if (requesterPlayer == null) {
@@ -165,7 +166,8 @@ public final class PlayerFactionData extends SavedData {
 
         faction.addMember(new FactionMember(requesterUuid, requesterName, FactionRole.MEMBER));
         playerToFactionMap.put(requesterUuid, faction.getId());
-        faction.addChatMessage(FactionChatMessage.createSystem(requesterName + " has joined the faction!"));
+        faction.addChatMessage(FactionChatMessage.createSystem(
+                Component.translatable("chat.warfront.faction.sys_joined", requesterName)));
 
         setDirty();
         syncToFaction(faction, approver.server);
@@ -181,26 +183,27 @@ public final class PlayerFactionData extends SavedData {
     public boolean invitePlayer(ServerPlayer inviter, String targetPlayerName) {
         PlayerFaction faction = getFactionByPlayer(inviter.getUUID());
         if (faction == null) {
-            sendFeedback(inviter, false, "You are not in a faction!");
+            sendFeedback(inviter, false, Component.translatable("feedback.warfront.faction.not_in_faction"));
             return false;
         }
 
         ServerPlayer target = inviter.server.getPlayerList().getPlayerByName(targetPlayerName);
         if (target == null) {
-            sendFeedback(inviter, false, "Player '" + targetPlayerName + "' is not online!");
+            sendFeedback(inviter, false, Component.translatable("feedback.warfront.faction.player_offline", targetPlayerName));
             return false;
         }
 
         if (getFactionByPlayer(target.getUUID()) != null) {
-            sendFeedback(inviter, false, targetPlayerName + " is already in a faction!");
+            sendFeedback(inviter, false, Component.translatable("feedback.warfront.faction.player_already_in_faction", targetPlayerName));
             return false;
         }
 
         faction.addInvite(target.getUUID());
-        faction.addChatMessage(FactionChatMessage.createSystem(inviter.getName().getString() + " invited " + targetPlayerName + " to the faction."));
+        faction.addChatMessage(FactionChatMessage.createSystem(
+                Component.translatable("chat.warfront.faction.sys_invited", inviter.getName().getString(), targetPlayerName)));
 
         setDirty();
-        sendFeedback(inviter, true, "Invited " + targetPlayerName + " to the faction!");
+        sendFeedback(inviter, true, Component.translatable("feedback.warfront.faction.invited_player", targetPlayerName));
         target.sendSystemMessage(Component.translatable("chat.warfront.faction.invited_target", inviter.getName().getString(), faction.getName(), faction.getName()));
         syncToFaction(faction, inviter.server);
         return true;
@@ -209,32 +212,33 @@ public final class PlayerFactionData extends SavedData {
     public boolean kickPlayer(ServerPlayer kicker, UUID targetUuid) {
         PlayerFaction faction = getFactionByPlayer(kicker.getUUID());
         if (faction == null) {
-            sendFeedback(kicker, false, "You are not in a faction!");
+            sendFeedback(kicker, false, Component.translatable("feedback.warfront.faction.not_in_faction"));
             return false;
         }
 
         if (!faction.isOwner(kicker.getUUID())) {
-            sendFeedback(kicker, false, "Only the faction owner can kick players!");
+            sendFeedback(kicker, false, Component.translatable("feedback.warfront.faction.owner_only_kick"));
             return false;
         }
 
         if (kicker.getUUID().equals(targetUuid)) {
-            sendFeedback(kicker, false, "You cannot kick yourself! Use leave faction instead.");
+            sendFeedback(kicker, false, Component.translatable("feedback.warfront.faction.cannot_kick_self"));
             return false;
         }
 
         FactionMember targetMember = faction.getMember(targetUuid);
         if (targetMember == null) {
-            sendFeedback(kicker, false, "Player is not in your faction!");
+            sendFeedback(kicker, false, Component.translatable("feedback.warfront.faction.player_not_in_your_faction"));
             return false;
         }
 
         faction.removeMember(targetUuid);
         playerToFactionMap.remove(targetUuid);
-        faction.addChatMessage(FactionChatMessage.createSystem(targetMember.name() + " was kicked from the faction."));
+        faction.addChatMessage(FactionChatMessage.createSystem(
+                Component.translatable("chat.warfront.faction.sys_kicked", targetMember.name())));
 
         setDirty();
-        sendFeedback(kicker, true, "Kicked " + targetMember.name() + " from the faction.");
+        sendFeedback(kicker, true, Component.translatable("feedback.warfront.faction.kicked_player", targetMember.name()));
         syncToFaction(faction, kicker.server);
 
         ServerPlayer kickedPlayer = kicker.server.getPlayerList().getPlayer(targetUuid);
@@ -250,7 +254,7 @@ public final class PlayerFactionData extends SavedData {
         UUID playerUuid = player.getUUID();
         PlayerFaction faction = getFactionByPlayer(playerUuid);
         if (faction == null) {
-            sendFeedback(player, false, "You are not in a faction!");
+            sendFeedback(player, false, Component.translatable("feedback.warfront.faction.not_in_faction"));
             return false;
         }
 
@@ -275,17 +279,19 @@ public final class PlayerFactionData extends SavedData {
                     faction.setOwnerId(newOwnerUuid);
                     FactionMember oldLeader = faction.getMember(newOwnerUuid);
                     faction.addMember(new FactionMember(newOwnerUuid, oldLeader.name(), FactionRole.LEADER));
-                    faction.addChatMessage(FactionChatMessage.createSystem("Leadership transferred to " + oldLeader.name() + "."));
+                    faction.addChatMessage(FactionChatMessage.createSystem(
+                            Component.translatable("chat.warfront.faction.sys_leadership_transferred", oldLeader.name())));
                 }
             }
         }
 
         faction.removeMember(playerUuid);
         playerToFactionMap.remove(playerUuid);
-        faction.addChatMessage(FactionChatMessage.createSystem(playerName + " left the faction."));
+        faction.addChatMessage(FactionChatMessage.createSystem(
+                Component.translatable("chat.warfront.faction.sys_left", playerName)));
 
         setDirty();
-        sendFeedback(player, true, "You left faction " + faction.getName() + ".");
+        sendFeedback(player, true, Component.translatable("feedback.warfront.faction.left_faction", faction.getName()));
         syncToPlayer(player);
         syncToFaction(faction, player.server);
         return true;
@@ -294,12 +300,12 @@ public final class PlayerFactionData extends SavedData {
     public boolean disbandFaction(ServerPlayer owner) {
         PlayerFaction faction = getFactionByPlayer(owner.getUUID());
         if (faction == null) {
-            sendFeedback(owner, false, "You are not in a faction!");
+            sendFeedback(owner, false, Component.translatable("feedback.warfront.faction.not_in_faction"));
             return false;
         }
 
         if (!faction.isOwner(owner.getUUID())) {
-            sendFeedback(owner, false, "Only the faction owner can disband the faction!");
+            sendFeedback(owner, false, Component.translatable("feedback.warfront.faction.owner_only_disband"));
             return false;
         }
 
@@ -343,7 +349,7 @@ public final class PlayerFactionData extends SavedData {
                 if (sc != null && sc.isFieldBattle()) {
                     com.warfront.mission.FieldBattleManager.clearHudForFieldBattle(overworld, srx, srz, sc.attackerPlayerFactionId(), sc.defenderPlayerFactionId());
                 }
-                regionData.addLog(overworld, String.format("§eCampaign cancelled on Region (%d, %d) due to faction disband.", srx, srz));
+                regionData.addLog(overworld, Component.translatable("log.warfront.faction_disband_campaign_cancelled", srx, srz));
             }
 
             // 2. Revert any owned regions to unowned
@@ -354,37 +360,38 @@ public final class PlayerFactionData extends SavedData {
 
             if (!ownedRegions.isEmpty() || !siegesToCancel.isEmpty()) {
                 com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(overworld);
-                regionData.addLog(overworld, String.format("§eFaction '%s' disbanded: %d regions reverted to unowned, %d campaigns cancelled.", name, ownedRegions.size(), siegesToCancel.size()));
+                regionData.addLog(overworld, Component.translatable("log.warfront.faction_disbanded",
+                        name, ownedRegions.size(), siegesToCancel.size()));
             }
         }
 
         setDirty();
-        sendFeedback(owner, true, "Faction '" + name + "' was disbanded.");
+        sendFeedback(owner, true, Component.translatable("feedback.warfront.faction.disbanded", name));
         return true;
     }
 
     public boolean updateFactionSettings(ServerPlayer owner, String newName, String newDesc, int newColor) {
         PlayerFaction faction = getFactionByPlayer(owner.getUUID());
         if (faction == null) {
-            sendFeedback(owner, false, "You are not in a faction!");
+            sendFeedback(owner, false, Component.translatable("feedback.warfront.faction.not_in_faction"));
             return false;
         }
 
         if (!faction.isOwner(owner.getUUID())) {
-            sendFeedback(owner, false, "Only the owner can update faction settings!");
+            sendFeedback(owner, false, Component.translatable("feedback.warfront.faction.owner_only_settings"));
             return false;
         }
 
         String trimmedName = newName != null ? newName.trim() : "";
         if (trimmedName.length() < 2 || trimmedName.length() > 24) {
-            sendFeedback(owner, false, "Faction name must be between 2 and 24 characters!");
+            sendFeedback(owner, false, Component.translatable("feedback.warfront.faction.name_length"));
             return false;
         }
 
         if (!trimmedName.equalsIgnoreCase(faction.getName())) {
             String nameKey = trimmedName.toLowerCase(Locale.ROOT);
             if (factionIdByName.containsKey(nameKey)) {
-                sendFeedback(owner, false, "Faction name '" + trimmedName + "' is already in use!");
+                sendFeedback(owner, false, Component.translatable("feedback.warfront.faction.name_taken", trimmedName));
                 return false;
             }
             factionIdByName.remove(faction.getName().toLowerCase(Locale.ROOT));
@@ -394,10 +401,11 @@ public final class PlayerFactionData extends SavedData {
 
         faction.setDescription(newDesc != null ? newDesc.trim() : "");
         faction.setColor(newColor);
-        faction.addChatMessage(FactionChatMessage.createSystem("Faction settings updated by owner."));
+        faction.addChatMessage(FactionChatMessage.createSystem(
+                Component.translatable("chat.warfront.faction.sys_settings_updated")));
 
         setDirty();
-        sendFeedback(owner, true, "Faction settings updated!");
+        sendFeedback(owner, true, Component.translatable("feedback.warfront.faction.settings_updated"));
         syncToFaction(faction, owner.server);
         return true;
     }
@@ -405,7 +413,7 @@ public final class PlayerFactionData extends SavedData {
     public boolean sendChatMessage(ServerPlayer sender, String message) {
         PlayerFaction faction = getFactionByPlayer(sender.getUUID());
         if (faction == null) {
-            sendFeedback(sender, false, "You are not in a faction!");
+            sendFeedback(sender, false, Component.translatable("feedback.warfront.faction.not_in_faction"));
             return false;
         }
 
@@ -439,7 +447,7 @@ public final class PlayerFactionData extends SavedData {
         }
     }
 
-    private void sendFeedback(ServerPlayer player, boolean success, String message) {
+    private void sendFeedback(ServerPlayer player, boolean success, Component message) {
         PacketDistributor.sendToPlayer(player, new FactionActionFeedbackPayload(success, message));
     }
 
@@ -447,7 +455,7 @@ public final class PlayerFactionData extends SavedData {
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag factionsTag = new ListTag();
         for (PlayerFaction faction : factionsById.values()) {
-            factionsTag.add(faction.toNbt());
+            factionsTag.add(faction.toNbt(registries));
         }
         tag.put("factions", factionsTag);
 
@@ -466,7 +474,7 @@ public final class PlayerFactionData extends SavedData {
         ListTag factionsTag = tag.getList("factions", Tag.TAG_COMPOUND);
         for (int i = 0; i < factionsTag.size(); i++) {
             CompoundTag fTag = factionsTag.getCompound(i);
-            PlayerFaction faction = PlayerFaction.fromNbt(fTag);
+            PlayerFaction faction = PlayerFaction.fromNbt(fTag, registries);
             data.factionsById.put(faction.getId(), faction);
             data.factionIdByName.put(faction.getName().toLowerCase(Locale.ROOT), faction.getId());
         }

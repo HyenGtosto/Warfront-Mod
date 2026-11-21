@@ -4,7 +4,7 @@ import com.warfront.block.WarfrontBlocks;
 import com.warfront.block.entity.FriendlyMortarBlockEntity;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
-import com.warfront.spawn.ExplorationSpawnManager;
+import com.warfront.region.SubRegionPos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -60,6 +60,11 @@ public final class PlayerConstructionTracker {
      * Map of BlockPos -> Block type for rapid $O(1)$ structure type lookups.
      */
     private final Map<BlockPos, Block> blockTypeMap = new ConcurrentHashMap<>();
+
+    /**
+     * Unloaded fortification positions pending destruction after AI conquest.
+     */
+    private final Set<BlockPos> pendingDestructions = ConcurrentHashMap.newKeySet();
 
     private PlayerConstructionTracker() {
     }
@@ -207,27 +212,14 @@ public final class PlayerConstructionTracker {
         }
 
         if (newFaction.isAI()) {
-            // AI Takeover: Void inventories and destroy warfront structures completely
+            // AI Takeover: Void inventories and destroy warfront structures without synchronous chunk loads
             for (BlockPos pos : positions) {
-                if (!level.hasChunkAt(pos)) {
-                    level.getChunk(pos);
+                if (level.hasChunkAt(pos)) {
+                    destroyTrackedBlockNow(level, pos);
+                } else {
+                    removeFromTracking(pos);
+                    pendingDestructions.add(pos.immutable());
                 }
-                BlockState state = level.getBlockState(pos);
-                BlockEntity be = level.getBlockEntity(pos);
-                if (be instanceof Container container) {
-                    container.clearContent();
-                }
-                if (be instanceof FriendlyMortarBlockEntity mortar) {
-                    mortar.voidChamber();
-                }
-                if (be instanceof com.warfront.block.entity.FriendlyBallistaBlockEntity ballista) {
-                    ballista.voidChamber();
-                }
-                level.destroyBlock(pos, false);
-                if (!level.getBlockState(pos).isAir()) {
-                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-                }
-                onBlockBroken(level, pos, state);
             }
         } else if (newFaction == Faction.UNCLAIMED || (newFaction == Faction.HUMANITY && playerFactionChanged)) {
             // Wilderness or foreign player faction conquest: Deactivate structures so they can be looted
@@ -285,6 +277,16 @@ public final class PlayerConstructionTracker {
             listTag.add(entryTag);
         }
         tag.put("tracked_constructions", listTag);
+
+        ListTag pendingTag = new ListTag();
+        for (BlockPos pos : pendingDestructions) {
+            CompoundTag pTag = new CompoundTag();
+            pTag.putInt("x", pos.getX());
+            pTag.putInt("y", pos.getY());
+            pTag.putInt("z", pos.getZ());
+            pendingTag.add(pTag);
+        }
+        tag.put("pending_destructions", pendingTag);
         return tag;
     }
 
@@ -308,6 +310,66 @@ public final class PlayerConstructionTracker {
                 blockTypeMap.put(pos, block);
             }
         }
+        if (tag.contains("pending_destructions", Tag.TAG_LIST)) {
+            ListTag pendingTag = tag.getList("pending_destructions", Tag.TAG_COMPOUND);
+            for (int i = 0; i < pendingTag.size(); i++) {
+                CompoundTag pTag = pendingTag.getCompound(i);
+                pendingDestructions.add(new BlockPos(pTag.getInt("x"), pTag.getInt("y"), pTag.getInt("z")));
+            }
+        }
+    }
+
+    public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        ServerLevel level = event.getServer().overworld();
+        if (level == null || level.getGameTime() % 20L != 0L) {
+            return;
+        }
+        INSTANCE.tickPendingDestructions(level);
+    }
+
+    private void tickPendingDestructions(ServerLevel level) {
+        if (pendingDestructions.isEmpty()) {
+            return;
+        }
+        for (BlockPos pos : new ArrayList<>(pendingDestructions)) {
+            if (level.hasChunkAt(pos)) {
+                destroyTrackedBlockNow(level, pos);
+                pendingDestructions.remove(pos);
+            }
+        }
+    }
+
+    private void destroyTrackedBlockNow(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof Container container) {
+            container.clearContent();
+        }
+        if (be instanceof FriendlyMortarBlockEntity mortar) {
+            mortar.voidChamber();
+        }
+        if (be instanceof com.warfront.block.entity.FriendlyBallistaBlockEntity ballista) {
+            ballista.voidChamber();
+        }
+        level.destroyBlock(pos, false);
+        if (!level.getBlockState(pos).isAir()) {
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        }
+        onBlockBroken(level, pos, state);
+        removeFromTracking(pos);
+    }
+
+    private void removeFromTracking(BlockPos pos) {
+        BlockPos immutablePos = pos.immutable();
+        long subKey = resolveSubRegionKey(immutablePos);
+        List<BlockPos> list = trackedPositions.get(subKey);
+        if (list != null) {
+            list.remove(immutablePos);
+            if (list.isEmpty()) {
+                trackedPositions.remove(subKey);
+            }
+        }
+        blockTypeMap.remove(immutablePos);
     }
 
     /**
@@ -341,6 +403,7 @@ public final class PlayerConstructionTracker {
     public void clear() {
         trackedPositions.clear();
         blockTypeMap.clear();
+        pendingDestructions.clear();
     }
 
     private static long resolveSubRegionKey(BlockPos pos) {
@@ -350,8 +413,8 @@ public final class PlayerConstructionTracker {
         int localX = Math.floorMod(pos.getX(), RegionData.REGION_SIZE_BLOCKS);
         int localZ = Math.floorMod(pos.getZ(), RegionData.REGION_SIZE_BLOCKS);
 
-        int sx = localX / ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int sz = localZ / ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
+        int sx = localX / SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int sz = localZ / SubRegionPos.SUBREGION_SIZE_BLOCKS;
 
         return RegionData.subRegionKey(rx, rz, sx, sz);
     }

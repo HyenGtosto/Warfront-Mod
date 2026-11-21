@@ -1,10 +1,15 @@
 package com.warfront.client.hud;
 
 import com.warfront.network.ActiveMissionHudPayload;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 /**
  * Client-side mini transparent HUD window rendering active mission info,
@@ -44,41 +49,45 @@ public final class ActiveMissionHudOverlay {
         int y = 10;
         int innerW = width - 16;
 
-        String name = currentPayload.missionName();
-        if (name == null || name.isEmpty()) {
-            name = "Active Operation";
+        Component name = currentPayload.missionName();
+        if (name == null || name.getString().isEmpty()) {
+            name = Component.translatable("hud.warfront.mission.active_operation");
         }
-        String sectorText = (currentPayload.subX() < 0)
-                ? net.minecraft.network.chat.Component.translatable("hud.warfront.field_battle.army", currentPayload.regionX(), currentPayload.regionZ()).getString()
-                : String.format("§7Sector [%d,%d] — Reg (%d,%d)", currentPayload.subX(), currentPayload.subZ(), currentPayload.regionX(), currentPayload.regionZ());
+        Component sectorText = (currentPayload.subX() < 0)
+                ? Component.translatable("hud.warfront.field_battle.army", currentPayload.regionX(), currentPayload.regionZ())
+                : Component.translatable("hud.warfront.mission.sector_region",
+                        currentPayload.subX(), currentPayload.subZ(), currentPayload.regionX(), currentPayload.regionZ());
 
-        String objDesc = currentPayload.objectiveDescription();
-        if (objDesc == null || objDesc.isEmpty()) {
-            objDesc = "Engage Targets";
+        Component objDesc = currentPayload.objectiveDescription();
+        if (objDesc == null || objDesc.getString().isEmpty()) {
+            objDesc = Component.translatable("hud.warfront.mission.engage_targets");
         }
-        java.util.List<net.minecraft.util.FormattedCharSequence> descLines =
-                font.split(net.minecraft.network.chat.Component.literal("§f" + objDesc), innerW);
+        List<FormattedCharSequence> descLines =
+                font.split(objDesc.copy().withStyle(ChatFormatting.WHITE), innerW);
 
-        String progressDisp = currentPayload.progressDisplayString();
-        if (progressDisp == null || progressDisp.isEmpty()) {
-            progressDisp = currentPayload.currentProgress() + "/" + currentPayload.targetProgress();
+        Component progressDisp = currentPayload.progressDisplay();
+        if (progressDisp == null || progressDisp.getString().isEmpty()) {
+            progressDisp = Component.translatable("hud.warfront.mission.progress_ratio",
+                    currentPayload.currentProgress(), currentPayload.targetProgress());
         }
-        String progressText = "§7Status: §a" + progressDisp;
+        Component progressText = Component.translatable("hud.warfront.mission.status_line", progressDisp);
 
         boolean hasSecondary = currentPayload.hasSecondaryObjective();
-        String secProgressText = null;
+        Component secProgressText = null;
         if (hasSecondary) {
-            String secDisp = currentPayload.secondaryProgressDisplayString();
-            if (secDisp == null || secDisp.isEmpty()) {
-                secDisp = currentPayload.secondaryCurrentProgress() + "/" + currentPayload.secondaryTargetProgress();
+            Component secDisp = currentPayload.secondaryProgressDisplay();
+            if (secDisp == null || secDisp.getString().isEmpty()) {
+                secDisp = Component.translatable("hud.warfront.mission.progress_ratio",
+                        currentPayload.secondaryCurrentProgress(), currentPayload.secondaryTargetProgress());
             }
-            secProgressText = "§7Status: §a" + secDisp;
+            secProgressText = Component.translatable("hud.warfront.mission.status_line", secDisp);
         }
 
         long totalSec = Math.max(0, currentPayload.remainingTicks() / 20);
         long mins = totalSec / 60;
         long secs = totalSec % 60;
-        String timeText = String.format("§6Time Left: §f%02d:%02d", mins, secs);
+        String formattedTime = String.format(Locale.ROOT, "%02d:%02d", mins, secs);
+        Component timeText = Component.translatable("hud.warfront.time_left", formattedTime);
 
         // Precompute total height dynamically so nothing gets covered
         int contentH = 5
@@ -107,7 +116,7 @@ public final class ActiveMissionHudOverlay {
         int curY = y + 5;
 
         // 4. Header: Mission Name
-        guiGraphics.drawString(font, "§e§l" + name, x + 8, curY, 0xFFFFDD33, false);
+        guiGraphics.drawString(font, name.copy().withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD), x + 8, curY, 0xFFFFDD33, false);
         curY += font.lineHeight + 2;
 
         // 5. Sector and Region Coordinate Line
@@ -115,7 +124,7 @@ public final class ActiveMissionHudOverlay {
         curY += font.lineHeight + 3;
 
         // 6. Objective Description Line (Multi-line wrapped)
-        for (net.minecraft.util.FormattedCharSequence line : descLines) {
+        for (FormattedCharSequence line : descLines) {
             guiGraphics.drawString(font, line, x + 8, curY, 0xFFFFFFFF, false);
             curY += font.lineHeight;
         }
@@ -173,26 +182,28 @@ public final class ActiveMissionHudOverlay {
         guiGraphics.fill(x + 1, y + 1, x + 4, y + height - 1, 0xFFFFAA00);
 
         // 4. Header: Field battle
-        guiGraphics.drawString(font, net.minecraft.network.chat.Component.translatable("hud.warfront.field_battle"), x + 8, y + 4, 0xFFFFDD33, false);
+        guiGraphics.drawString(font, Component.translatable("hud.warfront.field_battle"), x + 8, y + 4, 0xFFFFDD33, false);
 
         // 5. Region Coordinate Line
-        String regionText = String.format("§7Region (%d,%d) — King of the Hill",
+        Component regionText = Component.translatable("hud.warfront.field_battle.region_koth",
                 currentPayload.regionX(), currentPayload.regionZ());
         guiGraphics.drawString(font, regionText, x + 8, y + 15, 0xFFAAAAAA, false);
 
         // 6. Status / Stalemate / Lead Line
-        String status = currentPayload.objectiveDescription();
-        if (status == null || status.isEmpty()) {
-            status = "Contested";
+        Component status = currentPayload.objectiveDescription();
+        if (status == null || status.getString().isEmpty()) {
+            status = Component.translatable("hud.warfront.field_battle.contested");
         }
-        guiGraphics.drawString(font, "§f" + status, x + 8, y + 26, 0xFFFFFFFF, false);
+        guiGraphics.drawString(font, status.copy().withStyle(ChatFormatting.WHITE), x + 8, y + 26, 0xFFFFFFFF, false);
 
         // 7. Attacker Progress Bar
         String attName = currentPayload.attackerFactionName();
-        if (attName == null || attName.isEmpty()) attName = "Attacker";
-        String trimmedAtt = font.plainSubstrByWidth(attName, 65);
+        Component attComp = (attName == null || attName.isEmpty())
+                ? Component.translatable("hud.warfront.field_battle.attacker")
+                : Component.literal(font.plainSubstrByWidth(attName, 65));
         int attPercent = Math.round(currentPayload.attackerProgress());
-        String attLabel = "§c" + trimmedAtt + ": §f" + attPercent + "%";
+        Component attLabel = attComp.copy().withStyle(ChatFormatting.RED)
+                .append(Component.literal(": " + attPercent + "%").withStyle(ChatFormatting.WHITE));
         guiGraphics.drawString(font, attLabel, x + 8, y + 38, 0xFFFFFFFF, false);
 
         int barX = x + 125;
@@ -208,10 +219,12 @@ public final class ActiveMissionHudOverlay {
 
         // 8. Defender Progress Bar
         String defName = currentPayload.defenderFactionName();
-        if (defName == null || defName.isEmpty()) defName = "Defender";
-        String trimmedDef = font.plainSubstrByWidth(defName, 65);
+        Component defComp = (defName == null || defName.isEmpty())
+                ? Component.translatable("hud.warfront.field_battle.defender")
+                : Component.literal(font.plainSubstrByWidth(defName, 65));
         int defPercent = Math.round(currentPayload.defenderProgress());
-        String defLabel = "§9" + trimmedDef + ": §f" + defPercent + "%";
+        Component defLabel = defComp.copy().withStyle(ChatFormatting.BLUE)
+                .append(Component.literal(": " + defPercent + "%").withStyle(ChatFormatting.WHITE));
         guiGraphics.drawString(font, defLabel, x + 8, y + 49, 0xFFFFFFFF, false);
 
         int defBarY = y + 51;
@@ -225,7 +238,8 @@ public final class ActiveMissionHudOverlay {
         long totalSec = Math.max(0, currentPayload.remainingTicks() / 20);
         long mins = totalSec / 60;
         long secs = totalSec % 60;
-        String timeText = String.format("§6Time Left: §f%02d:%02d", mins, secs);
+        Component timeText = Component.translatable("hud.warfront.time_left",
+                String.format(Locale.ROOT, "%02d:%02d", mins, secs));
         guiGraphics.drawString(font, timeText, x + 8, y + 62, 0xFFFFCC66, false);
     }
 }

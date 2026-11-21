@@ -9,6 +9,7 @@ import com.warfront.entity.PillagerWarriorEntity;
 import com.warfront.entity.ai.goal.OutpostMarksmanPatrolGoal;
 import com.warfront.loot.OutpostLootManager;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.region.BaseType;
 import com.warfront.region.Faction;
@@ -58,7 +59,7 @@ public final class OutpostDestructionMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -107,7 +108,7 @@ public final class OutpostDestructionMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         // 1. Ensure the base structure is physically generated in the world without stacking
         RegionData regions = RegionData.get(level);
@@ -232,7 +233,7 @@ public final class OutpostDestructionMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -251,7 +252,7 @@ public final class OutpostDestructionMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -286,7 +287,7 @@ public final class OutpostDestructionMissionHandler implements MissionObjectiveH
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         BlockPos anchor = progress.missionSiteAnchor();
 

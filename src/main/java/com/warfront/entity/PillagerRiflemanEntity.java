@@ -54,7 +54,7 @@ import java.util.List;
  * Features an internal 5-round magazine, bolt cycling between shots, tactical reloading,
  * close-quarters bayonet strikes, and high-velocity armor-piercing ballistics.
  */
-public class PillagerRiflemanEntity extends AbstractIllager implements GeoEntity, RangedAttackMob {
+public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements RangedAttackMob {
 
     public static final byte STATE_IDLE = 0;
     public static final byte STATE_IDLE_TO_AIM = 1;
@@ -83,7 +83,6 @@ public class PillagerRiflemanEntity extends AbstractIllager implements GeoEntity
     private static final RawAnimation BAYONET_STAB = RawAnimation.begin().thenPlayAndHold("bayonet_stab");
     private static final RawAnimation AIM_TO_IDLE = RawAnimation.begin().thenPlayAndHold("aim_to_idle");
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private byte lastCombatState = STATE_IDLE;
     private RiflemanAttackGoal attackGoal;
 
@@ -259,8 +258,8 @@ public class PillagerRiflemanEntity extends AbstractIllager implements GeoEntity
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 4, this::movementPredicate));
-        controllers.add(new AnimationController<>(this, "attack", 2, this::attackPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_MOVEMENT, 4, this::movementPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_COMBAT, 2, this::attackPredicate));
     }
 
     private PlayState movementPredicate(AnimationState<PillagerRiflemanEntity> state) {
@@ -308,55 +307,6 @@ public class PillagerRiflemanEntity extends AbstractIllager implements GeoEntity
             case STATE_AIM_TO_IDLE -> state.setAndContinue(AIM_TO_IDLE);
             default -> PlayState.STOP;
         };
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
-    }
-
-    @Override
-    public boolean isAlliedTo(Entity other) {
-        if (AlliedFactionHelper.isAllied(this, other)) return true;
-        return super.isAlliedTo(other);
-    }
-
-    @Override
-    public boolean canAttack(LivingEntity target) {
-        if (AlliedFactionHelper.isAllied(this, target)) return false;
-        return super.canAttack(target);
-    }
-
-    @Override
-    public void setTarget(LivingEntity target) {
-        if (target != null && AlliedFactionHelper.isAllied(this, target)) {
-            return;
-        }
-        super.setTarget(target);
-    }
-
-    @Override
-    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
-    }
-
-    @Override
-    public SoundEvent getCelebrateSound() {
-        return SoundEvents.PILLAGER_CELEBRATE;
-    }
-
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return SoundEvents.PILLAGER_AMBIENT;
-    }
-
-    @Override
-    protected SoundEvent getHurtSound(DamageSource damageSource) {
-        return SoundEvents.PILLAGER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return SoundEvents.PILLAGER_DEATH;
     }
 
     @Override

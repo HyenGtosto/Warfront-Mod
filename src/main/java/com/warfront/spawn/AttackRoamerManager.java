@@ -104,20 +104,20 @@ public final class AttackRoamerManager {
 
         public boolean isWithinSoftLeash(LivingEntity target) {
             if (target == null) return true;
-            return SubregionPatrolManager.isWithinBoxLeash(
+            return ManagedSquadLifecycle.isWithinBoxLeash(
                     target.getX(), target.getZ(),
                     goalX - GOAL_BOX_HALF_EXTENT, goalX + GOAL_BOX_HALF_EXTENT,
                     goalZ - GOAL_BOX_HALF_EXTENT, goalZ + GOAL_BOX_HALF_EXTENT,
-                    SubregionPatrolManager.BORDER_SOFT_LEASH_BLOCKS);
+                    ManagedSquadLifecycle.BORDER_SOFT_LEASH_BLOCKS);
         }
 
         public boolean isWithinHardLeash(LivingEntity target) {
             if (target == null) return true;
-            return SubregionPatrolManager.isWithinBoxLeash(
+            return ManagedSquadLifecycle.isWithinBoxLeash(
                     target.getX(), target.getZ(),
                     goalX - GOAL_BOX_HALF_EXTENT, goalX + GOAL_BOX_HALF_EXTENT,
                     goalZ - GOAL_BOX_HALF_EXTENT, goalZ + GOAL_BOX_HALF_EXTENT,
-                    SubregionPatrolManager.BORDER_HARD_LEASH_BLOCKS);
+                    ManagedSquadLifecycle.BORDER_HARD_LEASH_BLOCKS);
         }
 
         public boolean shouldSuppressTargetAcquisition(Level level, LivingEntity mob, LivingEntity newTarget) {
@@ -171,8 +171,8 @@ public final class AttackRoamerManager {
 
             if (!isWithinHardLeash(activeTarget)
                     || (!isWithinSoftLeash(activeTarget)
-                        && (gameTime - this.lastDirectCombatGameTime >= SubregionPatrolManager.LEASH_NO_COMBAT_DISENGAGE_TICKS))) {
-                this.leashDisengagedUntilGameTime = gameTime + SubregionPatrolManager.LEASH_RETURN_COOLDOWN_TICKS;
+                        && (gameTime - this.lastDirectCombatGameTime >= ManagedSquadLifecycle.LEASH_NO_COMBAT_DISENGAGE_TICKS))) {
+                this.leashDisengagedUntilGameTime = gameTime + ManagedSquadLifecycle.LEASH_RETURN_COOLDOWN_TICKS;
                 this.wasTargetingLastCheck = false;
                 for (Mob mob : living) {
                     mob.setTarget(null);
@@ -242,9 +242,7 @@ public final class AttackRoamerManager {
     }
 
     public static void attachOrRehydrateGoals(Mob mob, int destX, int destZ) {
-        mob.goalSelector.getAvailableGoals().removeIf(g ->
-                g.getGoal() instanceof WaterAvoidingRandomStrollGoal
-                        || g.getGoal() instanceof RandomStrollGoal);
+        ManagedSquadLifecycle.stripRandomStrollGoals(mob);
 
         boolean hasAdvance = mob.goalSelector.getAvailableGoals().stream()
                 .anyMatch(g -> g.getGoal() instanceof AdvanceToLocationGoal);
@@ -270,17 +268,11 @@ public final class AttackRoamerManager {
         if (!data.getBoolean("isAttackRoamer") && !mob.getTags().contains("warfront_attack_roamer")) {
             return false;
         }
-        if (level.getDifficulty() == Difficulty.PEACEFUL) {
-            return true;
-        }
-        if (!data.hasUUID("warfrontSession") || !SESSION_ID.equals(data.getUUID("warfrontSession"))) {
-            return true;
-        }
-        if (!data.hasUUID("squadId")) {
+        if (!ManagedSquadLifecycle.isSessionMobEligible(mob, level, SESSION_ID) || !data.hasUUID("squadId")) {
             return true;
         }
         ActiveSquad squad = SQUAD_BY_ID.get(data.getUUID("squadId"));
-        if (squad == null || squad.isRetired() || !mob.isAlive()) {
+        if (squad == null || squad.isRetired()) {
             return true;
         }
         int destX = data.getInt("destPosX");
@@ -305,8 +297,7 @@ public final class AttackRoamerManager {
 
     public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof Mob mob)) return;
-        Entity.RemovalReason reason = mob.getRemovalReason();
-        if (reason == null || !reason.shouldDestroy()) return;
+        if (!ManagedSquadLifecycle.shouldDestroyRemoval(mob)) return;
         MOB_TO_SQUAD.remove(mob.getUUID());
     }
 
@@ -314,15 +305,7 @@ public final class AttackRoamerManager {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Mob mob = event.getEntity();
         if (!mob.getPersistentData().getBoolean("isAttackRoamer")) return;
-        if (level.getDifficulty() == Difficulty.PEACEFUL) return;
-        for (ServerPlayer player : level.players()) {
-            double dx = mob.getX() - player.getX();
-            double dz = mob.getZ() - player.getZ();
-            if ((dx * dx + dz * dz) <= SubregionPatrolManager.CONTROLLED_DESPAWN_RADIUS_SQ) {
-                event.setResult(MobDespawnEvent.Result.DENY);
-                return;
-            }
-        }
+        ManagedSquadLifecycle.denyDespawnWithinRadius(event, level, mob, false);
     }
 
     private static long lastTerminalDispersalTick = 0L;

@@ -1,5 +1,8 @@
 package com.warfront.ai.goal;
 
+import com.warfront.Warfront;
+import com.warfront.region.RegionData;
+import com.warfront.spawn.EnemyEncounterSpawner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +25,9 @@ import java.util.List;
 public final class PatrolNavigationHelper {
 
     public static final double PATROL_FOLLOW_RANGE = 64.0D;
+    public static final int SUBREGION_SIZE_BLOCKS = 64;
+    public static final int BORDER_INSET_BLOCKS = 4;
+    public static final double MIN_WAYPOINT_DIST = 48.0D;
     public static final double LOOKAHEAD_STEP_BLOCKS = 40.0D;
     public static final double LOOKAHEAD_DIRECT_DIST = 44.0D;
     public static final long STUCK_REACH_GRACE_TICKS = 400L; // 20s post-ETA grace
@@ -327,5 +333,150 @@ public final class PatrolNavigationHelper {
             }
         }
         return false;
+    }
+
+    /**
+     * Validates that a border candidate point is solid dry ground, non-submerged, clear 2 blocks up,
+     * unobstructed overhead (not under stone roof), and has >= 1 cardinal step neighbor within 3 blocks vertically.
+     */
+    public static boolean isValidInfantryBorderPoint(ServerLevel level, int x, int z) {
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        if (!level.getChunkSource().hasChunk(chunkX, chunkZ)) {
+            return false;
+        }
+
+        int y = EnemyEncounterSpawner.findDryLandSurfaceY(level, x, z);
+        if (y == Integer.MIN_VALUE) return false;
+
+        BlockPos feet = new BlockPos(x, y, z);
+        BlockPos head = feet.above();
+        if (level.getBlockState(feet).blocksMotion() || level.getBlockState(head).blocksMotion()) {
+            return false;
+        }
+        if (!level.getFluidState(feet).isEmpty() || !level.getFluidState(head).isEmpty()) {
+            return false;
+        }
+        if (hasNonFoliageRoofOverhead(level, x, y, z)) {
+            return false;
+        }
+
+        int[][] neighbors = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+        for (int[] offset : neighbors) {
+            int nx = x + offset[0];
+            int nz = z + offset[1];
+            if (!level.getChunkSource().hasChunk(nx >> 4, nz >> 4)) continue;
+            int ny = EnemyEncounterSpawner.findDryLandSurfaceY(level, nx, nz);
+            if (ny != Integer.MIN_VALUE && Math.abs(ny - y) <= 3) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static BlockPos pickInsetBorderCandidate(ServerLevel level, int subMinX, int subMaxX, int subMinZ, int subMaxZ) {
+        int innerSpan = SUBREGION_SIZE_BLOCKS - (BORDER_INSET_BLOCKS * 2);
+        int edge = level.getRandom().nextInt(4);
+        int inset = BORDER_INSET_BLOCKS + level.getRandom().nextInt(2);
+        int x, z;
+        switch (edge) {
+            case 0 -> { x = subMinX + BORDER_INSET_BLOCKS + level.getRandom().nextInt(innerSpan); z = subMinZ + inset; }
+            case 1 -> { x = subMinX + BORDER_INSET_BLOCKS + level.getRandom().nextInt(innerSpan); z = subMaxZ - inset; }
+            case 2 -> { x = subMinX + inset; z = subMinZ + BORDER_INSET_BLOCKS + level.getRandom().nextInt(innerSpan); }
+            default -> { x = subMaxX - inset; z = subMinZ + BORDER_INSET_BLOCKS + level.getRandom().nextInt(innerSpan); }
+        }
+        if (!isValidInfantryBorderPoint(level, x, z)) {
+            return null;
+        }
+        int y = EnemyEncounterSpawner.findDryLandSurfaceY(level, x, z);
+        return y != Integer.MIN_VALUE ? new BlockPos(x, y, z) : null;
+    }
+
+    /**
+     * Picks a random surface point 4 blocks inside one of the 4 borders of a subregion using infantry border validation.
+     */
+    public static BlockPos pickRandomBorderPoint(ServerLevel level, int rx, int rz, int sx, int sz) {
+        int subMinX = rx * RegionData.REGION_SIZE_BLOCKS + sx * SUBREGION_SIZE_BLOCKS;
+        int subMaxX = subMinX + SUBREGION_SIZE_BLOCKS - 1;
+        int subMinZ = rz * RegionData.REGION_SIZE_BLOCKS + sz * SUBREGION_SIZE_BLOCKS;
+        int subMaxZ = subMinZ + SUBREGION_SIZE_BLOCKS - 1;
+
+        for (int attempt = 0; attempt < 80; attempt++) {
+            BlockPos candidate = pickInsetBorderCandidate(level, subMinX, subMaxX, subMinZ, subMaxZ);
+            if (candidate != null) {
+                return candidate;
+            }
+        }
+
+        for (int edge = 0; edge < 4; edge++) {
+            for (int offset = BORDER_INSET_BLOCKS; offset < SUBREGION_SIZE_BLOCKS - BORDER_INSET_BLOCKS; offset += 2) {
+                int x, z;
+                switch (edge) {
+                    case 0 -> { x = subMinX + offset; z = subMinZ + BORDER_INSET_BLOCKS; }
+                    case 1 -> { x = subMinX + offset; z = subMaxZ - BORDER_INSET_BLOCKS; }
+                    case 2 -> { x = subMinX + BORDER_INSET_BLOCKS; z = subMinZ + offset; }
+                    default -> { x = subMaxX - BORDER_INSET_BLOCKS; z = subMinZ + offset; }
+                }
+                if (isValidInfantryBorderPoint(level, x, z)) {
+                    int y = EnemyEncounterSpawner.findDryLandSurfaceY(level, x, z);
+                    return new BlockPos(x, y, z);
+                }
+            }
+        }
+
+        Warfront.LOGGER.debug("[PATROL] Unable to find valid border spawn point in Region ({}, {}) Sub ({}, {})", rx, rz, sx, sz);
+        return null;
+    }
+
+    /**
+     * Picks an inset border waypoint on another border at least 48 blocks away from the current location.
+     */
+    public static BlockPos pickNextBorderWaypoint(ServerLevel level, int rx, int rz, int sx, int sz, BlockPos fromPos) {
+        int subMinX = rx * RegionData.REGION_SIZE_BLOCKS + sx * SUBREGION_SIZE_BLOCKS;
+        int subMaxX = subMinX + SUBREGION_SIZE_BLOCKS - 1;
+        int subMinZ = rz * RegionData.REGION_SIZE_BLOCKS + sz * SUBREGION_SIZE_BLOCKS;
+        int subMaxZ = subMinZ + SUBREGION_SIZE_BLOCKS - 1;
+
+        BlockPos bestFallback = null;
+        double bestDist = 0.0D;
+
+        for (int attempt = 0; attempt < 120; attempt++) {
+            BlockPos candidate = pickInsetBorderCandidate(level, subMinX, subMaxX, subMinZ, subMaxZ);
+            if (candidate == null) continue;
+            if (fromPos == null) return candidate;
+
+            double dist = Math.hypot(candidate.getX() - fromPos.getX(), candidate.getZ() - fromPos.getZ());
+            if (dist >= MIN_WAYPOINT_DIST) {
+                return candidate;
+            }
+
+            if (dist > bestDist) {
+                bestDist = dist;
+                bestFallback = candidate;
+            }
+        }
+
+        if (bestFallback != null && bestDist >= 20.0D) {
+            return bestFallback;
+        }
+
+        if (bestFallback != null) {
+            return bestFallback;
+        }
+
+        int subCenterX = subMinX + SUBREGION_SIZE_BLOCKS / 2;
+        int subCenterZ = subMinZ + SUBREGION_SIZE_BLOCKS / 2;
+        int oppX = fromPos != null ? subCenterX + (subCenterX - fromPos.getX()) : subCenterX;
+        int oppZ = fromPos != null ? subCenterZ + (subCenterZ - fromPos.getZ()) : subCenterZ;
+        oppX = Math.clamp(oppX, subMinX + 4, subMaxX - 4);
+        oppZ = Math.clamp(oppZ, subMinZ + 4, subMaxZ - 4);
+        int oppY = EnemyEncounterSpawner.findDryLandSurfaceY(level, oppX, oppZ);
+        if (oppY != Integer.MIN_VALUE) {
+            return new BlockPos(oppX, oppY, oppZ);
+        }
+
+        Warfront.LOGGER.debug("[PATROL] Unable to find valid border waypoint in Region ({}, {}) Sub ({}, {}) from Pos {}", rx, rz, sx, sz, fromPos);
+        return null;
     }
 }

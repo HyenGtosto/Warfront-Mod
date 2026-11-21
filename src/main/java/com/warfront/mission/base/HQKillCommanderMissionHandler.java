@@ -3,13 +3,14 @@ package com.warfront.mission.base;
 import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.entity.PillagerCommanderEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.region.BaseType;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.base.BasePlacementManager;
 import com.warfront.region.base.PersistentBaseProtectionManager;
-import com.warfront.region.base.PillagerHeadquartersGenerator;
+import com.warfront.region.base.HQLayoutGeometry;
 import com.warfront.region.base.garrison.BaseGarrisonData;
 import com.warfront.region.base.garrison.BaseGarrisonManager;
 import com.warfront.region.base.garrison.BaseGarrisonState;
@@ -62,7 +63,7 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -78,7 +79,7 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         // 1. Ensure Headquarters base is physically placed in world
         RegionData regions = RegionData.get(level);
@@ -171,13 +172,13 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
     }
 
     public static List<BlockPos> getKeepWarDeskPositions(ServerLevel level, BlockPos anchor) {
-        Boolean resolvedIsSlotA = PillagerHeadquartersGenerator.resolveKeepIsSlotA(level, anchor);
+        Boolean resolvedIsSlotA = HQLayoutGeometry.resolveKeepIsSlotA(level, anchor);
         if (level != null && resolvedIsSlotA == null) {
             return List.of();
         }
         boolean isSlotA = (resolvedIsSlotA == null) || resolvedIsSlotA;
-        Rotation keepRot = PillagerHeadquartersGenerator.getKeepRotation(anchor, isSlotA);
-        BlockPos keepOrigin = PillagerHeadquartersGenerator.getKeepOrigin(anchor, isSlotA);
+        Rotation keepRot = HQLayoutGeometry.getKeepRotation(anchor, isSlotA);
+        BlockPos keepOrigin = HQLayoutGeometry.getKeepOrigin(anchor, isSlotA);
 
         List<BlockPos> desks = new ArrayList<>();
         // War Desks in Keep are at local X=[6..8], Y=9, Z=[11..12]
@@ -200,7 +201,7 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -243,7 +244,7 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             net.minecraft.world.level.block.state.BlockState state,
             ServerPlayer player
@@ -256,7 +257,7 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         BlockPos anchor = progress.missionSiteAnchor();
 

@@ -1,14 +1,12 @@
 package com.warfront.entity;
 
 import com.warfront.ai.MeleeEngagementManager;
+import com.warfront.entity.part.PillagerWarriorShieldPart;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -77,7 +75,7 @@ import java.util.List;
  *   - Headshots (Y > 1.50) and leg shots (Y < 0.65) bypass the shield and inflict full damage!
  *   - Striking the shield with an axe disables the guard for 10.0 seconds (200 ticks).
  */
-public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity {
+public class PillagerWarriorEntity extends AbstractWarfrontPillager {
 
     public static final byte ACTION_NONE = 0;
     public static final byte ACTION_ATTACK = 1;
@@ -86,8 +84,6 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
     public static final byte ACTION_SHIELD_LOWER = 4;
 
     private static final EntityDataAccessor<Byte> ACTION_STATE =
-            SynchedEntityData.defineId(PillagerWarriorEntity.class, EntityDataSerializers.BYTE);
-    private static final EntityDataAccessor<Byte> TERRAIN_VARIANT =
             SynchedEntityData.defineId(PillagerWarriorEntity.class, EntityDataSerializers.BYTE);
 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
@@ -98,7 +94,6 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
     private static final RawAnimation SHIELD_HOLD = RawAnimation.begin().thenLoop("shield_hold");
     private static final RawAnimation SHIELD_LOWER = RawAnimation.begin().thenPlay("shield_lower");
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private final PillagerWarriorShieldPart shieldPart;
     private final PartEntity<?>[] subEntities;
 
@@ -109,7 +104,6 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
     private LivingEntity pendingAttackTarget = null;
     private int attackImpactTicks = -1;
     private byte lastActionState = ACTION_NONE;
-    private boolean terrainVariantResolved = false;
 
     public PillagerWarriorEntity(EntityType<? extends AbstractIllager> entityType, Level level) {
         super(entityType, level);
@@ -117,6 +111,11 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
         this.shieldPart = new PillagerWarriorShieldPart(this, 0.65F, 0.85F);
         this.subEntities = new PartEntity<?>[]{this.shieldPart};
         this.setId(ENTITY_COUNTER.getAndAdd(this.subEntities.length + 1) + 1);
+    }
+
+    @Override
+    protected boolean usesTerrainVariant() {
+        return true;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -157,39 +156,6 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(ACTION_STATE, ACTION_NONE);
-        builder.define(TERRAIN_VARIANT, EntityTerrainVariant.STANDARD.id());
-    }
-
-    public EntityTerrainVariant getTerrainVariant() {
-        return EntityTerrainVariant.byId(this.entityData.get(TERRAIN_VARIANT));
-    }
-
-    public void setTerrainVariant(EntityTerrainVariant variant) {
-        this.entityData.set(TERRAIN_VARIANT, variant != null ? variant.id() : EntityTerrainVariant.STANDARD.id());
-        this.terrainVariantResolved = true;
-    }
-
-    @Nullable
-    @Override
-    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
-        SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
-        this.setTerrainVariant(EntityTerrainVariant.resolveForMob(this, level.getLevel()));
-        return data;
-    }
-
-    @Override
-    public void addAdditionalSaveData(CompoundTag compound) {
-        super.addAdditionalSaveData(compound);
-        compound.putByte("TerrainVariant", this.entityData.get(TERRAIN_VARIANT));
-    }
-
-    @Override
-    public void readAdditionalSaveData(CompoundTag compound) {
-        super.readAdditionalSaveData(compound);
-        if (compound.contains("TerrainVariant")) {
-            this.entityData.set(TERRAIN_VARIANT, compound.getByte("TerrainVariant"));
-            this.terrainVariantResolved = true;
-        }
     }
 
     public byte getActionState() {
@@ -307,9 +273,6 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
 
         // 2. Server-side AI logic
         if (!this.level().isClientSide) {
-            if (!this.terrainVariantResolved && this.level() instanceof ServerLevel serverLevel) {
-                this.setTerrainVariant(EntityTerrainVariant.resolveForMob(this, serverLevel));
-            }
             LivingEntity target = this.getTarget();
             boolean hasTarget = target != null && target.isAlive();
             this.setAggressive(hasTarget);
@@ -477,18 +440,6 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
     }
 
     @Override
-    public boolean isAlliedTo(Entity other) {
-        if (AlliedFactionHelper.isAllied(this, other)) return true;
-        return super.isAlliedTo(other);
-    }
-
-    @Override
-    public boolean canAttack(LivingEntity target) {
-        if (AlliedFactionHelper.isAllied(this, target)) return false;
-        return super.canAttack(target);
-    }
-
-    @Override
     public void setTarget(LivingEntity target) {
         if (target != null && AlliedFactionHelper.isAllied(this, target)) {
             return;
@@ -561,8 +512,8 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 4, this::movementPredicate));
-        controllers.add(new AnimationController<>(this, "combat", 2, this::combatPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_MOVEMENT, 4, this::movementPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_COMBAT, 2, this::combatPredicate));
     }
 
     private PlayState movementPredicate(AnimationState<PillagerWarriorEntity> state) {
@@ -601,35 +552,6 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
     }
 
     @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
-    }
-
-    @Override
-    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
-    }
-
-    @Override
-    public SoundEvent getCelebrateSound() {
-        return SoundEvents.PILLAGER_CELEBRATE;
-    }
-
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return SoundEvents.PILLAGER_AMBIENT;
-    }
-
-    @Override
-    protected SoundEvent getHurtSound(DamageSource damageSource) {
-        return SoundEvents.PILLAGER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return SoundEvents.PILLAGER_DEATH;
-    }
-
-    @Override
     public AbstractIllager.IllagerArmPose getArmPose() {
         if (isShieldRaised()) {
             return AbstractIllager.IllagerArmPose.CROSSBOW_CHARGE;
@@ -638,71 +560,6 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
             return AbstractIllager.IllagerArmPose.ATTACKING;
         }
         return AbstractIllager.IllagerArmPose.NEUTRAL;
-    }
-
-    /**
-     * Multi-Part Entity sub-hitbox representing the physical shield.
-     * Similar to EnderDragonPart, this sub-entity registers in NeoForge's level part map
-     * and intercepts raycasts, melee strikes, and projectiles.
-     */
-    public static class PillagerWarriorShieldPart extends PartEntity<PillagerWarriorEntity> {
-        public final PillagerWarriorEntity parentMob;
-        private final EntityDimensions size;
-
-        public PillagerWarriorShieldPart(PillagerWarriorEntity parentMob, float width, float height) {
-            super(parentMob);
-            this.size = EntityDimensions.scalable(width, height);
-            this.refreshDimensions();
-            this.parentMob = parentMob;
-        }
-
-        @Override
-        protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        }
-
-        @Override
-        protected void readAdditionalSaveData(CompoundTag compound) {
-        }
-
-        @Override
-        protected void addAdditionalSaveData(CompoundTag compound) {
-        }
-
-        @Override
-        public boolean isPickable() {
-            return true;
-        }
-
-        @Nullable
-        @Override
-        public ItemStack getPickResult() {
-            return this.parentMob.getPickResult();
-        }
-
-        @Override
-        public boolean hurt(DamageSource source, float amount) {
-            return this.isInvulnerableTo(source) ? false : this.parentMob.hurtShield(this, source, amount);
-        }
-
-        @Override
-        public boolean is(Entity entity) {
-            return this == entity || this.parentMob == entity;
-        }
-
-        @Override
-        public Packet<ClientGamePacketListener> getAddEntityPacket(ServerEntity entity) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public EntityDimensions getDimensions(Pose pose) {
-            return this.size;
-        }
-
-        @Override
-        public boolean shouldBeSaved() {
-            return false;
-        }
     }
 
     /**
@@ -798,6 +655,11 @@ public class PillagerWarriorEntity extends AbstractIllager implements GeoEntity 
         public WarriorShieldDefenseGoal(PillagerWarriorEntity warrior) {
             this.warrior = warrior;
             this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
         }
 
         @Override

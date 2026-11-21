@@ -4,10 +4,11 @@ import com.warfront.entity.ModEntities;
 import com.warfront.entity.PillagerScoutEntity;
 import com.warfront.entity.PillagerWarriorEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
+import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
 import com.warfront.region.Faction;
 import com.warfront.spawn.EnemyEncounterSpawner;
-import com.warfront.spawn.ExplorationSpawnManager;
+import com.warfront.region.SubRegionPos;
 import com.warfront.spawn.MissionEntityTracker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -40,7 +41,7 @@ public final class ForwardPatrolMissionHandler implements MissionObjectiveHandle
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         if (progress == null || progress.isCompleted()) {
@@ -53,10 +54,10 @@ public final class ForwardPatrolMissionHandler implements MissionObjectiveHandle
         }
 
         // Determine spawn origin (18–26 blocks from player) on dry land
-        int subMinX = regionX * com.warfront.region.RegionData.REGION_SIZE_BLOCKS + subX * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMaxX = subMinX + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 1;
-        int subMinZ = regionZ * com.warfront.region.RegionData.REGION_SIZE_BLOCKS + subZ * ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS;
-        int subMaxZ = subMinZ + ExplorationSpawnManager.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinX = regionX * com.warfront.region.RegionData.REGION_SIZE_BLOCKS + subX * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxX = subMinX + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinZ = regionZ * com.warfront.region.RegionData.REGION_SIZE_BLOCKS + subZ * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxZ = subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
 
         int spawnX = -1;
         int spawnZ = -1;
@@ -139,7 +140,7 @@ public final class ForwardPatrolMissionHandler implements MissionObjectiveHandle
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -174,7 +175,7 @@ public final class ForwardPatrolMissionHandler implements MissionObjectiveHandle
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             BlockPos pos,
             BlockState state,
             ServerPlayer player
@@ -187,7 +188,7 @@ public final class ForwardPatrolMissionHandler implements MissionObjectiveHandle
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         // Tracked mobs are automatically handled by MissionEntityTracker (staggered terminal despawn)
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);

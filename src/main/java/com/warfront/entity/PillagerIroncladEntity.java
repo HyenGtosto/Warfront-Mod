@@ -65,7 +65,7 @@ import java.util.List;
  * Features custom MoveControl with decoupled strafe movement, 3.5 deg/tick capped turn rate,
  * and concussive horizontal-knockback shield bashes (6 damage, 4s Nausea + Slowness II daze).
  */
-public class PillagerIroncladEntity extends AbstractIllager implements GeoEntity {
+public class PillagerIroncladEntity extends AbstractWarfrontPillager {
 
     public static final int STATE_IDLE = 0;
     public static final int STATE_SHIELD_UP = 1;
@@ -89,7 +89,6 @@ public class PillagerIroncladEntity extends AbstractIllager implements GeoEntity
     private static final RawAnimation SHIELD_DOWN = RawAnimation.begin().thenPlay("shield_down");
     private static final RawAnimation BASH = RawAnimation.begin().thenPlay("shield_bash");
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int lastCombatAction = -1;
     private int shieldTransitionTicks = 0;
     private int outOfCombatTicks = 0;
@@ -308,9 +307,9 @@ public class PillagerIroncladEntity extends AbstractIllager implements GeoEntity
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         // Controller 1: Movement (full body walk, run, idle out of combat)
-        controllers.add(new AnimationController<>(this, "movement", 4, this::movementPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_MOVEMENT, 4, this::movementPredicate));
         // Controller 2: Combat & Shield Stance (manages shield hold, raise/lower, and shield bash)
-        controllers.add(new AnimationController<>(this, "combat", 2, this::combatPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_COMBAT, 2, this::combatPredicate));
     }
 
     private PlayState movementPredicate(AnimationState<PillagerIroncladEntity> state) {
@@ -364,40 +363,6 @@ public class PillagerIroncladEntity extends AbstractIllager implements GeoEntity
     }
 
     @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
-    }
-
-    @Override
-    public boolean isAlliedTo(Entity other) {
-        if (AlliedFactionHelper.isAllied(this, other)) return true;
-        return super.isAlliedTo(other);
-    }
-
-    @Override
-    public boolean canAttack(LivingEntity target) {
-        if (AlliedFactionHelper.isAllied(this, target)) return false;
-        return super.canAttack(target);
-    }
-
-    @Override
-    public void setTarget(LivingEntity target) {
-        if (target != null && AlliedFactionHelper.isAllied(this, target)) {
-            return;
-        }
-        super.setTarget(target);
-    }
-
-    @Override
-    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
-    }
-
-    @Override
-    public SoundEvent getCelebrateSound() {
-        return SoundEvents.PILLAGER_CELEBRATE;
-    }
-
-    @Override
     protected SoundEvent getAmbientSound() {
         return SoundEvents.RAVAGER_AMBIENT;
     }
@@ -410,11 +375,6 @@ public class PillagerIroncladEntity extends AbstractIllager implements GeoEntity
     @Override
     protected SoundEvent getDeathSound() {
         return SoundEvents.RAVAGER_DEATH;
-    }
-
-    @Override
-    public AbstractIllager.IllagerArmPose getArmPose() {
-        return AbstractIllager.IllagerArmPose.NEUTRAL;
     }
 
     /**

@@ -1,6 +1,6 @@
 package com.warfront.entity.ai.goal;
 
-import com.warfront.region.base.PillagerHeadquartersGenerator;
+import com.warfront.region.base.HQLayoutGeometry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.LivingEntity;
@@ -32,7 +32,7 @@ public class HQWallSentryGuardGoal extends Goal {
         this.mob = mob;
         this.postPos = postPos;
         this.outwardFacing = outwardFacing;
-        this.engagementBounds = PillagerHeadquartersGenerator.getHQEngagementAABB(hqAnchor, BORDER_MARGIN_BLOCKS);
+        this.engagementBounds = HQLayoutGeometry.getHQEngagementAABB(hqAnchor, BORDER_MARGIN_BLOCKS);
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 

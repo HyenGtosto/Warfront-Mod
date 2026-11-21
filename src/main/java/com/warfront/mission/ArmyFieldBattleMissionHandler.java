@@ -15,7 +15,7 @@ import java.util.UUID;
  * Tracks hostile mob kills across the entire region footprint (not constrained to a single subregion quadrant).
  * When the required quota is met, resolves a decisive victory capturing the entire region and destroying the army.
  */
-public final class ArmyFieldBattleMissionHandler implements WarMissionHandler {
+public final class ArmyFieldBattleMissionHandler implements MissionObjectiveHandler {
 
     private static final ArmyFieldBattleMissionHandler INSTANCE = new ArmyFieldBattleMissionHandler();
 
@@ -31,7 +31,7 @@ public final class ArmyFieldBattleMissionHandler implements WarMissionHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             ServerPlayer player
     ) {
         // Entity spawning mechanics will be integrated in the upcoming Phase 2 entity encounter subphase
@@ -42,19 +42,7 @@ public final class ArmyFieldBattleMissionHandler implements WarMissionHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
-            Faction mobFaction,
-            String mobRoleName
-    ) {
-        return onEntityKilled(level, regionX, regionZ, subX, subZ, progress, mobFaction, mobRoleName, null);
-    }
-
-    @Override
-    public boolean onEntityKilled(
-            ServerLevel level,
-            int regionX, int regionZ,
-            int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             Faction mobFaction,
             String mobRoleName,
             Mob mob
@@ -102,7 +90,7 @@ public final class ArmyFieldBattleMissionHandler implements WarMissionHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            ActiveSubRegionProgress progress,
             net.minecraft.core.BlockPos pos,
             net.minecraft.world.level.block.state.BlockState state,
             ServerPlayer player
@@ -115,7 +103,7 @@ public final class ArmyFieldBattleMissionHandler implements WarMissionHandler {
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveSubRegionProgress progress
     ) {
         // Disengage tracked mission mobs into staggered terminal dispersal
         if (progress != null) {

@@ -69,7 +69,7 @@ public enum MissionType {
     /** Officer Hunt: Infiltrate a defended field headquarters and assassinate a high-ranking Officer. */
     OFFICER_HUNT(ObjectiveType.ELIMINATE_LEADER),
 
-    /** Artillery Battery: Sabotage heavy field mortar/catapult emplacements shelling the frontline. */
+    /** Artillery Battery: Sabotage heavy field mortar emplacements shelling the frontline. */
     ARTILLERY_BATTERY(ObjectiveType.DESTROY_OBJECTIVES),
 
     /** Cut the Supply Line: Sever a distributed logistics route by striking multiple supply targets. */

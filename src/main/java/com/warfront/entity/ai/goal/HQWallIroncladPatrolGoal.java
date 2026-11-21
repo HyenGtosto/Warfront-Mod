@@ -1,7 +1,7 @@
 package com.warfront.entity.ai.goal;
 
 import com.warfront.entity.PillagerIroncladEntity;
-import com.warfront.region.base.PillagerHeadquartersGenerator;
+import com.warfront.region.base.HQLayoutGeometry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -31,7 +31,7 @@ public class HQWallIroncladPatrolGoal extends Goal {
         this.ironclad = ironclad;
         this.startPos = startPos;
         this.endPos = endPos;
-        this.engagementBounds = PillagerHeadquartersGenerator.getHQEngagementAABB(hqAnchor, BORDER_MARGIN_BLOCKS);
+        this.engagementBounds = HQLayoutGeometry.getHQEngagementAABB(hqAnchor, BORDER_MARGIN_BLOCKS);
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 

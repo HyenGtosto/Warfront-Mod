@@ -2,6 +2,7 @@ package com.warfront.ai.goal;
 
 import com.warfront.region.bridge.SubregionBridge;
 import com.warfront.region.bridge.SubregionBridgeManager;
+import com.warfront.spawn.PatrolSquad;
 import com.warfront.spawn.SubregionPatrolManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -38,7 +39,7 @@ public class SubregionPatrolGoal extends Goal {
     private static final int STUCK_PROGRESS_INTERVAL_TICKS = 40;
 
     private final Mob mob;
-    private final SubregionPatrolManager.PatrolSquad squad;
+    private final PatrolSquad squad;
     private final int offsetX;
     private final int offsetZ;
     private int repathCooldownTicks = 0;
@@ -65,12 +66,17 @@ public class SubregionPatrolGoal extends Goal {
     private double stallAnchorX = Double.NaN;
     private double stallAnchorZ = Double.NaN;
 
-    public SubregionPatrolGoal(Mob mob, SubregionPatrolManager.PatrolSquad squad, int offsetX, int offsetZ) {
+    public SubregionPatrolGoal(Mob mob, PatrolSquad squad, int offsetX, int offsetZ) {
         this.mob = mob;
         this.squad = squad;
         this.offsetX = offsetX;
         this.offsetZ = offsetZ;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+    }
+
+    @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
     }
 
     @Override
@@ -305,7 +311,7 @@ public class SubregionPatrolGoal extends Goal {
         double wdz = mob.getZ() - (waypoint.getZ() + 0.5D);
         double waypointDistSq = wdx * wdx + wdz * wdz;
 
-        if (!crossingBridge && waypointDistSq <= SubregionPatrolManager.WAYPOINT_QUORUM_RADIUS_BLOCKS * SubregionPatrolManager.WAYPOINT_QUORUM_RADIUS_BLOCKS) {
+        if (!crossingBridge && waypointDistSq <= PatrolSquad.WAYPOINT_QUORUM_RADIUS_BLOCKS * PatrolSquad.WAYPOINT_QUORUM_RADIUS_BLOCKS) {
             squad.notifyArrival(mob.level(), mob);
             if (squad.isHoldingGround()) {
                 mob.getNavigation().stop();

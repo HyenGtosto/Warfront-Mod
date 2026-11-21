@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -134,7 +135,7 @@ public class PlayerFaction {
         return pendingInvites.contains(playerUuid);
     }
 
-    public CompoundTag toNbt() {
+    public CompoundTag toNbt(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         tag.putUUID("id", id);
         tag.putString("name", name);
@@ -150,7 +151,7 @@ public class PlayerFaction {
 
         ListTag chatTag = new ListTag();
         for (FactionChatMessage chat : chatHistory) {
-            chatTag.add(chat.toNbt());
+            chatTag.add(chat.toNbt(registries));
         }
         tag.put("chat", chatTag);
 
@@ -173,7 +174,7 @@ public class PlayerFaction {
         return tag;
     }
 
-    public static PlayerFaction fromNbt(CompoundTag tag) {
+    public static PlayerFaction fromNbt(CompoundTag tag, HolderLookup.Provider registries) {
         UUID id = tag.getUUID("id");
         String name = tag.getString("name");
         String description = tag.getString("description");
@@ -189,7 +190,7 @@ public class PlayerFaction {
 
         ListTag chatTag = tag.getList("chat", Tag.TAG_COMPOUND);
         for (int i = 0; i < chatTag.size(); i++) {
-            faction.addChatMessage(FactionChatMessage.fromNbt(chatTag.getCompound(i)));
+            faction.addChatMessage(FactionChatMessage.fromNbt(chatTag.getCompound(i), registries));
         }
 
         ListTag requestsTag = tag.getList("join_requests", Tag.TAG_COMPOUND);

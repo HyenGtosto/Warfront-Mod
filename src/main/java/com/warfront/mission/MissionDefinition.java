@@ -27,8 +27,8 @@ public record MissionDefinition(
         int baseCountMax,
         float resistanceCountMultiplier,
         List<String> targetRoles,
-        String displayName,
-        String description
+        String nameKey,
+        String descriptionKey
 ) {
     public MissionDefinition {
         allowedBaseTypes = Set.copyOf(allowedBaseTypes);
@@ -49,8 +49,8 @@ public record MissionDefinition(
             int baseCountMax,
             float resistanceCountMultiplier,
             List<String> targetRoles,
-            String displayName,
-            String description
+            String nameKey,
+            String descriptionKey
     ) {
         this(
                 id,
@@ -66,8 +66,8 @@ public record MissionDefinition(
                 baseCountMax,
                 resistanceCountMultiplier,
                 targetRoles,
-                displayName,
-                description
+                nameKey,
+                descriptionKey
         );
     }
 

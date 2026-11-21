@@ -1,14 +1,14 @@
 package com.warfront.entity;
 
 import com.warfront.ai.MeleeEngagementManager;
+import com.warfront.entity.ai.goal.LegionnaireCombatGoal;
+import com.warfront.entity.ai.goal.LegionnaireSpearRetrievalGoal;
+import com.warfront.entity.part.LegionnaireShieldPart;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -73,7 +73,7 @@ import java.util.UUID;
  * carries 10 durability HP (sword=1, sword crit=2, axe=3, axe crit=4), and permanently shatters
  * into a locked Two-Handed state upon depletion.
  */
-public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEntity {
+public class PillagerLegionnaireEntity extends AbstractWarfrontPillager {
 
     // --- 4 Core Stances ---
     public static final byte STANCE_IDLE = 0;
@@ -96,10 +96,10 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
 
     private static final double MELEE_ENGAGE_RANGE_SQ = 3.0D * 3.0D;
     private static final double THROW_TRIGGER_RANGE_SQ = 10.0D * 10.0D;
-    private static final double TWO_HANDED_REACH = 3.6D;
-    private static final double SHIELDED_REACH = 2.7D;
-    private static final double PICKUP_REACH_SQ = 2.1D * 2.1D;
-    private static final int MAX_SPEARLESS_TICKS = 160; // 8s unreachable fallback
+    public static final double TWO_HANDED_REACH = 3.6D;
+    public static final double SHIELDED_REACH = 2.7D;
+    public static final double PICKUP_REACH_SQ = 2.1D * 2.1D;
+    public static final int MAX_SPEARLESS_TICKS = 160; // 8s unreachable fallback
 
     private static final EntityDataAccessor<Byte> STANCE =
             SynchedEntityData.defineId(PillagerLegionnaireEntity.class, EntityDataSerializers.BYTE);
@@ -128,7 +128,6 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
     private static final RawAnimation SPEARLESS_SHIELD_STATE = RawAnimation.begin().thenLoop("spearless_shield_state");
     private static final RawAnimation SPEAR_PICK_UP = RawAnimation.begin().thenPlay("spear_pick_up");
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private final LegionnaireShieldPart shieldPart;
     private final PartEntity<?>[] subEntities;
 
@@ -238,7 +237,7 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
         return getActionState() != ACTION_NONE;
     }
 
-    private void startAction(byte action, int durationTicks) {
+    public void startAction(byte action, int durationTicks) {
         this.entityData.set(ACTION_STATE, action);
         this.actionTicksRemaining = durationTicks;
         this.actionElapsedTicks = 0;
@@ -280,12 +279,6 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
         this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
         this.targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Monster.class, 10, true, false,
                 target -> !AlliedFactionHelper.isAllied(this, target)));
-    }
-
-    @Nullable
-    @Override
-    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
-        return super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
     }
 
     @Override
@@ -568,7 +561,7 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
         this.playSound(SoundEvents.TRIDENT_THROW.value(), 1.1F, 1.0F);
     }
 
-    private void consumeTrackedJavelin() {
+    public void consumeTrackedJavelin() {
         if (this.level() instanceof ServerLevel serverLevel && this.trackedJavelinUuid != null) {
             Entity e = serverLevel.getEntity(this.trackedJavelinUuid);
             if (e != null) {
@@ -579,7 +572,7 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
     }
 
     @Nullable
-    private JavelinProjectileEntity getTrackedJavelin() {
+    public JavelinProjectileEntity getTrackedJavelin() {
         if (this.trackedJavelinUuid != null && this.level() instanceof ServerLevel serverLevel) {
             Entity e = serverLevel.getEntity(this.trackedJavelinUuid);
             if (e instanceof JavelinProjectileEntity javelin && javelin.isAlive()) {
@@ -794,18 +787,6 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
     }
 
     @Override
-    public boolean isAlliedTo(Entity other) {
-        if (AlliedFactionHelper.isAllied(this, other)) return true;
-        return super.isAlliedTo(other);
-    }
-
-    @Override
-    public boolean canAttack(LivingEntity target) {
-        if (AlliedFactionHelper.isAllied(this, target)) return false;
-        return super.canAttack(target);
-    }
-
-    @Override
     public void setTarget(@Nullable LivingEntity target) {
         if (target != null && AlliedFactionHelper.isAllied(this, target)) {
             return;
@@ -890,8 +871,8 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "movement", 3, this::movementPredicate));
-        controllers.add(new AnimationController<>(this, "combat", 2, this::combatPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_MOVEMENT, 3, this::movementPredicate));
+        controllers.add(new AnimationController<>(this, CONTROLLER_COMBAT, 2, this::combatPredicate));
     }
 
     private PlayState movementPredicate(AnimationState<PillagerLegionnaireEntity> state) {
@@ -959,35 +940,6 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
     }
 
     @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
-    }
-
-    @Override
-    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
-    }
-
-    @Override
-    public SoundEvent getCelebrateSound() {
-        return SoundEvents.PILLAGER_CELEBRATE;
-    }
-
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return SoundEvents.PILLAGER_AMBIENT;
-    }
-
-    @Override
-    protected SoundEvent getHurtSound(DamageSource damageSource) {
-        return SoundEvents.PILLAGER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return SoundEvents.PILLAGER_DEATH;
-    }
-
-    @Override
     public AbstractIllager.IllagerArmPose getArmPose() {
         if (this.isAggressive()) {
             return AbstractIllager.IllagerArmPose.ATTACKING;
@@ -995,242 +947,31 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
         return AbstractIllager.IllagerArmPose.NEUTRAL;
     }
 
-    /**
-     * Multi-Part Entity sub-hitbox representing the Legionnaire's physical shield.
-     * Positioned behind torso until shield is equipped, then moved in front.
-     */
-    public static class LegionnaireShieldPart extends PartEntity<PillagerLegionnaireEntity> {
-        public final PillagerLegionnaireEntity parentMob;
-        private final EntityDimensions size;
-
-        public LegionnaireShieldPart(PillagerLegionnaireEntity parentMob, float width, float height) {
-            super(parentMob);
-            this.size = EntityDimensions.scalable(width, height);
-            this.refreshDimensions();
-            this.parentMob = parentMob;
-        }
-
-        @Override
-        protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        }
-
-        @Override
-        protected void readAdditionalSaveData(CompoundTag compound) {
-        }
-
-        @Override
-        protected void addAdditionalSaveData(CompoundTag compound) {
-        }
-
-        @Override
-        public boolean isPickable() {
-            return !this.parentMob.isShieldBroken();
-        }
-
-        @Nullable
-        @Override
-        public ItemStack getPickResult() {
-            return this.parentMob.getPickResult();
-        }
-
-        @Override
-        public boolean hurt(DamageSource source, float amount) {
-            return !this.isInvulnerableTo(source) && this.parentMob.hurtShield(this, source, amount);
-        }
-
-        @Override
-        public boolean is(Entity entity) {
-            return this == entity || this.parentMob == entity;
-        }
-
-        @Override
-        public Packet<ClientGamePacketListener> getAddEntityPacket(ServerEntity entity) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public EntityDimensions getDimensions(Pose pose) {
-            return this.size;
-        }
-
-        @Override
-        public boolean shouldBeSaved() {
-            return false;
-        }
+    public int getSpearlessTicks() {
+        return this.spearlessTicks;
     }
 
-    /**
-     * AI Goal for State 4 ({@code STANCE_SPEARLESS_SHIELD}): marches behind raised shield
-     * to retrieve the thrown javelin projectile, with unreachable fallback & close-range shove.
-     */
-    static class LegionnaireSpearRetrievalGoal extends Goal {
-        private static final double PLAYER_WALK_IMPULSE = 0.098D;
-        private final PillagerLegionnaireEntity legionnaire;
-
-        public LegionnaireSpearRetrievalGoal(PillagerLegionnaireEntity legionnaire) {
-            this.legionnaire = legionnaire;
-            this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
-        }
-
-        @Override
-        public boolean canUse() {
-            return this.legionnaire.getStance() == STANCE_SPEARLESS_SHIELD
-                    && this.legionnaire.getActionState() == ACTION_NONE;
-        }
-
-        @Override
-        public boolean canContinueToUse() {
-            return canUse();
-        }
-
-        @Override
-        public void tick() {
-            JavelinProjectileEntity javelin = this.legionnaire.getTrackedJavelin();
-            LivingEntity target = this.legionnaire.getTarget();
-
-            if (javelin == null) {
-                if (this.legionnaire.spearlessTicks >= 20) {
-                    recoverBackupSpear();
-                }
-                return;
-            }
-
-            if (this.legionnaire.spearlessTicks >= MAX_SPEARLESS_TICKS) {
-                this.legionnaire.consumeTrackedJavelin();
-                recoverBackupSpear();
-                return;
-            }
-
-            if (javelin.isInGround() && this.legionnaire.distanceToSqr(javelin) <= PICKUP_REACH_SQ) {
-                this.legionnaire.getNavigation().stop();
-                this.legionnaire.getLookControl().setLookAt(javelin, 45.0F, 45.0F);
-                this.legionnaire.startAction(ACTION_SPEAR_PICK_UP, 18);
-                return;
-            }
-
-            double baseSpeed = Math.max(0.05D, this.legionnaire.getAttributeValue(Attributes.MOVEMENT_SPEED));
-            double retrievalSpeedMod = Math.sqrt(PLAYER_WALK_IMPULSE) / baseSpeed;
-            this.legionnaire.getNavigation().moveTo(javelin.getX(), javelin.getY(), javelin.getZ(), retrievalSpeedMod);
-            if (target != null && target.isAlive()) {
-                this.legionnaire.getLookControl().setLookAt(target, 35.0F, 35.0F);
-                if (this.legionnaire.shoveCooldownTicks <= 0 && this.legionnaire.distanceToSqr(target) <= 2.6D * 2.6D) {
-                    this.legionnaire.shoveCooldownTicks = 24;
-                    if (target.hurt(this.legionnaire.damageSources().mobAttack(this.legionnaire), 4.0F)) {
-                        Vec3 away = target.position().subtract(this.legionnaire.position());
-                        Vec3 h = new Vec3(away.x, 0.0D, away.z);
-                        if (h.lengthSqr() > 1.0E-4D) {
-                            Vec3 n = h.normalize();
-                            target.knockback(0.65D, -n.x, -n.z);
-                        }
-                        this.legionnaire.playSound(SoundEvents.SHIELD_BLOCK, 1.0F, 0.8F);
-                    }
-                }
-            } else {
-                this.legionnaire.getLookControl().setLookAt(javelin, 35.0F, 35.0F);
-            }
-        }
-
-        private void recoverBackupSpear() {
-            this.legionnaire.playSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.9F, 1.0F);
-            this.legionnaire.spearlessTicks = 0;
-            if (this.legionnaire.isShieldBroken()) {
-                this.legionnaire.setStance(STANCE_TWO_HANDED);
-                this.legionnaire.entityData.set(SHIELD_IN_FRONT, false);
-            } else {
-                this.legionnaire.setStance(STANCE_SHIELDED);
-                this.legionnaire.entityData.set(SHIELD_IN_FRONT, true);
-            }
-        }
+    public int getAttackCooldownTicks() {
+        return this.attackCooldownTicks;
     }
 
-    /**
-     * AI Goal for combat pursuit, reserve perimeter holding behind {@link MeleeEngagementManager},
-     * and Two-Handed / Shielded spear strikes.
-     */
-    static class LegionnaireCombatGoal extends Goal {
-        private final PillagerLegionnaireEntity legionnaire;
-        private int repathTimer = 0;
+    public int getShoveCooldownTicks() {
+        return this.shoveCooldownTicks;
+    }
 
-        public LegionnaireCombatGoal(PillagerLegionnaireEntity legionnaire) {
-            this.legionnaire = legionnaire;
-            this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
-        }
+    public void setShoveCooldownTicks(int ticks) {
+        this.shoveCooldownTicks = ticks;
+    }
 
-        @Override
-        public boolean canUse() {
-            LivingEntity target = this.legionnaire.getTarget();
-            return target != null && target.isAlive()
-                    && this.legionnaire.getStance() != STANCE_SPEARLESS_SHIELD;
-        }
-
-        @Override
-        public boolean canContinueToUse() {
-            return canUse();
-        }
-
-        @Override
-        public void tick() {
-            LivingEntity target = this.legionnaire.getTarget();
-            if (target == null || !target.isAlive()) return;
-
-            this.legionnaire.getLookControl().setLookAt(target, 35.0F, 35.0F);
-
-            byte action = this.legionnaire.getActionState();
-            if (action != ACTION_NONE) {
-                if (action == ACTION_SPEAR_THROW || action == ACTION_TWO_HANDED_THRUST
-                        || action == ACTION_TWO_HANDED_SWEEP || action == ACTION_SHIELDED_THRUST) {
-                    this.legionnaire.getNavigation().stop();
-                }
-                return;
-            }
-
-            byte stance = this.legionnaire.getStance();
-            double distSq = this.legionnaire.distanceToSqr(target);
-            boolean isEngaged = MeleeEngagementManager.isEngaged(target, this.legionnaire);
-
-            if (!isEngaged) {
-                if (distSq > 36.0D) {
-                    if (--this.repathTimer <= 0) {
-                        this.repathTimer = 6;
-                        this.legionnaire.getNavigation().moveTo(target, 0.95D);
-                    }
-                } else {
-                    this.legionnaire.getNavigation().stop();
-                }
-                return;
-            }
-
-            double reach = (stance == STANCE_TWO_HANDED) ? TWO_HANDED_REACH : SHIELDED_REACH;
-            if (distSq <= reach * reach && this.legionnaire.getSensing().hasLineOfSight(target)) {
-                this.legionnaire.getNavigation().stop();
-                if (this.legionnaire.attackCooldownTicks <= 0) {
-                    this.legionnaire.doHurtTarget(target);
-                }
-                return;
-            }
-
-            if (--this.repathTimer <= 0) {
-                this.repathTimer = 5;
-                int slot = MeleeEngagementManager.getEngagedSlotIndex(target, this.legionnaire);
-                double moveSpeed = (stance == STANCE_SHIELDED) ? 0.95D : 1.12D;
-                if ((slot == 2 || slot == 3) && distSq > reach * reach && distSq < 144.0D) {
-                    double dX = target.getX() - this.legionnaire.getX();
-                    double dZ = target.getZ() - this.legionnaire.getZ();
-                    double dist = Math.sqrt(dX * dX + dZ * dZ);
-                    if (dist > 0.001D) {
-                        double fX = dX / dist;
-                        double fZ = dZ / dist;
-                        double pX = -fZ;
-                        double pZ = fX;
-                        double side = (slot == 2) ? 1.0D : -1.0D;
-                        double flankX = target.getX() - (fX * 2.0D) + (pX * side * 3.5D);
-                        double flankZ = target.getZ() - (fZ * 2.0D) + (pZ * side * 3.5D);
-                        this.legionnaire.getNavigation().moveTo(flankX, target.getY(), flankZ, moveSpeed);
-                        return;
-                    }
-                }
-                this.legionnaire.getNavigation().moveTo(target, moveSpeed);
-            }
+    public void recoverBackupSpear() {
+        this.playSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.9F, 1.0F);
+        this.spearlessTicks = 0;
+        if (this.isShieldBroken()) {
+            this.setStance(STANCE_TWO_HANDED);
+            this.entityData.set(SHIELD_IN_FRONT, false);
+        } else {
+            this.setStance(STANCE_SHIELDED);
+            this.entityData.set(SHIELD_IN_FRONT, true);
         }
     }
 }

@@ -76,7 +76,7 @@ public final class ClusterArmyManager {
         if (clusterId == 0L) {
             clusterId = regions.findAdjacentClusterId(hqRX, hqRZ, faction);
             if (clusterId == 0L) {
-                clusterId = hqKey;
+                clusterId = RegionData.encodeClusterId(hqRX, hqRZ);
             }
         }
 

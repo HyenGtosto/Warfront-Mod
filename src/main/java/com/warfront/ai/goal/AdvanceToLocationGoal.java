@@ -49,6 +49,11 @@ public class AdvanceToLocationGoal extends Goal {
     }
 
     @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
+    }
+
+    @Override
     public boolean canUse() {
         if (!mob.isAlive()) return false;
         if (mob.getTarget() != null && mob.getTarget().isAlive()) return false;

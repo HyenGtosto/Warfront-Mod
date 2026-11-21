@@ -5,7 +5,7 @@ import com.warfront.entity.PillagerScoutEntity;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEncounterSpawner;
-import com.warfront.spawn.SubregionPatrolManager;
+import com.warfront.spawn.RegionScoutManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -223,7 +223,7 @@ public class ScoutReconGoal extends Goal {
 
         boolean canCallReinforcements = this.scout.level() instanceof ServerLevel sl
                 && RegionData.get(sl).subRegionAt(rx, rz, sx, sz).owner() == Faction.PILLAGER_CONQUERORS
-                && !SubregionPatrolManager.isReinforcementOnCooldown(this.scout.level().getGameTime(), rx, rz, sx, sz);
+                && !RegionScoutManager.isReinforcementOnCooldown(this.scout.level().getGameTime(), rx, rz, sx, sz);
 
         // If outside Pillager territory or reinforcement call is on cooldown in this subregion, bypass horn alarm and engage directly
         if (!canCallReinforcements) {
@@ -275,7 +275,7 @@ public class ScoutReconGoal extends Goal {
                     8,
                     0.35D, 0.35D, 0.35D, 0.02D
             );
-            SubregionPatrolManager.triggerScoutReinforcements(sl, rx, rz, sx, sz, player);
+            RegionScoutManager.triggerScoutReinforcements(sl, rx, rz, sx, sz, player);
         }
     }
 
@@ -373,7 +373,7 @@ public class ScoutReconGoal extends Goal {
             List<int[]> eligible = new ArrayList<>(4);
             for (int sx = 0; sx <= 1; sx++) {
                 for (int sz = 0; sz <= 1; sz++) {
-                    if (SubregionPatrolManager.isEligibleScoutSubRegion(regions, rx, rz, sx, sz)) {
+                    if (RegionScoutManager.isEligibleScoutSubRegion(regions, rx, rz, sx, sz)) {
                         eligible.add(new int[]{sx, sz});
                     }
                 }

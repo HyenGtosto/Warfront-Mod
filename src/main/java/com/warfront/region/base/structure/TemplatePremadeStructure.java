@@ -212,7 +212,7 @@ public class TemplatePremadeStructure implements PremadeStructure {
 
                         pos.set(worldX, downY, worldZ);
                         BlockState existing = level.getBlockState(pos);
-                        if (!com.warfront.region.base.PillagerHeadquartersGenerator.isLandfillPenetrable(existing)) {
+                        if (!com.warfront.region.base.HQLayoutGeometry.isLandfillPenetrable(existing)) {
                             break;
                         }
                         level.setBlock(pos, cobble, SET_BLOCK_FLAGS);
