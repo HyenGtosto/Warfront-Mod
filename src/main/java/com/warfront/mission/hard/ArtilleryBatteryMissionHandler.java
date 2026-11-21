@@ -349,13 +349,6 @@ public final class ArtilleryBatteryMissionHandler implements MissionObjectiveHan
     ) {
         batteryDataMap.remove(progress.missionInstanceId());
 
-        for (UUID uuid : progress.trackedEntityUuids()) {
-            Entity ent = level.getEntity(uuid);
-            if (ent != null && ent.isAlive()) {
-                ent.discard();
-            }
-            MissionEntityTracker.unregisterMissionMob(uuid);
-        }
-        progress.trackedEntityUuids().clear();
+        ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
     }
 }

@@ -376,6 +376,10 @@ public final class PersistentBaseProtectionManager {
         RegionData.RegionState state = new RegionData.RegionState(
                 reg.owner(), reg.stability(), reg.resistance(), reg.baseType(), reg.clusterId(), anchor, reg.basePlaced());
 
+        if (reg.baseType() == com.warfront.region.BaseType.HEADQUARTERS) {
+            com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor);
+        }
+
         Map<BlockPos, BlockState> blueprint = getOrComputePristineBlocks(level, rx, rz, state);
         if (blueprint.isEmpty()) {
             Warfront.LOGGER.warn("[Warfront] evaluateAndRepairBase: Blueprint is empty for Region ({}, {}) with baseType {} and anchor {}. Skipping repair.",
@@ -464,9 +468,17 @@ public final class PersistentBaseProtectionManager {
                         anchor, rx, rz, (int)(integrity * 100), repaired);
             }
             if (repaired >= damagedEntries.size() && allChunksLoaded && !anySubregionAtWar) {
+                if (reg.baseType() == com.warfront.region.BaseType.HEADQUARTERS) {
+                    com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor)
+                            .resetBreachesAndRepairClosedGates(level);
+                }
                 PRISTINE_PLACED_BASES.add(regKey);
             }
         } else if (allChunksLoaded && !anySubregionAtWar) {
+            if (reg.baseType() == com.warfront.region.BaseType.HEADQUARTERS) {
+                com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor)
+                        .resetBreachesAndRepairClosedGates(level);
+            }
             PRISTINE_PLACED_BASES.add(regKey);
         }
     }
@@ -487,6 +499,11 @@ public final class PersistentBaseProtectionManager {
             return 0;
         }
 
+        if (state != null && state.baseType() == com.warfront.region.BaseType.HEADQUARTERS) {
+            com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor)
+                    .resetBreachesAndRepairClosedGates(level);
+        }
+
         List<Map.Entry<BlockPos, BlockState>> damagedEntries = new ArrayList<>();
         int floorMinY = anchor.getY() - 1;
 
@@ -495,6 +512,10 @@ public final class PersistentBaseProtectionManager {
             BlockState expected = entry.getValue();
 
             if (pos.getY() < floorMinY || expected.isAir()) {
+                continue;
+            }
+
+            if (com.warfront.region.base.hq.HQGatePortcullisController.isGatePositionManaged(pos)) {
                 continue;
             }
 

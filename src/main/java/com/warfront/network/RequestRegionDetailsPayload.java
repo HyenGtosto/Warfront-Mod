@@ -156,6 +156,11 @@ public record RequestRegionDetailsPayload(int regionX, int regionZ, int subX, in
             boolean hasArmy = (stationedArmy != null && stationedArmy.faction() == region.owner());
             int armyOrdinal = hasArmy ? stationedArmy.ordinalIndex() : 0;
             int armyEpithet = hasArmy ? stationedArmy.epithetIndex() : 0;
+            boolean readyToCollapse = pfId != null
+                    && siege != null
+                    && siege.attacker() == com.warfront.region.Faction.HUMANITY
+                    && (siege.attackerPlayerFactionId() == null || pfId.equals(siege.attackerPlayerFactionId()))
+                    && regions.canCollapseRegion(region.x(), region.z());
 
             PacketDistributor.sendToPlayer(player, new RegionDetailsPayload(
                     region.x(), region.z(), payload.subX(), payload.subZ(),
@@ -168,7 +173,8 @@ public record RequestRegionDetailsPayload(int regionX, int regionZ, int subX, in
                     playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress,
                     playerInFactionRegion, terrainName,
                     subTerrainsPacked, subElevationsPacked,
-                    hasArmy, armyOrdinal, armyEpithet));
+                    hasArmy, armyOrdinal, armyEpithet,
+                    readyToCollapse));
         }
     }
 

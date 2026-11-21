@@ -155,19 +155,22 @@ public final class RegionMapRenderer {
 
     private boolean isChunkSieged(RegionMapPayload.ChunkData chunk, int chunkX, int chunkZ, RegionMapState state) {
         if (chunk == null) return false;
-        if (chunk.underSiege()) return true;
         if (state.getSelectedRegion() != null) {
             SelectedRegion sel = state.getSelectedRegion();
             int rx = Math.floorDiv(chunkX, 8);
             int rz = Math.floorDiv(chunkZ, 8);
             if (sel.regionX() == rx && sel.regionZ() == rz) {
+                if (!sel.underSiege()) {
+                    return false;
+                }
                 int subX = Math.floorMod(chunkX, 8) >= 4 ? 1 : 0;
                 int subZ = Math.floorMod(chunkZ, 8) >= 4 ? 1 : 0;
                 int bit = subZ * 2 + subX;
-                return state.isSubRegionConfirmed(rx, rz, bit) && (sel.conqueredMask() & (1 << bit)) == 0;
+                return (chunk.underSiege() || state.isSubRegionConfirmed(rx, rz, bit))
+                        && (sel.conqueredMask() & (1 << bit)) == 0;
             }
         }
-        return false;
+        return chunk.underSiege();
     }
 
     private void updateDynamicTexture(RegionMapState state) {
@@ -325,7 +328,6 @@ public final class RegionMapRenderer {
         for (RegionMapPayload.ActiveWarData war : state.getActiveWars()) {
             warRegions.add(ChunkPos.asLong(war.regionX(), war.regionZ()));
         }
-        warRegions.addAll(state.getActivatedRegions());
         if (state.getSelectedRegion() != null && state.getSelectedRegion().underSiege()) {
             warRegions.add(ChunkPos.asLong(state.getSelectedRegion().regionX(), state.getSelectedRegion().regionZ()));
         }
@@ -383,7 +385,6 @@ public final class RegionMapRenderer {
         for (RegionMapPayload.ActiveWarData war : state.getActiveWars()) {
             warRegions.add(ChunkPos.asLong(war.regionX(), war.regionZ()));
         }
-        warRegions.addAll(state.getActivatedRegions());
         if (state.getSelectedRegion() != null && state.getSelectedRegion().underSiege()) {
             warRegions.add(ChunkPos.asLong(state.getSelectedRegion().regionX(), state.getSelectedRegion().regionZ()));
         }
@@ -423,7 +424,7 @@ public final class RegionMapRenderer {
             if (isSelected) {
                 boolean isDefense = sel.underSiege() && sel.attacker() != Faction.HUMANITY && sel.attacker() != Faction.UNCLAIMED
                         && (sel.owner() == Faction.HUMANITY || sel.owner() == Faction.UNCLAIMED);
-                boolean isActivated = isDefense || state.getActivatedRegions().contains(regKey) || sel.underSiege();
+                boolean isActivated = isDefense || state.isRegionLocallyStaged(rx, rz) || sel.underSiege();
                 if (isActivated) {
                     continue;
                 }
@@ -735,8 +736,7 @@ public final class RegionMapRenderer {
         SelectedRegion sel = state.getSelectedRegion();
         if (sel == null) return;
 
-        long regKey = net.minecraft.world.level.ChunkPos.asLong(sel.regionX(), sel.regionZ());
-        boolean isActivated = state.getActivatedRegions().contains(regKey) || sel.underSiege();
+        boolean isActivated = state.isRegionLocallyStaged(sel.regionX(), sel.regionZ()) || sel.underSiege();
         if (!isActivated) return;
 
         if (sel.hasArmy() && sel.baseType() == BaseType.NONE) {
@@ -797,8 +797,7 @@ public final class RegionMapRenderer {
         SelectedRegion sel = state.getSelectedRegion();
         if (sel == null) return;
 
-        long regKey = net.minecraft.world.level.ChunkPos.asLong(sel.regionX(), sel.regionZ());
-        boolean isActivated = state.getActivatedRegions().contains(regKey) || sel.underSiege();
+        boolean isActivated = state.isRegionLocallyStaged(sel.regionX(), sel.regionZ()) || sel.underSiege();
         if (!isActivated) return;
 
         com.warfront.mission.SubRegionMission[] missions = state.getCachedMissions(sel.regionX(), sel.regionZ());
@@ -1023,12 +1022,20 @@ public final class RegionMapRenderer {
             long totalSeconds = selectedRegion.remainingSiegeTicks() / 20L;
             long mins = totalSeconds / 60L;
             long secs = totalSeconds % 60L;
-            String headerKey = (selectedRegion.owner() == Faction.HUMANITY || (selectedRegion.owner() == Faction.UNCLAIMED && !selectedRegion.playerFactionName().isEmpty()))
-                    ? "screen.warfront.infobox.defense_time"
-                    : (selectedRegion.owner() == Faction.UNCLAIMED ? "screen.warfront.infobox.incursion_time" : "screen.warfront.infobox.attack_time");
+            String headerKey;
+            String timeColor;
+            if (selectedRegion.readyToCollapse()) {
+                headerKey = "screen.warfront.infobox.collapse_ready";
+                timeColor = "§a";
+            } else {
+                headerKey = (selectedRegion.owner() == Faction.HUMANITY || (selectedRegion.owner() == Faction.UNCLAIMED && !selectedRegion.playerFactionName().isEmpty()))
+                        ? "screen.warfront.infobox.defense_time"
+                        : (selectedRegion.owner() == Faction.UNCLAIMED ? "screen.warfront.infobox.incursion_time" : "screen.warfront.infobox.attack_time");
+                timeColor = "§c";
+            }
             renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
                     Component.translatable(headerKey),
-                    Component.translatable("screen.warfront.infobox.time_left", String.format("§c%02d:%02d", mins, secs)));
+                    Component.translatable("screen.warfront.infobox.time_left", String.format(timeColor + "%02d:%02d", mins, secs)));
         } else if (selectedRegion.isAwaitingReinforcements()) {
             if (selectedRegion.isEncircled()) {
                 renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,

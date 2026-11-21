@@ -33,7 +33,11 @@ public record ActiveMissionHudPayload(
         String attackerFactionName,
         String defenderFactionName,
         int attackerCount,
-        int defenderCount
+        int defenderCount,
+        boolean hasSecondaryObjective,
+        int secondaryCurrentProgress,
+        int secondaryTargetProgress,
+        String secondaryProgressDisplayString
 ) implements CustomPacketPayload {
 
     public ActiveMissionHudPayload(
@@ -51,7 +55,65 @@ public record ActiveMissionHudPayload(
             int factionId,
             boolean isDefense
     ) {
-        this(hasActiveMission, regionX, regionZ, subX, subZ, missionName, objectiveDescription, currentProgress, targetProgress, progressDisplayString, remainingTicks, factionId, isDefense, false, 0.0F, 0.0F, "", "", 0, 0);
+        this(hasActiveMission, regionX, regionZ, subX, subZ, missionName, objectiveDescription, currentProgress, targetProgress, progressDisplayString, remainingTicks, factionId, isDefense, false, 0.0F, 0.0F, "", "", 0, 0, false, 0, 0, "");
+    }
+
+    public ActiveMissionHudPayload(
+            boolean hasActiveMission,
+            int regionX,
+            int regionZ,
+            int subX,
+            int subZ,
+            String missionName,
+            String objectiveDescription,
+            int currentProgress,
+            int targetProgress,
+            String progressDisplayString,
+            long remainingTicks,
+            int factionId,
+            boolean isDefense,
+            boolean isFieldBattle,
+            float attackerProgress,
+            float defenderProgress,
+            String attackerFactionName,
+            String defenderFactionName,
+            int attackerCount,
+            int defenderCount
+    ) {
+        this(hasActiveMission, regionX, regionZ, subX, subZ, missionName, objectiveDescription, currentProgress, targetProgress, progressDisplayString, remainingTicks, factionId, isDefense, isFieldBattle, attackerProgress, defenderProgress, attackerFactionName, defenderFactionName, attackerCount, defenderCount, false, 0, 0, "");
+    }
+
+    public static ActiveMissionHudPayload fromProgress(
+            com.warfront.mission.ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            long remainingTicks,
+            boolean isDefense
+    ) {
+        return new ActiveMissionHudPayload(
+                !progress.isCompleted(),
+                progress.regionX(),
+                progress.regionZ(),
+                progress.subX(),
+                progress.subZ(),
+                progress.displayName(),
+                progress.objectiveDescription(),
+                progress.currentProgress(),
+                progress.targetProgress(),
+                progress.formatProgressDisplay(),
+                remainingTicks,
+                progress.targetFaction().id(),
+                isDefense,
+                false,
+                0.0F,
+                0.0F,
+                "",
+                "",
+                0,
+                0,
+                progress.hasSecondaryObjective(),
+                progress.secondaryCurrentProgress(),
+                progress.secondaryTargetProgress(),
+                progress.formatSecondaryProgressDisplay()
+        );
     }
 
     public static final Type<ActiveMissionHudPayload> TYPE = new Type<>(
@@ -80,11 +142,16 @@ public record ActiveMissionHudPayload(
             String defName = ByteBufCodecs.STRING_UTF8.decode(buf);
             int attCount = ByteBufCodecs.VAR_INT.decode(buf);
             int defCount = ByteBufCodecs.VAR_INT.decode(buf);
+            boolean hasSec = ByteBufCodecs.BOOL.decode(buf);
+            int secCur = ByteBufCodecs.VAR_INT.decode(buf);
+            int secTgt = ByteBufCodecs.VAR_INT.decode(buf);
+            String secDisp = ByteBufCodecs.STRING_UTF8.decode(buf);
 
             return new ActiveMissionHudPayload(
                     hasActiveMission, rx, rz, sx, sz,
                     mName, objDesc, curProg, tgtProg, progDisp, remTicks, fId, isDef,
-                    isField, attProg, defProg, attName, defName, attCount, defCount
+                    isField, attProg, defProg, attName, defName, attCount, defCount,
+                    hasSec, secCur, secTgt, secDisp
             );
         }
 
@@ -110,6 +177,10 @@ public record ActiveMissionHudPayload(
             ByteBufCodecs.STRING_UTF8.encode(buf, payload.defenderFactionName() != null ? payload.defenderFactionName() : "");
             ByteBufCodecs.VAR_INT.encode(buf, payload.attackerCount());
             ByteBufCodecs.VAR_INT.encode(buf, payload.defenderCount());
+            ByteBufCodecs.BOOL.encode(buf, payload.hasSecondaryObjective());
+            ByteBufCodecs.VAR_INT.encode(buf, payload.secondaryCurrentProgress());
+            ByteBufCodecs.VAR_INT.encode(buf, payload.secondaryTargetProgress());
+            ByteBufCodecs.STRING_UTF8.encode(buf, payload.secondaryProgressDisplayString() != null ? payload.secondaryProgressDisplayString() : "");
         }
     };
 
@@ -132,7 +203,8 @@ public record ActiveMissionHudPayload(
      */
     public static ActiveMissionHudPayload empty() {
         return new ActiveMissionHudPayload(
-                false, 0, 0, 0, 0, "", "", 0, 0, "", 0L, 0, false, false, 0.0F, 0.0F, "", "", 0, 0
+                false, 0, 0, 0, 0, "", "", 0, 0, "", 0L, 0, false, false, 0.0F, 0.0F, "", "", 0, 0,
+                false, 0, 0, ""
         );
     }
 

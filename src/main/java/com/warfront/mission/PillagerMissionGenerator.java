@@ -81,11 +81,11 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
 
         // Biome-Specific Easy Missions
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_lookout_post", MissionType.MOUNTAIN_LOOKOUT_POST, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("MARKSMAN", "WARRIOR"),
-                "Summit Observation Post", "Destroy hostile observation stands on the ridge."));
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_pass_barricade", MissionType.MOUNTAIN_PASS_BARRICADE, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("WARRIOR", "MARKSMAN"),
-                "High Pass Barricade", "Breach the fortified roadblock blocking the mountain pass."));
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 5, 5, 0.0f, List.of("SCOUT", "MARKSMAN", "WARRIOR"),
+                "Summit Observation Post", "Eliminate the lookout garrison and burn or demolish 50% of the observation tower."));
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_ridge_camp", MissionType.MOUNTAIN_RIDGE_CAMP, ObjectiveType.ELIMINATE_TARGETS,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT"),
+                "Highland Ridge Camp", "Eliminate all hostile forces stationed at the highland ridge camp."));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_forest_logging_depot", MissionType.FOREST_LOGGING_DEPOT, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR"),
@@ -208,11 +208,11 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         HARD_DEFINITIONS.add(warHornRelay);
 
         // Biome-Specific Hard Missions
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_beacon_bastion", MissionType.MOUNTAIN_BEACON_BASTION, ObjectiveType.MULTI_PHASE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "IRONCLAD"),
-                "Summit Signal Brazier", "Extinguish the summit beacon before alarm and defeat the warden."));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_beacon_bastion", MissionType.MOUNTAIN_BEACON_BASTION, ObjectiveType.DESTROY_OBJECTIVES,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.02f, List.of("COMMANDER", "IRONCLAD", "RAPIDBOW"),
+                "Summit Signal Beacon", "Eliminate the bastion garrison and destroy the summit flood light broadcasting enemy signals."));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_ridge_battery", MissionType.MOUNTAIN_RIDGE_BATTERY, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.02f, List.of("CANNONEER", "RAPIDBOW"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 4, 4, 0.02f, List.of("CANNONEER", "RAPIDBOW", "IRONCLAD"),
                 "Mountain Ridge Battery", "Sabotage the high-altitude mortar pit shelling the valleys."));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_forest_canopy_blinds", MissionType.FOREST_CANOPY_BLINDS, ObjectiveType.DESTROY_STRUCTURE,

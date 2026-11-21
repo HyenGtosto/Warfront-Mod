@@ -1433,10 +1433,15 @@ public final class RegionData extends SavedData {
             }
 
             boolean allMandatoryCompleted = areAllMandatoryBaseMissionsCompleted(regionX, regionZ, faction);
-            int activeRemainingMask = com.warfront.mission.ActiveCampaignMissionManager.getActiveSubRegionsMask(regionX, regionZ);
+            boolean isArmyFieldRegion = (getArmyAt(regionX, regionZ) != null && targetRegion.baseType() == BaseType.NONE);
+            boolean deferToPlayerCollapse = (faction == Faction.HUMANITY)
+                    && (activeCampaign != null)
+                    && (activeCampaign.attacker() == Faction.HUMANITY)
+                    && !activeCampaign.isFieldBattle()
+                    && !isArmyFieldRegion;
 
-            if (matchingCount >= dominoThreshold && allMandatoryCompleted) {
-                // Threshold reached AND mandatory base missions completed -> FULL REGION CAPTURE!
+            if (matchingCount >= dominoThreshold && allMandatoryCompleted && !deferToPlayerCollapse) {
+                // AI capture or auto-resolving campaign -> FULL REGION CAPTURE!
                 long clusterId = 0L;
                 SiegeCampaign campaign = activeSieges.get(regionKey);
                 if (campaign != null && campaign.attackerClusterId() != 0L) {
@@ -1488,15 +1493,17 @@ public final class RegionData extends SavedData {
                     com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(level);
                 }
             } else {
-                // Region is not fully captured yet: keep the regional war going until timer expires or domino threshold is reached!
-                // Clear the claimed subregion bit from the campaign's active mask
+                // Region stays in active war until player clicks "Collapse Region" or war timer expires.
                 if (activeCampaign != null) {
                     int bit = subZ * 2 + subX;
                     int newActiveMask = activeCampaign.activeSubRegionsMask() & ~(1 << bit);
                     activeSieges.put(regionKey, activeCampaign.withActiveSubRegionsMask(newActiveMask));
                 }
 
-                if (matchingCount >= dominoThreshold && !allMandatoryCompleted) {
+                if (matchingCount >= dominoThreshold && allMandatoryCompleted) {
+                    addLog(level, String.format("§aCollapse ready: Region (%d, %d) quota met (%d/%d). Use 'Collapse Region' on the map or continue operations until war timeout.",
+                            regionX, regionZ, matchingCount, dominoThreshold));
+                } else if (matchingCount >= dominoThreshold && !allMandatoryCompleted) {
                     Warfront.LOGGER.info("Domino collapse held for Region ({}, {}): Mandatory base missions must be completed first.", regionX, regionZ);
                     addLog(level, String.format("§eDomino collapse pending: Region (%d, %d) base strongholds must be neutralized first.", regionX, regionZ));
                 } else {
@@ -1508,6 +1515,86 @@ public final class RegionData extends SavedData {
             }
         }
 
+        setDirty();
+    }
+
+    /**
+     * Checks whether an active Humanity offensive subregion campaign has fulfilled both
+     * domino quota and mandatory base strongholds, making it eligible for player collapse.
+     */
+    public synchronized boolean canCollapseRegion(int regionX, int regionZ) {
+        long regionKey = ChunkPos.asLong(regionX, regionZ);
+        SiegeCampaign siege = activeSieges.get(regionKey);
+        if (siege == null || siege.attacker() != Faction.HUMANITY || siege.isFieldBattle()) {
+            return false;
+        }
+        Region targetRegion = regionAt(regionX, regionZ);
+        if (!targetRegion.owner().isAI()) {
+            return false;
+        }
+        com.warfront.region.army.ClusterArmy army = getArmyAt(regionX, regionZ);
+        if (army != null && army.faction() == targetRegion.owner() && targetRegion.baseType() == BaseType.NONE) {
+            return false;
+        }
+        int dominoThreshold = calculateDominoThreshold(regionX, regionZ);
+        int heldSectors = 0;
+        for (int sx = 0; sx <= 1; sx++) {
+            for (int sz = 0; sz <= 1; sz++) {
+                if (subRegionAt(regionX, regionZ, sx, sz).owner() == Faction.HUMANITY) {
+                    heldSectors++;
+                }
+            }
+        }
+        return heldSectors >= dominoThreshold && areAllMandatoryBaseMissionsCompleted(regionX, regionZ, Faction.HUMANITY);
+    }
+
+    /**
+     * Concludes an active Humanity offensive campaign with full region capture and cleanup.
+     * Shared authoritatively by manual "Collapse Region" button actions and war-timer expiration victory.
+     */
+    public synchronized void collapseRegionForHumanity(ServerLevel level, int regionX, int regionZ, UUID winningPfId, boolean viaTimeout) {
+        long regionKey = ChunkPos.asLong(regionX, regionZ);
+        Region targetRegion = regionAt(regionX, regionZ);
+        BaseType prevBaseType = targetRegion.baseType();
+        int dominoThreshold = calculateDominoThreshold(regionX, regionZ);
+        int heldSectors = Math.max(dominoThreshold, Integer.bitCount(computeConqueredMask(regionX, regionZ, winningPfId)));
+
+        activeSieges.remove(regionKey);
+        setRegion(level, regionX, regionZ, Faction.HUMANITY, 20.0F, 20.0F, BaseType.NONE, 0L, winningPfId);
+        com.warfront.mission.ActiveCampaignMissionManager.endCampaignWithScenario(level, regionX, regionZ, heldSectors, dominoThreshold, true);
+
+        if (level != null) {
+            com.warfront.region.base.garrison.BaseGarrisonManager.cleanupGarrisonOnConquest(level, regionX, regionZ);
+        }
+
+        String attName = "Humanity";
+        if (level != null && winningPfId != null) {
+            com.warfront.faction.PlayerFaction pf = com.warfront.faction.PlayerFactionData.get(level).getFactionById(winningPfId);
+            if (pf != null) {
+                attName = pf.getName();
+            }
+        }
+
+        if (prevBaseType == BaseType.MEGA_BASE) {
+            addLog(level, String.format("§6§l[INTEL] CITADEL BREACHED: Mega Base at (%d, %d) conquered by %s! Central command aura destroyed.", regionX, regionZ, attName));
+        } else if (prevBaseType == BaseType.HEADQUARTERS) {
+            addLog(level, String.format("§e[Intel] Headquarters neutralized at (%d, %d) by %s! Regional command aura collapsed (-15%% Resistance/Stability in cardinal sectors).", regionX, regionZ, attName));
+        } else if (prevBaseType == BaseType.OUTPOST) {
+            addLog(level, String.format("§e[Intel] Outpost demolished at (%d, %d) by %s! Forward garrison aura collapsed (-10%% Resistance/Stability in 3x3).", regionX, regionZ, attName));
+        }
+
+        if (viaTimeout) {
+            addLog(level, String.format("§aCampaign victory: Region (%d, %d) captured by %s!", regionX, regionZ, attName));
+            Warfront.LOGGER.info("Campaign expired with victory: Region ({}, {}) captured by {}.", regionX, regionZ, attName);
+        } else {
+            addLog(level, String.format("§aRegion collapsed: Region (%d, %d) captured by %s.", regionX, regionZ, attName));
+            Warfront.LOGGER.info("Region collapsed manually: Region ({}, {}) captured by {}.", regionX, regionZ, attName);
+        }
+
+        broadcastTitle(level, Component.translatable("title.warfront.attack_successful"), Component.translatable("subtitle.warfront.attack_successful", regionX, regionZ, attName));
+        if (level != null) {
+            com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(level);
+        }
         setDirty();
     }
 
@@ -1673,6 +1760,132 @@ public final class RegionData extends SavedData {
             }
         }
         setRegion(level, regionX, regionZ, faction, stability, resistance, baseType, clusterId, anchor, playerFactionId);
+    }
+
+    /**
+     * Force-overwrites a cluster of regions with the specified AI faction and base types,
+     * cleaning up prior garrisons/caches, resolving forced fallback anchors if needed,
+     * refreshing post-pass cardinal cohesion across all cluster members, and initializing HQ armies.
+     */
+    public int forceApplyEnemyCluster(ServerLevel level, int centerRX, int centerRZ, Faction faction, Map<ChunkPos, BaseType> layout) {
+        ServerLevel effectiveLevel = (level != null) ? level : this.level;
+        if (effectiveLevel == null || faction == null || !faction.isAI() || layout == null || layout.isEmpty()) {
+            return 0;
+        }
+
+        long seed = effectiveLevel.getSeed();
+        long clusterId = ChunkPos.asLong(centerRX, centerRZ);
+
+        for (Map.Entry<ChunkPos, BaseType> entry : layout.entrySet()) {
+            int rx = entry.getKey().x;
+            int rz = entry.getKey().z;
+            BaseType baseType = entry.getValue();
+            long regionId = ChunkPos.asLong(rx, rz);
+
+            RegionState existing = regions.get(regionId);
+            if (existing != null) {
+                com.warfront.region.base.garrison.BaseGarrisonManager.cleanupGarrisonOnConquest(effectiveLevel, rx, rz);
+                if (existing.basePlaced() && existing.baseType() == BaseType.OUTPOST && existing.baseAnchor() != null) {
+                    com.warfront.region.base.PersistentBaseProtectionManager.instantDemolishOutpostForUpgrade(
+                            effectiveLevel, rx, rz, existing.owner(), existing.baseAnchor());
+                } else {
+                    com.warfront.region.base.PersistentBaseProtectionManager.invalidateBaseCache(rx, rz);
+                }
+            } else {
+                com.warfront.region.base.PersistentBaseProtectionManager.invalidateBaseCache(rx, rz);
+            }
+
+            initializedHqArmyKeys.remove(regionId);
+            removeClusterArmy(regionId);
+
+            BlockPos anchor = null;
+            if (baseType != BaseType.NONE) {
+                anchor = ProceduralRegionGenerator.getInstance()
+                        .findPhysicalBaseAnchor(effectiveLevel, seed, rx, rz, baseType)
+                        .orElseGet(() -> resolveForcedFallbackAnchor(effectiveLevel, rx, rz, baseType));
+            }
+
+            setRegion(effectiveLevel, rx, rz, faction, 20.0F, 20.0F, baseType, clusterId, anchor, null);
+            // Force-reset basePlaced so re-spawning or switching factions always builds a fresh base
+            setBasePlaced(rx, rz, false, anchor);
+        }
+
+        // Second pass: recalculate strength/cohesion now that all cluster regions are written
+        for (Map.Entry<ChunkPos, BaseType> entry : layout.entrySet()) {
+            int rx = entry.getKey().x;
+            int rz = entry.getKey().z;
+            long regionId = ChunkPos.asLong(rx, rz);
+            RegionState current = regions.get(regionId);
+            if (current == null || current.owner() != faction) {
+                continue;
+            }
+
+            com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength recalculated =
+                    com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(
+                            effectiveLevel, rx, rz, faction, current.baseType(), current.clusterId(), seed);
+            float stab = Math.clamp(recalculated.stability(), 0.0F, 100.0F);
+            float res = Math.clamp(recalculated.resistance(), 0.0F, 100.0F);
+
+            RegionState updated = new RegionState(
+                    current.owner(), stab, res, current.baseType(), current.clusterId(),
+                    current.baseAnchor(), current.basePlaced(), current.playerFactionId());
+            regions.put(regionId, updated);
+            for (int sx = 0; sx <= 1; sx++) {
+                for (int sz = 0; sz <= 1; sz++) {
+                    subRegions.put(subRegionKey(rx, rz, sx, sz),
+                            new SubRegionState(faction, stab, false, current.clusterId(), null));
+                }
+            }
+            ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(rx, rz);
+        }
+
+        // Third pass: initialize mobile field armies for any HEADQUARTERS in the cluster
+        for (Map.Entry<ChunkPos, BaseType> entry : layout.entrySet()) {
+            int rx = entry.getKey().x;
+            int rz = entry.getKey().z;
+            long regionId = ChunkPos.asLong(rx, rz);
+            RegionState current = regions.get(regionId);
+            if (current != null && current.owner() == faction && current.baseType() == BaseType.HEADQUARTERS) {
+                com.warfront.region.army.ClusterArmyManager.ensureHqArmyInitialized(effectiveLevel, this, rx, rz, current);
+            }
+        }
+
+        com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(effectiveLevel);
+        setDirty();
+        return layout.size();
+    }
+
+    private static BlockPos resolveForcedFallbackAnchor(ServerLevel level, int rx, int rz, BaseType baseType) {
+        int startX = rx * REGION_SIZE_BLOCKS;
+        int startZ = rz * REGION_SIZE_BLOCKS;
+        int ox;
+        int oz;
+        switch (baseType) {
+            case OUTPOST -> {
+                ox = 32;
+                oz = 32;
+            }
+            case HEADQUARTERS -> {
+                // Must sit on a cardinal half-center so HQ orientation & occupied subregion masks stay valid
+                ox = 96;
+                oz = 64;
+            }
+            case MEGA_BASE -> {
+                ox = 64;
+                oz = 64;
+            }
+            default -> {
+                ox = 64;
+                oz = 64;
+            }
+        }
+        int x = startX + ox;
+        int z = startZ + oz;
+        int surfaceY = level.hasChunk(x >> 4, z >> 4)
+                ? level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
+                : ProceduralRegionGenerator.getSurfaceHeightAt(level, x, z);
+        int clampedY = Math.clamp(surfaceY, level.getMinBuildHeight() + 10, level.getMaxBuildHeight() - 35);
+        return new BlockPos(x, clampedY, z);
     }
 
     /**

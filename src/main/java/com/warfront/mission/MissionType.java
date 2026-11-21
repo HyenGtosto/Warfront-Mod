@@ -30,8 +30,8 @@ public enum MissionType {
     /** Summit Observation Post: Highlands observation platform with scout tables. */
     MOUNTAIN_LOOKOUT_POST(ObjectiveType.DESTROY_OBJECTIVES),
 
-    /** High Pass Barricade: Mountain pass fortified roadblock. */
-    MOUNTAIN_PASS_BARRICADE(ObjectiveType.DESTROY_STRUCTURE),
+    /** Highland Ridge Camp: Elevated mountain camp with tents, campfire, and perimeter sentries. */
+    MOUNTAIN_RIDGE_CAMP(ObjectiveType.ELIMINATE_TARGETS),
 
     /** Logging Sawmill: Forest timber clear-cutting sawbenches. */
     FOREST_LOGGING_DEPOT(ObjectiveType.DESTROY_OBJECTIVES),
@@ -81,8 +81,8 @@ public enum MissionType {
     // ==========================================
     // Biome-Specific Hard Mission Types (>= 50% Resistance)
     // ==========================================
-    /** Summit Signal Brazier: Mountain pinnacle beacon with timed flameout alarm. */
-    MOUNTAIN_BEACON_BASTION(ObjectiveType.MULTI_PHASE),
+    /** Summit Signal Beacon: Hollow mountain stone bastion with active summit flood light and intelligence annex. */
+    MOUNTAIN_BEACON_BASTION(ObjectiveType.DESTROY_OBJECTIVES),
 
     /** Mountain Ridge Battery: High-altitude mortar pit shelling valleys. */
     MOUNTAIN_RIDGE_BATTERY(ObjectiveType.DESTROY_OBJECTIVES),
@@ -211,7 +211,7 @@ public enum MissionType {
     public boolean isEasy() {
         return switch (this) {
             case FORWARD_PATROL, SUPPLY_CONVOY,
-                 MOUNTAIN_LOOKOUT_POST, MOUNTAIN_PASS_BARRICADE,
+                 MOUNTAIN_LOOKOUT_POST, MOUNTAIN_RIDGE_CAMP,
                  FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH,
                  SWAMP_STRANDED_BARGE, SWAMP_FUEL_STILL,
                  DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT,

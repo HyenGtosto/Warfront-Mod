@@ -11,6 +11,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -136,15 +137,9 @@ public final class PendingSalvageManager {
         Set<BlockPos> salvage = Collections.newSetFromMap(new ConcurrentHashMap<>());
         if (level == null || progress == null) return salvage;
 
-        for (BlockPos pos : progress.trackedBlockPositions()) {
+        for (BlockPos pos : progress.effectiveStructureBlocks()) {
             if (!level.hasChunkAt(pos)) continue;
-            BlockState state = level.getBlockState(pos);
-
-            if (state.getBlock() instanceof SalvageMachineryBlock) {
-                SalvageMachineryBlock.disarm(level, pos);
-                salvage.add(pos.immutable());
-            } else if (state.is(WarfrontBlocks.MORTAR.get()) || state.is(WarfrontBlocks.AMMO_RACK.get())
-                    || state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)) {
+            if (isSalvageActive(level, pos, true)) {
                 salvage.add(pos.immutable());
             }
         }
@@ -153,17 +148,42 @@ public final class PendingSalvageManager {
     }
 
     /**
+     * Checks whether a tracked block still contains uncollected machinery or chest loot.
+     * Empty chests count as harvested even when the container block itself is not broken.
+     */
+    private static boolean isSalvageActive(ServerLevel level, BlockPos pos, boolean disarmMachinery) {
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof SalvageMachineryBlock) {
+            if (disarmMachinery) {
+                SalvageMachineryBlock.disarm(level, pos);
+            }
+            return true;
+        }
+        if (state.is(WarfrontBlocks.MORTAR.get()) || state.is(WarfrontBlocks.AMMO_RACK.get())) {
+            return true;
+        }
+        if (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)) {
+            if (level.getBlockEntity(pos) instanceof Container container && container.isEmpty()) {
+                return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Registers a temporary structure for Scenario 3 (War Won).
      * If all salvage blocks have already been harvested (or none existed), the structure decays immediately.
-     * Otherwise, the structure remains standing until all remaining salvage blocks are mined.
+     * Otherwise, the structure remains standing until all remaining salvage blocks are mined or looted.
      */
     public static void registerPostWarStructure(ServerLevel level, ActiveCampaignMissionManager.ActiveSubRegionProgress progress) {
         if (level == null || progress == null) return;
 
+        List<BlockPos> fullStructure = new ArrayList<>(progress.effectiveStructureBlocks());
         Set<BlockPos> remainingSalvage = findRemainingSalvageBlocks(level, progress);
         if (remainingSalvage.isEmpty()) {
             // No salvage blocks to collect -> Decays immediately
-            MissionSiteSnapshotManager.restoreAndRemove(level, progress.missionInstanceId(), progress.trackedBlockPositions(), progress.missionSiteAnchor());
+            MissionSiteSnapshotManager.restoreAndRemove(level, progress.missionInstanceId(), fullStructure, progress.missionSiteAnchor());
             Warfront.LOGGER.info("Post-war structure at ({}, {}) Sub ({}, {}) had no remaining salvage blocks; decaying immediately.",
                     progress.regionX(), progress.regionZ(), progress.subX(), progress.subZ());
         } else {
@@ -176,7 +196,7 @@ public final class PendingSalvageManager {
                     progress.subZ(),
                     progress.missionSiteAnchor(),
                     remainingSalvage,
-                    new ArrayList<>(progress.trackedBlockPositions())
+                    fullStructure
             );
             PENDING_SITES.put(progress.missionInstanceId(), site);
             Warfront.LOGGER.info("Post-war structure at ({}, {}) Sub ({}, {}) registered for salvage tracking with {} unharvested blocks.",
@@ -211,22 +231,31 @@ public final class PendingSalvageManager {
     }
 
     /**
-     * Periodic verification (runs on server tick) to catch indirect or explosion destruction of salvage blocks.
+     * Periodic verification (runs on server tick) to catch indirect destruction or emptied chests.
      */
     public static void tick(ServerLevel level) {
         if (level == null || PENDING_SITES.isEmpty() || level.getGameTime() % 20 != 0) return;
+        evaluatePendingSites(level, null);
+    }
 
+    /**
+     * Triggers immediate decay check when a player closes a chest/container after looting the last item.
+     */
+    public static void onContainerClose(net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Close event) {
+        if (PENDING_SITES.isEmpty()) return;
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ServerLevel level = player.serverLevel();
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return;
+        evaluatePendingSites(level, player);
+    }
+
+    private static void evaluatePendingSites(ServerLevel level, ServerPlayer player) {
         List<UUID> completedSites = new ArrayList<>();
 
         for (PendingSalvageSite site : PENDING_SITES.values()) {
             site.salvageBlocks().removeIf(pos -> {
                 if (!level.hasChunkAt(pos)) return false;
-                BlockState state = level.getBlockState(pos);
-                return !(state.getBlock() instanceof SalvageMachineryBlock)
-                        && !state.is(WarfrontBlocks.MORTAR.get())
-                        && !state.is(WarfrontBlocks.AMMO_RACK.get())
-                        && !state.is(Blocks.CHEST)
-                        && !state.is(Blocks.TRAPPED_CHEST);
+                return !isSalvageActive(level, pos, false);
             });
 
             if (site.salvageBlocks().isEmpty()) {
@@ -235,7 +264,7 @@ public final class PendingSalvageManager {
         }
 
         for (UUID siteId : completedSites) {
-            triggerSiteDecay(level, siteId, null);
+            triggerSiteDecay(level, siteId, player);
         }
     }
 
@@ -244,6 +273,10 @@ public final class PendingSalvageManager {
         if (site == null) return;
 
         MissionSiteSnapshotManager.restoreAndRemove(level, site.missionInstanceId(), site.trackedStructureBlocks(), site.anchor());
+        com.warfront.region.RegionData regions = com.warfront.region.RegionData.get(level);
+        if (regions != null) {
+            regions.setDirty();
+        }
 
         String msg = String.format("§a§l[WARFRONT] §eAll loot collected in Sub-region (%d, %d)! Temporary fortifications decaying...",
                 site.subX(), site.subZ());

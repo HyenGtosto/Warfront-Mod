@@ -106,18 +106,7 @@ public final class RegionTriggerEvents {
                 }
                 boolean isDefense = (siege != null && siege.attacker() != Faction.HUMANITY);
 
-                player.connection.send(new ActiveMissionHudPayload(
-                        true,
-                        rx, rz, sx, sz,
-                        progress.displayName(),
-                        progress.objectiveDescription(),
-                        progress.currentProgress(),
-                        progress.targetProgress(),
-                        progress.formatProgressDisplay(),
-                        remainingTicks,
-                        progress.targetFaction().id(),
-                        isDefense
-                ));
+                player.connection.send(ActiveMissionHudPayload.fromProgress(progress, remainingTicks, isDefense));
                 PLAYER_IN_ACTIVE_MISSION.put(playerUUID, true);
             } else {
                 // If player was previously inside an active mission, hide the HUD

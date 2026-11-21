@@ -18,11 +18,14 @@ public final class WarfrontPayloads {
                 LaunchAttackPayload::handle);
         registrar.playToServer(CancelAttackPayload.TYPE, CancelAttackPayload.STREAM_CODEC,
                 CancelAttackPayload::handle);
+        registrar.playToServer(CollapseRegionPayload.TYPE, CollapseRegionPayload.STREAM_CODEC,
+                CollapseRegionPayload::handle);
         registrar.playToServer(CloseMapSessionPayload.TYPE, CloseMapSessionPayload.STREAM_CODEC,
                 CloseMapSessionPayload::handle);
         registrar.playToClient(RegionMapPayload.TYPE, RegionMapPayload.STREAM_CODEC, RegionMapPayload::handle);
         registrar.playToClient(RegionDetailsPayload.TYPE, RegionDetailsPayload.STREAM_CODEC, RegionDetailsPayload::handle);
         registrar.playToClient(ActiveMissionHudPayload.TYPE, ActiveMissionHudPayload.STREAM_CODEC, ActiveMissionHudPayload::handle);
+        registrar.playToClient(SyncBeaconSignalsPayload.TYPE, SyncBeaconSignalsPayload.STREAM_CODEC, SyncBeaconSignalsPayload::handle);
 
         // Faction Payloads
         registrar.playToServer(com.warfront.network.faction.CreateFactionPayload.TYPE, com.warfront.network.faction.CreateFactionPayload.STREAM_CODEC,

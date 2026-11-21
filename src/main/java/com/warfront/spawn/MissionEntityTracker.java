@@ -42,7 +42,8 @@ public final class MissionEntityTracker {
             int subX,
             int subZ,
             Faction faction,
-            long registeredTick
+            long registeredTick,
+            boolean terminal
     ) {}
 
     private static final Map<UUID, TrackedMissionMob> TRACKED_MISSION_MOBS = new ConcurrentHashMap<>();
@@ -62,7 +63,42 @@ public final class MissionEntityTracker {
             int subZ,
             Faction faction
     ) {
+        registerMissionEntityInternal(entity, missionInstanceId, regionX, regionZ, subX, subZ, faction, false);
+    }
+
+    /**
+     * Marks a mission entity for staggered one-by-one POOF terminal dispersal on mission end.
+     */
+    public static void markTerminal(
+            Entity entity,
+            UUID missionInstanceId,
+            int regionX,
+            int regionZ,
+            int subX,
+            int subZ,
+            Faction faction
+    ) {
+        if (entity != null) {
+            entity.getPersistentData().remove("preventActiveDespawn");
+        }
+        registerMissionEntityInternal(entity, missionInstanceId, regionX, regionZ, subX, subZ, faction, true);
+    }
+
+    private static void registerMissionEntityInternal(
+            Entity entity,
+            UUID missionInstanceId,
+            int regionX,
+            int regionZ,
+            int subX,
+            int subZ,
+            Faction faction,
+            boolean terminal
+    ) {
         if (entity == null || missionInstanceId == null) {
+            return;
+        }
+        // Persistent base garrison mobs are managed exclusively by BaseGarrisonManager, never wave-culling
+        if (entity.getPersistentData().getBoolean("warfront_garrison") || entity.getTags().contains("warfront_garrison")) {
             return;
         }
         if (entity instanceof Mob mob) {
@@ -76,7 +112,8 @@ public final class MissionEntityTracker {
                 subX,
                 subZ,
                 faction,
-                entity.level().getGameTime()
+                entity.level().getGameTime(),
+                terminal
         ));
     }
 
@@ -120,6 +157,35 @@ public final class MissionEntityTracker {
         if (entityUuid == null || missionInstanceId == null) {
             return;
         }
+        TRACKED_MISSION_MOBS.compute(entityUuid, (id, prev) -> new TrackedMissionMob(
+                entityUuid,
+                missionInstanceId,
+                regionX,
+                regionZ,
+                subX,
+                subZ,
+                faction,
+                gameTime,
+                prev != null && prev.terminal()
+        ));
+    }
+
+    /**
+     * Marks an unloaded mission entity UUID for staggered one-by-one POOF terminal dispersal once reloaded.
+     */
+    public static void markTerminalUuid(
+            UUID entityUuid,
+            UUID missionInstanceId,
+            int regionX,
+            int regionZ,
+            int subX,
+            int subZ,
+            Faction faction,
+            long gameTime
+    ) {
+        if (entityUuid == null || missionInstanceId == null) {
+            return;
+        }
         TRACKED_MISSION_MOBS.put(entityUuid, new TrackedMissionMob(
                 entityUuid,
                 missionInstanceId,
@@ -128,7 +194,8 @@ public final class MissionEntityTracker {
                 subX,
                 subZ,
                 faction,
-                gameTime
+                gameTime,
+                true
         ));
     }
 
@@ -173,8 +240,9 @@ public final class MissionEntityTracker {
             return;
         }
 
-        // Group tracked entities by missionInstanceId
-        Map<UUID, List<TrackedMissionMob>> mobsByMission = new HashMap<>();
+        // Group tracked entities into active vs. terminal batches keyed per mission instance
+        Map<UUID, List<TrackedMissionMob>> activeByMission = new HashMap<>();
+        Map<UUID, List<TrackedMissionMob>> terminalByMission = new HashMap<>();
         List<UUID> deadOrInvalid = new ArrayList<>();
 
         for (TrackedMissionMob tracked : TRACKED_MISSION_MOBS.values()) {
@@ -184,7 +252,13 @@ public final class MissionEntityTracker {
                     deadOrInvalid.add(tracked.entityUuid());
                     continue;
                 }
-                mobsByMission.computeIfAbsent(tracked.missionInstanceId(), k -> new ArrayList<>()).add(tracked);
+                boolean isInstanceActive = !tracked.terminal() && ActiveCampaignMissionManager.isMissionInstanceActive(
+                        tracked.missionInstanceId(), tracked.regionX(), tracked.regionZ(), tracked.subX(), tracked.subZ());
+                if (isInstanceActive) {
+                    activeByMission.computeIfAbsent(tracked.missionInstanceId(), k -> new ArrayList<>()).add(tracked);
+                } else {
+                    terminalByMission.computeIfAbsent(tracked.missionInstanceId(), k -> new ArrayList<>()).add(tracked);
+                }
             }
             // Note: If entity == null, its chunk is currently unloaded. Do NOT purge it so it will be cleaned up when loaded!
         }
@@ -193,22 +267,17 @@ public final class MissionEntityTracker {
             TRACKED_MISSION_MOBS.remove(invalidUuid);
         }
 
-        // Process lifecycle per mission instance
-        for (Map.Entry<UUID, List<TrackedMissionMob>> entry : mobsByMission.entrySet()) {
-            UUID missionId = entry.getKey();
-            List<TrackedMissionMob> group = entry.getValue();
-            if (group.isEmpty()) continue;
-
-            TrackedMissionMob sample = group.get(0);
-            boolean isInstanceActive = ActiveCampaignMissionManager.isMissionInstanceActive(
-                    missionId, sample.regionX(), sample.regionZ(), sample.subX(), sample.subZ());
-
-            if (isInstanceActive) {
-                if (!checkActiveLeash) continue;
-                // CASE A: Mission IS ACTIVE -> 64-block leash
+        // CASE A: Active mission instances -> 64-block leash
+        if (checkActiveLeash) {
+            for (List<TrackedMissionMob> group : activeByMission.values()) {
                 for (TrackedMissionMob item : group) {
                     Entity entity = level.getEntity(item.entityUuid());
                     if (entity == null || !entity.isAlive()) {
+                        TRACKED_MISSION_MOBS.remove(item.entityUuid());
+                        continue;
+                    }
+                    // Persistent base garrison mobs are never culled by mission distance or terminal wave cleanup
+                    if (entity.getPersistentData().getBoolean("warfront_garrison") || entity.getTags().contains("warfront_garrison")) {
                         TRACKED_MISSION_MOBS.remove(item.entityUuid());
                         continue;
                     }
@@ -231,14 +300,21 @@ public final class MissionEntityTracker {
                         mob.setNoAi(false);
                     }
                 }
-            } else {
-                if (!checkTerminalDispersal) continue;
-                // CASE B: Mission IS TERMINAL (Cleared, Abandoned, Cancelled, Expired)
+            }
+        }
+
+        // CASE B: Terminal mobs (Cleared, Abandoned, Cancelled, Expired, or Retired on Retry)
+        if (checkTerminalDispersal) {
+            for (List<TrackedMissionMob> group : terminalByMission.values()) {
                 List<Entity> nearbyLeftoverEntities = new ArrayList<>();
 
                 for (TrackedMissionMob item : group) {
                     Entity entity = level.getEntity(item.entityUuid());
                     if (entity == null || !entity.isAlive()) {
+                        TRACKED_MISSION_MOBS.remove(item.entityUuid());
+                        continue;
+                    }
+                    if (entity.getPersistentData().getBoolean("warfront_garrison") || entity.getTags().contains("warfront_garrison")) {
                         TRACKED_MISSION_MOBS.remove(item.entityUuid());
                         continue;
                     }

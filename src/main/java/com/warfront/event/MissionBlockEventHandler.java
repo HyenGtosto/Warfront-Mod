@@ -5,6 +5,7 @@ import com.warfront.region.SubRegionPos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
@@ -43,6 +44,9 @@ public final class MissionBlockEventHandler {
         int sz = subPos.subZ();
 
         com.warfront.region.base.PersistentBaseProtectionManager.markBasePotentiallyDamaged(rx, rz);
+        if (state.is(Blocks.IRON_BARS)) {
+            com.warfront.region.base.hq.HQGatePortcullisController.onBlockBroken(level, pos);
+        }
 
         if (ActiveCampaignMissionManager.hasActiveMission(rx, rz, sx, sz)) {
             ActiveCampaignMissionManager.onBlockBroken(level, rx, rz, sx, sz, pos, state, player);
@@ -63,6 +67,8 @@ public final class MissionBlockEventHandler {
         if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
             return;
         }
+
+        com.warfront.region.base.hq.HQGatePortcullisController.onBlocksDestroyed(level, event.getAffectedBlocks());
 
         for (BlockPos pos : event.getAffectedBlocks()) {
             int chunkX = pos.getX() >> 4;

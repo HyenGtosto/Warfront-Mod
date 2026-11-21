@@ -303,6 +303,7 @@ public final class DefeatInvadingForcesMissionHandler implements MissionObjectiv
     ) {
         if (progress != null) {
             states.remove(progress.missionInstanceId());
+            ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
         }
     }
 }

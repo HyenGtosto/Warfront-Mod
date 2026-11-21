@@ -539,13 +539,6 @@ public final class WarHornRelayMissionHandler implements MissionObjectiveHandler
             SalvageMachineryBlock.disarm(level, data.hornBellPos);
         }
 
-        for (UUID uuid : progress.trackedEntityUuids()) {
-            Entity ent = level.getEntity(uuid);
-            if (ent != null && ent.isAlive()) {
-                ent.discard();
-            }
-            MissionEntityTracker.unregisterMissionMob(uuid);
-        }
-        progress.trackedEntityUuids().clear();
+        ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
     }
 }

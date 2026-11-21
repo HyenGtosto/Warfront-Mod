@@ -66,12 +66,15 @@ public final class ActiveCampaignMissionManager {
         private final ObjectiveType objectiveType;
         private int targetProgress;
         private int currentProgress;
+        private int secondaryTargetProgress;
+        private int secondaryCurrentProgress;
         private BlockPos missionSiteAnchor;
         private int phaseIndex;
         private boolean completed;
         private boolean temporaryStructuresBuilt;
         private final List<UUID> trackedEntityUuids;
         private final List<BlockPos> trackedBlockPositions;
+        private final List<BlockPos> structureBlockPositions;
 
         public ActiveSubRegionProgress(
                 int regionX, int regionZ,
@@ -86,7 +89,7 @@ public final class ActiveCampaignMissionManager {
         ) {
             this(UUID.randomUUID(), regionX, regionZ, subX, subZ, targetFaction, targetRoleName,
                     displayName, objectiveDescription, missionType, objectiveType,
-                    targetProgress, 0, null, 0, false, false, new ArrayList<>(), new ArrayList<>());
+                    targetProgress, 0, null, 0, false, false, new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         }
 
         public ActiveSubRegionProgress(
@@ -110,7 +113,7 @@ public final class ActiveCampaignMissionManager {
             this(missionInstanceId, regionX, regionZ, subX, subZ, targetFaction, targetRoleName,
                     displayName, objectiveDescription, missionType, objectiveType,
                     targetProgress, currentProgress, missionSiteAnchor, phaseIndex, completed, false,
-                    trackedEntityUuids, trackedBlockPositions);
+                    trackedEntityUuids, trackedBlockPositions, new ArrayList<>());
         }
 
         public ActiveSubRegionProgress(
@@ -132,6 +135,32 @@ public final class ActiveCampaignMissionManager {
                 List<UUID> trackedEntityUuids,
                 List<BlockPos> trackedBlockPositions
         ) {
+            this(missionInstanceId, regionX, regionZ, subX, subZ, targetFaction, targetRoleName,
+                    displayName, objectiveDescription, missionType, objectiveType,
+                    targetProgress, currentProgress, missionSiteAnchor, phaseIndex, completed, temporaryStructuresBuilt,
+                    trackedEntityUuids, trackedBlockPositions, new ArrayList<>());
+        }
+
+        public ActiveSubRegionProgress(
+                UUID missionInstanceId,
+                int regionX, int regionZ,
+                int subX, int subZ,
+                Faction targetFaction,
+                String targetRoleName,
+                String displayName,
+                String objectiveDescription,
+                MissionType missionType,
+                ObjectiveType objectiveType,
+                int targetProgress,
+                int currentProgress,
+                BlockPos missionSiteAnchor,
+                int phaseIndex,
+                boolean completed,
+                boolean temporaryStructuresBuilt,
+                List<UUID> trackedEntityUuids,
+                List<BlockPos> trackedBlockPositions,
+                List<BlockPos> structureBlockPositions
+        ) {
             this.missionInstanceId = missionInstanceId != null ? missionInstanceId : UUID.randomUUID();
             this.regionX = regionX;
             this.regionZ = regionZ;
@@ -151,6 +180,7 @@ public final class ActiveCampaignMissionManager {
             this.temporaryStructuresBuilt = temporaryStructuresBuilt;
             this.trackedEntityUuids = trackedEntityUuids != null ? new ArrayList<>(trackedEntityUuids) : new ArrayList<>();
             this.trackedBlockPositions = trackedBlockPositions != null ? new ArrayList<>(trackedBlockPositions) : new ArrayList<>();
+            this.structureBlockPositions = structureBlockPositions != null ? new ArrayList<>(structureBlockPositions) : new ArrayList<>();
         }
 
         public UUID missionInstanceId() { return missionInstanceId; }
@@ -166,21 +196,32 @@ public final class ActiveCampaignMissionManager {
         public ObjectiveType objectiveType() { return objectiveType; }
         public int targetProgress() { return targetProgress; }
         public int currentProgress() { return currentProgress; }
+        public int secondaryTargetProgress() { return secondaryTargetProgress; }
+        public int secondaryCurrentProgress() { return secondaryCurrentProgress; }
+        public boolean hasSecondaryObjective() { return secondaryTargetProgress > 0; }
         public BlockPos missionSiteAnchor() { return missionSiteAnchor; }
         public int phaseIndex() { return phaseIndex; }
         public boolean isCompleted() { return completed; }
         public boolean temporaryStructuresBuilt() { return temporaryStructuresBuilt; }
         public List<UUID> trackedEntityUuids() { return trackedEntityUuids; }
         public List<BlockPos> trackedBlockPositions() { return trackedBlockPositions; }
+        public List<BlockPos> structureBlockPositions() { return structureBlockPositions; }
+        public List<BlockPos> effectiveStructureBlocks() {
+            return !structureBlockPositions.isEmpty() ? structureBlockPositions : trackedBlockPositions;
+        }
 
         public void setMissionSiteAnchor(BlockPos anchor) { this.missionSiteAnchor = anchor; }
         public void setPhaseIndex(int phaseIndex) { this.phaseIndex = phaseIndex; }
         public void setTargetProgress(int targetProgress) { this.targetProgress = targetProgress; }
+        public void setSecondaryTargetProgress(int secondaryTargetProgress) { this.secondaryTargetProgress = secondaryTargetProgress; }
         public void setCompleted(boolean completed) { this.completed = completed; }
         public void setTemporaryStructuresBuilt(boolean built) { this.temporaryStructuresBuilt = built; }
         public void setCurrentProgress(int currentProgress) { this.currentProgress = currentProgress; }
+        public void setSecondaryCurrentProgress(int secondaryCurrentProgress) { this.secondaryCurrentProgress = secondaryCurrentProgress; }
         public void incrementProgress() { this.currentProgress++; }
+        public void incrementSecondaryProgress() { this.secondaryCurrentProgress++; }
         public void addProgress(int amount) { this.currentProgress += amount; }
+        public void addSecondaryProgress(int amount) { this.secondaryCurrentProgress += amount; }
 
         // Backward compatibility getters & setters
         public int requiredKills() { return targetProgress; }
@@ -188,6 +229,22 @@ public final class ActiveCampaignMissionManager {
         public void incrementKills() { incrementProgress(); }
 
         public String formatProgressDisplay() {
+            if (missionType == MissionType.MOUNTAIN_LOOKOUT_POST) {
+                return net.minecraft.network.chat.Component.translatable(
+                        "hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress).getString();
+            }
+            if (missionType == MissionType.MOUNTAIN_RIDGE_CAMP) {
+                return net.minecraft.network.chat.Component.translatable(
+                        "hud.warfront.mission.enemies_eliminated", currentProgress, targetProgress).getString();
+            }
+            if (missionType == MissionType.FOREST_LOGGING_DEPOT) {
+                return net.minecraft.network.chat.Component.translatable(
+                        "hud.warfront.mission.sawmill_blocks_destroyed", currentProgress, targetProgress).getString();
+            }
+            if (missionType == MissionType.FOREST_HUNTING_STASH) {
+                return net.minecraft.network.chat.Component.translatable(
+                        "hud.warfront.mission.stash_chests_destroyed", currentProgress, targetProgress).getString();
+            }
             if (missionType == MissionType.OUTPOST_DESTROY_BUILDING || objectiveType == ObjectiveType.DESTROY_STRUCTURE) {
                 int totalBlocks = trackedBlockPositions.size() + currentProgress;
                 int pct = totalBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalBlocks) : 0;
@@ -198,7 +255,7 @@ public final class ActiveCampaignMissionManager {
                 int pct = totalBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalBlocks) : 0;
                 return pct + "% Demolished (or Sabotage Relays)";
             }
-            if (missionType == MissionType.ARTILLERY_BATTERY) {
+            if (missionType == MissionType.ARTILLERY_BATTERY || missionType == MissionType.MOUNTAIN_RIDGE_BATTERY) {
                 return currentProgress + " / " + targetProgress + " Mortars Destroyed";
             }
             if (missionType == MissionType.BASE_KILL_COMMANDER) {
@@ -214,11 +271,8 @@ public final class ActiveCampaignMissionManager {
                 }
             }
             if (missionType == MissionType.MOUNTAIN_BEACON_BASTION) {
-                if (phaseIndex == 0) {
-                    return "Extinguish Beacon";
-                } else {
-                    return "Eliminate Summit Commander";
-                }
+                return net.minecraft.network.chat.Component.translatable(
+                        "hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress).getString();
             }
             if (missionType == MissionType.WAR_HORN_RELAY || missionType == MissionType.CUT_THE_SUPPLY_LINE) {
                 if (phaseIndex == 0) {
@@ -235,6 +289,27 @@ public final class ActiveCampaignMissionManager {
                 return "Integrity: " + currentProgress + "% (Wave " + wave + "/3)";
             }
             return currentProgress + " / " + targetProgress;
+        }
+
+        public String formatSecondaryProgressDisplay() {
+            if (secondaryTargetProgress <= 0) {
+                return "";
+            }
+            if (missionType == MissionType.MOUNTAIN_LOOKOUT_POST) {
+                int totalUpperBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
+                int pct = totalUpperBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalUpperBlocks) : 0;
+                return net.minecraft.network.chat.Component.translatable(
+                        "hud.warfront.mission.tower_destroyed_pct", pct, 50).getString();
+            }
+            if (missionType == MissionType.MOUNTAIN_BEACON_BASTION) {
+                return net.minecraft.network.chat.Component.translatable(
+                        "hud.warfront.mission.beacon_destroyed", secondaryCurrentProgress, secondaryTargetProgress).getString();
+            }
+            if (missionType == MissionType.FOREST_LOGGING_DEPOT) {
+                return net.minecraft.network.chat.Component.translatable(
+                        "hud.warfront.mission.woodworkers_eliminated", secondaryCurrentProgress, secondaryTargetProgress).getString();
+            }
+            return secondaryCurrentProgress + " / " + secondaryTargetProgress;
         }
 
         /**
@@ -255,6 +330,8 @@ public final class ActiveCampaignMissionManager {
             tag.putString("obj_type", objectiveType.name());
             tag.putInt("target_progress", targetProgress);
             tag.putInt("current_progress", currentProgress);
+            tag.putInt("sec_target_progress", secondaryTargetProgress);
+            tag.putInt("sec_current_progress", secondaryCurrentProgress);
             tag.putInt("phase", phaseIndex);
             tag.putBoolean("completed", completed);
             tag.putBoolean("temporary_structures_built", temporaryStructuresBuilt);
@@ -283,6 +360,16 @@ public final class ActiveCampaignMissionManager {
             }
             tag.put("tracked_blocks", blocksTag);
 
+            ListTag structureBlocksTag = new ListTag();
+            for (BlockPos pos : structureBlockPositions) {
+                CompoundTag bTag = new CompoundTag();
+                bTag.putInt("x", pos.getX());
+                bTag.putInt("y", pos.getY());
+                bTag.putInt("z", pos.getZ());
+                structureBlocksTag.add(bTag);
+            }
+            tag.put("structure_blocks", structureBlocksTag);
+
             return tag;
         }
 
@@ -302,10 +389,15 @@ public final class ActiveCampaignMissionManager {
             String objDesc = tag.getString("obj_desc");
 
             MissionType mType;
-            try {
-                mType = MissionType.valueOf(tag.getString("mission_type"));
-            } catch (Exception e) {
-                mType = MissionType.FORWARD_PATROL;
+            String mTypeStr = tag.getString("mission_type");
+            if ("MOUNTAIN_PASS_BARRICADE".equals(mTypeStr)) {
+                mType = MissionType.MOUNTAIN_RIDGE_CAMP;
+            } else {
+                try {
+                    mType = MissionType.valueOf(mTypeStr);
+                } catch (Exception e) {
+                    mType = MissionType.FORWARD_PATROL;
+                }
             }
 
             ObjectiveType oType;
@@ -346,10 +438,22 @@ public final class ActiveCampaignMissionManager {
                 }
             }
 
-            return new ActiveSubRegionProgress(
+            List<BlockPos> structureBlocks = new ArrayList<>();
+            if (tag.contains("structure_blocks", Tag.TAG_LIST)) {
+                ListTag sbList = tag.getList("structure_blocks", Tag.TAG_COMPOUND);
+                for (int i = 0; i < sbList.size(); i++) {
+                    CompoundTag bTag = sbList.getCompound(i);
+                    structureBlocks.add(new BlockPos(bTag.getInt("x"), bTag.getInt("y"), bTag.getInt("z")));
+                }
+            }
+
+            ActiveSubRegionProgress loaded = new ActiveSubRegionProgress(
                     id, rx, rz, sx, sz, faction, role, dispName, objDesc,
-                    mType, oType, targetProg, currProg, anchor, phase, comp, tempBuilt, entities, blocks
+                    mType, oType, targetProg, currProg, anchor, phase, comp, tempBuilt, entities, blocks, structureBlocks
             );
+            loaded.setSecondaryTargetProgress(tag.getInt("sec_target_progress"));
+            loaded.setSecondaryCurrentProgress(tag.getInt("sec_current_progress"));
+            return loaded;
         }
     }
 
@@ -514,6 +618,7 @@ public final class ActiveCampaignMissionManager {
                             // trackedBlockPositions, and temporaryStructuresBuilt flag intact to prevent height shifts and cratering.
                             existing.setCompleted(false);
                             existing.setCurrentProgress(0);
+                            existing.setSecondaryCurrentProgress(0);
                             existing.setPhaseIndex(0);
                             existing.trackedEntityUuids().clear();
                             broadcastHudUpdate(level, regionX, regionZ, subX, subZ, existing);
@@ -569,6 +674,7 @@ public final class ActiveCampaignMissionManager {
         boolean isWarVictory = (heldSectors >= dominoThreshold && allMandatoryCompleted);
 
         for (ActiveSubRegionProgress progress : removed.values()) {
+            boolean wasCompleted = progress.isCompleted();
             progress.setCompleted(true);
             for (UUID uuid : progress.trackedEntityUuids()) {
                 net.minecraft.world.entity.Entity e = level.getEntity(uuid);
@@ -587,18 +693,30 @@ public final class ActiveCampaignMissionManager {
 
             // Structure decay handling for Scenarios 1, 2, and 3:
             if (progress.temporaryStructuresBuilt()) {
-                if (isWarVictory) {
-                    // Scenario 3: Player wins the war!
-                    // Builds stay until player salvages all possible blocks -> builds decay after all loot is collected.
+                if (isWarVictory && wasCompleted) {
+                    // Scenario 3 (completed subregions): Keep builds until player harvests remaining salvage blocks.
                     com.warfront.mission.site.PendingSalvageManager.registerPostWarStructure(level, progress);
                 } else {
-                    // Scenario 1 (heldSectors == 0): Player finishes zero missions when war timer ends -> builds decay without further checks.
-                    // Scenario 2 (heldSectors > 0 but not war victory): Builds decay after war timer ends and enemy regains territory.
+                    // Incomplete missions or Scenario 1/2 expiration: Restore and remove immediately.
                     com.warfront.mission.site.MissionSiteSnapshotManager.restoreAndRemove(
-                            level, progress.missionInstanceId(), progress.trackedBlockPositions(), progress.missionSiteAnchor());
+                            level, progress.missionInstanceId(), progress.effectiveStructureBlocks(), progress.missionSiteAnchor());
                 }
             }
         }
+
+        // Clear any lingering active mission HUD overlays for players inside/near the ended campaign region
+        double regCenterX = (regionX * 128.0D) + 64.0D;
+        double regCenterZ = (regionZ * 128.0D) + 64.0D;
+        double hudClearDistSq = 256.0D * 256.0D;
+        ActiveMissionHudPayload emptyHud = ActiveMissionHudPayload.empty();
+        for (ServerPlayer player : level.players()) {
+            double dx = player.getX() - regCenterX;
+            double dz = player.getZ() - regCenterZ;
+            if (dx * dx + dz * dz <= hudClearDistSq) {
+                player.connection.send(emptyHud);
+            }
+        }
+        com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(level);
 
         RegionData regions = RegionData.get(level);
         if (regions != null) {
@@ -865,7 +983,14 @@ public final class ActiveCampaignMissionManager {
      */
     public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
         ServerLevel level = event.getServer().overworld();
-        if (level == null || ACTIVE_CAMPAIGN_MISSIONS.isEmpty()) {
+        if (level == null) {
+            return;
+        }
+
+        // Periodic salvage verification (Scenario 3 — must run even when no regional campaign remains active)
+        com.warfront.mission.site.PendingSalvageManager.tick(level);
+
+        if (ACTIVE_CAMPAIGN_MISSIONS.isEmpty()) {
             return;
         }
 
@@ -954,9 +1079,6 @@ public final class ActiveCampaignMissionManager {
                 }
             }
         }
-
-        // Periodic salvage verification (Scenario 3)
-        com.warfront.mission.site.PendingSalvageManager.tick(level);
     }
 
     /**
@@ -1128,6 +1250,36 @@ public final class ActiveCampaignMissionManager {
     }
 
     /**
+     * Hands off surviving tracked entities from a finished, failed, or ended mission to
+     * {@link com.warfront.spawn.MissionEntityTracker} for staggered one-by-one POOF dispersal.
+     */
+    public static void disperseTrackedEntitiesOnCleanup(ServerLevel level, ActiveSubRegionProgress progress) {
+        if (level == null || progress == null) return;
+        long gameTime = level.getGameTime();
+        for (UUID uuid : progress.trackedEntityUuids()) {
+            net.minecraft.world.entity.Entity e = level.getEntity(uuid);
+            if (e != null) {
+                if (e.isAlive()) {
+                    com.warfront.spawn.MissionEntityTracker.markTerminal(
+                            e, progress.missionInstanceId(),
+                            progress.regionX(), progress.regionZ(),
+                            progress.subX(), progress.subZ(),
+                            progress.targetFaction());
+                } else {
+                    com.warfront.spawn.MissionEntityTracker.unregisterMissionMob(uuid);
+                }
+            } else {
+                com.warfront.spawn.MissionEntityTracker.markTerminalUuid(
+                        uuid, progress.missionInstanceId(),
+                        progress.regionX(), progress.regionZ(),
+                        progress.subX(), progress.subZ(),
+                        progress.targetFaction(), gameTime);
+            }
+        }
+        progress.trackedEntityUuids().clear();
+    }
+
+    /**
      * Unified failure handler: Marks mission as failed, cleans up spawned entities/blocks,
      * logs failure message, clears active subregion bit in the campaign mask, and updates HUD/map.
      */
@@ -1198,18 +1350,7 @@ public final class ActiveCampaignMissionManager {
         }
         boolean isDefense = (siege != null && siege.attacker() != Faction.HUMANITY);
 
-        ActiveMissionHudPayload hudUpdate = new ActiveMissionHudPayload(
-                !progress.isCompleted(),
-                regionX, regionZ, subX, subZ,
-                progress.displayName(),
-                progress.objectiveDescription(),
-                progress.currentProgress(),
-                progress.targetProgress(),
-                progress.formatProgressDisplay(),
-                remainingTicks,
-                progress.targetFaction().id(),
-                isDefense
-        );
+        ActiveMissionHudPayload hudUpdate = ActiveMissionHudPayload.fromProgress(progress, remainingTicks, isDefense);
 
         int subCenterBlockX;
         int subCenterBlockZ;

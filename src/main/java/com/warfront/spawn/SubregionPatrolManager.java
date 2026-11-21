@@ -1,6 +1,7 @@
 package com.warfront.spawn;
 
 import com.warfront.Warfront;
+import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.ai.goal.SubregionPatrolGoal;
 import com.warfront.mission.MissionProfile;
 import com.warfront.region.BaseType;
@@ -167,6 +168,8 @@ public final class SubregionPatrolManager {
         private long leashDisengagedUntilGameTime = 0L;
         private boolean wasTargetingLastCheck = false;
         private volatile long bridgeBlacklistUntilGameTime = 0L;
+        private long waypointElapsedMarchTicks = 0L;
+        private long waypointExpectedTicks = PatrolNavigationHelper.MIN_EXPECTED_MARCH_TICKS;
 
         public PatrolSquad(UUID squadId, int regionX, int regionZ, int subX, int subZ, BlockPos initialWaypoint) {
             this.squadId = squadId;
@@ -198,6 +201,45 @@ public final class SubregionPatrolManager {
         public boolean isBridgeBlacklisted(long gameTime) { return gameTime < bridgeBlacklistUntilGameTime; }
         public synchronized void blacklistBridge(long untilGameTime) {
             this.bridgeBlacklistUntilGameTime = Math.max(this.bridgeBlacklistUntilGameTime, untilGameTime);
+        }
+
+        public synchronized void resetWaypointReachTimer(BlockPos fromPos) {
+            this.waypointElapsedMarchTicks = 0L;
+            this.waypointExpectedTicks = PatrolNavigationHelper.computeExpectedMarchTicks(fromPos, currentWaypoint);
+        }
+
+        public synchronized boolean tickStuckReachTimer(ServerLevel level, long gameTime) {
+            if (retired || currentWaypoint == null || holdingGround || homingPlayerUuid != null) {
+                return false;
+            }
+            if (rallyUntilGameTime > 0L && gameTime < rallyUntilGameTime) {
+                return false;
+            }
+            List<Mob> living = getLivingMembers(level);
+            if (living.isEmpty()) {
+                return false;
+            }
+            // Pause timer if squad is actively aggroed or recently engaged in combat
+            if (PatrolNavigationHelper.isAnyMemberAggroedOrInCombat(living)) {
+                return false;
+            }
+            this.waypointElapsedMarchTicks += EVAL_INTERVAL_TICKS;
+            if (this.waypointElapsedMarchTicks < this.waypointExpectedTicks + PatrolNavigationHelper.STUCK_REACH_GRACE_TICKS) {
+                return false;
+            }
+            // Option V2: defer discard while any non-spectator player is within 24m (prevents pop-out or premature drop right before aggro)
+            if (PatrolNavigationHelper.hasPlayerNearAnyMember(level, living)) {
+                return false;
+            }
+            return true;
+        }
+
+        public synchronized void discardMembers(ServerLevel level) {
+            for (Mob mob : getLivingMembers(level)) {
+                mob.discard();
+            }
+            memberUuids.clear();
+            arrivedMembers.clear();
         }
 
         public synchronized boolean claimCooldownRefund() {
@@ -574,9 +616,11 @@ public final class SubregionPatrolManager {
                     holdTicksRemaining = 0;
                     arrivedMembers.clear();
                     lastCentroidRefreshGameTime = Long.MIN_VALUE;
+                    BlockPos prevWaypoint = currentWaypoint;
                     BlockPos nextWaypoint = pickNextBorderWaypoint(level, regionX, regionZ, subX, subZ, currentWaypoint);
                     if (nextWaypoint != null && !nextWaypoint.equals(currentWaypoint)) {
                         currentWaypoint = nextWaypoint;
+                        resetWaypointReachTimer(prevWaypoint);
                         Warfront.LOGGER.info("[PATROL] Squad {} hold complete. Reselected next waypoint: {}", squadId, currentWaypoint);
                     } else {
                         // Waypoint didn't change: perturb destination across subregion to break infinite hold loop
@@ -589,6 +633,7 @@ public final class SubregionPatrolManager {
                         int py = EnemyEncounterSpawner.findDryLandSurfaceY(level, px, pz);
                         if (py != Integer.MIN_VALUE) {
                             currentWaypoint = new BlockPos(px, py, pz);
+                            resetWaypointReachTimer(prevWaypoint);
                             Warfront.LOGGER.info("[PATROL] Squad {} hold complete. Perturbed waypoint across subregion to: {}", squadId, currentWaypoint);
                         }
                     }
@@ -924,12 +969,13 @@ public final class SubregionPatrolManager {
             squads.remove(squad);
         }
         removeSquadMembersFromLookup(squad);
+        boolean forceRefund = "stuck-timeout".equals(reason);
         if (level != null
-                && !squad.wasEngagedInCombat()
+                && (forceRefund || !squad.wasEngagedInCombat())
                 && level.getDifficulty() != Difficulty.PEACEFUL
                 && squad.claimCooldownRefund()) {
             LAST_SPAWN_TIME.remove(subKey);
-            Warfront.LOGGER.debug("[PATROL] Squad {} retired ({}) without combat in Subregion ({}, {} - {}, {}). Cooldown refunded.",
+            Warfront.LOGGER.debug("[PATROL] Squad {} retired ({}) in Subregion ({}, {} - {}, {}). Cooldown refunded.",
                     squad.getSquadId(), reason, squad.getRegionX(), squad.getRegionZ(), squad.getSubX(), squad.getSubZ());
         }
     }
@@ -1043,6 +1089,7 @@ public final class SubregionPatrolManager {
      * after removing only conflicting random stroll goals.
      */
     public static void attachOrRehydratePatrolGoals(Mob mob, PatrolSquad squad, int offsetX, int offsetZ) {
+        PatrolNavigationHelper.ensurePatrolFollowRange(mob);
         mob.goalSelector.getAvailableGoals().removeIf(g ->
                 g.getGoal() instanceof WaterAvoidingRandomStrollGoal
                         || g.getGoal() instanceof RandomStrollGoal);
@@ -1293,6 +1340,11 @@ public final class SubregionPatrolManager {
                             squad.getUnloadedSinceGameTime() >= 0L ? "unloaded-expired" : "empty");
                     continue;
                 }
+                if (squad.tickStuckReachTimer(level, gameTime)) {
+                    squad.discardMembers(level);
+                    retireSquad(level, subKey, squad, "stuck-timeout");
+                    continue;
+                }
                 squad.refreshCohesionState(level, gameTime);
                 squad.enforceChaseLeash(level, gameTime);
                 squad.tickHoldTimer(level);
@@ -1415,6 +1467,10 @@ public final class SubregionPatrolManager {
                 if (progress.missionType() == com.warfront.mission.MissionType.KILL_COUNT) {
                     maxSquads = 3;
                     cooldownTicks = 45L * 20L; // 45 seconds = 900 ticks
+                } else if (progress.missionType() == com.warfront.mission.MissionType.MOUNTAIN_BEACON_BASTION
+                        && progress.secondaryCurrentProgress() < 1) {
+                    maxSquads = 2;
+                    cooldownTicks = 60L * 20L; // 90s / 1.5 = 60 seconds = 1200 ticks while Flood Light broadcasts
                 } else {
                     maxSquads = 2;
                     cooldownTicks = 90L * 20L; // 90 seconds = 1800 ticks
@@ -1645,6 +1701,7 @@ public final class SubregionPatrolManager {
         long subKey = makeSubKey(rx, rz, sx, sz);
         UUID squadId = UUID.randomUUID();
         PatrolSquad squad = new PatrolSquad(squadId, rx, rz, sx, sz, destBorder);
+        squad.resetWaypointReachTimer(spawnBorder);
         // Pre-register squad BEFORE addFreshEntity so synchronous EntityJoinLevelEvent sees an active record
         ACTIVE_PATROLS.computeIfAbsent(subKey, k -> new CopyOnWriteArrayList<>()).add(squad);
         SQUAD_BY_ID.put(squadId, squad);
@@ -1755,6 +1812,9 @@ public final class SubregionPatrolManager {
             return false;
         }
         if (!level.getFluidState(feet).isEmpty() || !level.getFluidState(head).isEmpty()) {
+            return false;
+        }
+        if (PatrolNavigationHelper.hasNonFoliageRoofOverhead(level, x, y, z)) {
             return false;
         }
 

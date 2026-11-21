@@ -199,19 +199,7 @@ public final class AIAttackManager {
 
                         if (heldSectors >= dominoThreshold && allMandatoryCompleted) {
                             // Full domino collapse threshold reached AND mandatory base missions completed -> Scenario 3 War Victory!
-                            BaseType prevBaseType = targetRegion.baseType();
-                            regions.claim(level, trx, trz, Faction.HUMANITY, 20.0F, 20.0F, BaseType.NONE, attackerPfId);
-                            com.warfront.mission.ActiveCampaignMissionManager.endCampaignWithScenario(level, trx, trz, heldSectors, dominoThreshold, allMandatoryCompleted);
-                            if (prevBaseType == BaseType.MEGA_BASE) {
-                                regions.addLog(level, String.format("§6§l[INTEL] CITADEL BREACHED: Mega Base at (%d, %d) captured! Central command aura destroyed.", trx, trz));
-                            } else if (prevBaseType == BaseType.HEADQUARTERS) {
-                                regions.addLog(level, String.format("§e[Intel] Headquarters neutralized at (%d, %d)! Regional command aura collapsed (-15%% Resistance/Stability in cardinal sectors).", trx, trz));
-                            } else if (prevBaseType == BaseType.OUTPOST) {
-                                regions.addLog(level, String.format("§e[Intel] Outpost demolished at (%d, %d)! Forward garrison aura collapsed (-10%% Resistance/Stability in 3x3).", trx, trz));
-                            }
-                            String outcome = String.format("§aCampaign victory: Region (%d, %d) captured for Humanity!", trx, trz);
-                            regions.addLog(level, outcome);
-                            Warfront.LOGGER.info("Campaign expired with victory: Region ({}, {}) captured.", trx, trz);
+                            regions.collapseRegionForHumanity(level, trx, trz, attackerPfId, true);
                         } else if (heldSectors > 0) {
                             // Partial victory (Scenario 2): Player won subregions but not war -> salvaged until timer end -> builds decay after timer ends
                             com.warfront.mission.ActiveCampaignMissionManager.endCampaignWithScenario(level, trx, trz, heldSectors, dominoThreshold, allMandatoryCompleted);

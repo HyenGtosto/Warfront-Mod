@@ -58,6 +58,12 @@ public class SubregionPatrolGoal extends Goal {
     private double lastProgressCheckX = Double.NaN;
     private double lastProgressCheckZ = Double.NaN;
     private BlockPos lastKnownWaypoint = null;
+    private BlockPos activeDetourPos = null;
+    private long detourExpiryTick = 0L;
+    private int flankRetryCount = 0;
+    private int flankSideSign = 1;
+    private double stallAnchorX = Double.NaN;
+    private double stallAnchorZ = Double.NaN;
 
     public SubregionPatrolGoal(Mob mob, SubregionPatrolManager.PatrolSquad squad, int offsetX, int offsetZ) {
         this.mob = mob;
@@ -124,6 +130,14 @@ public class SubregionPatrolGoal extends Goal {
         lastProgressCheckZ = Double.NaN;
     }
 
+    private void clearDetourState() {
+        activeDetourPos = null;
+        detourExpiryTick = 0L;
+        flankRetryCount = 0;
+        stallAnchorX = Double.NaN;
+        stallAnchorZ = Double.NaN;
+    }
+
     @Override
     public void stop() {
         if (mob.getTarget() != null && mob.getTarget().isAlive()) {
@@ -148,6 +162,7 @@ public class SubregionPatrolGoal extends Goal {
             lastKnownWaypoint = waypoint;
             repathCooldownTicks = 0;
             resetNavTracking();
+            clearDetourState();
             mob.getNavigation().stop();
         }
 
@@ -271,11 +286,13 @@ public class SubregionPatrolGoal extends Goal {
         if (squad.isHoldingGround()) {
             wasWaitingForSquad = false;
             lastPacingMultiplier = 1.0D;
+            clearDetourState();
             // Phase: Holding ground for 15 seconds (300 ticks)
-            if (distSq > 25.0D) {
-                // Return to formation post if drifted
-                int targetY = mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, targetX, targetZ);
-                mob.getNavigation().moveTo(targetX + 0.5D, targetY, targetZ + 0.5D, getNormalizedSpeed(mob.isInWater(), 1.10D));
+            if (distSq > 25.0D && mob.level() instanceof ServerLevel holdSl) {
+                // Return to formation post if drifted (snapped onto safe walkable ground, never trees/walls)
+                BlockPos safePost = PatrolNavigationHelper.resolveSafeWalkTarget(holdSl, targetX, targetZ, waypoint.getY(), 4, null);
+                BlockPos moveTarget = safePost != null ? safePost : waypoint;
+                mob.getNavigation().moveTo(moveTarget.getX() + 0.5D, moveTarget.getY(), moveTarget.getZ() + 0.5D, getNormalizedSpeed(mob.isInWater(), 1.10D));
             } else {
                 mob.getNavigation().stop();
                 lookAroundIdly();
@@ -361,6 +378,31 @@ public class SubregionPatrolGoal extends Goal {
                 lastApproachDistSq = Double.MAX_VALUE;
             }
 
+            // Expire/complete active detour once reached or timed out
+            if (activeDetourPos != null) {
+                double detourDistSq = mob.distanceToSqr(activeDetourPos.getX() + 0.5D, activeDetourPos.getY(), activeDetourPos.getZ() + 0.5D);
+                if (crossingBridge || gameTime >= detourExpiryTick || detourDistSq <= 9.0D) {
+                    activeDetourPos = null;
+                    repathCooldownTicks = 0;
+                    resetNavTracking();
+                } else {
+                    navDestX = activeDetourPos.getX();
+                    navDestY = activeDetourPos.getY();
+                    navDestZ = activeDetourPos.getZ();
+                }
+            }
+
+            // Reset flanking escalation once mob makes clear forward progress past a stall origin
+            if (flankRetryCount > 0 && !Double.isNaN(stallAnchorX)) {
+                double pDx = mob.getX() - stallAnchorX;
+                double pDz = mob.getZ() - stallAnchorZ;
+                if ((pDx * pDx + pDz * pDz) >= 64.0D && activeDetourPos == null) {
+                    flankRetryCount = 0;
+                    stallAnchorX = Double.NaN;
+                    stallAnchorZ = Double.NaN;
+                }
+            }
+
             if (repathCooldownTicks > 0) {
                 repathCooldownTicks--;
             }
@@ -389,7 +431,7 @@ public class SubregionPatrolGoal extends Goal {
 
             // Detect genuine stall on an active path without interrupting smooth walkers
             boolean stalledOnPath = false;
-            if (hasActivePath && !destShifted) {
+            if ((hasActivePath || (activeDetourPos != null)) && !destShifted) {
                 if (Double.isNaN(lastProgressCheckX)) {
                     lastProgressCheckX = mob.getX();
                     lastProgressCheckZ = mob.getZ();
@@ -410,13 +452,58 @@ public class SubregionPatrolGoal extends Goal {
                 lastProgressCheckZ = Double.NaN;
             }
 
-            // Seamlessly extend 20-block incremental legs <=6m before reaching current path target
+            // Seamlessly extend 40-block incremental legs <=6m before reaching current path target
             boolean nearLegEnd = false;
             if (hasActivePath && !destShifted && repathCooldownTicks <= 0) {
                 BlockPos pathTarget = currentPath.getTarget();
                 double distToPathEndSq = mob.distanceToSqr(pathTarget.getX() + 0.5D, mob.getY(), pathTarget.getZ() + 0.5D);
                 double distToNavDestSq = mob.distanceToSqr(navDestX + 0.5D, mob.getY(), navDestZ + 0.5D);
                 nearLegEnd = distToPathEndSq <= PATH_EXTENSION_TRIGGER_DIST_SQ && distToNavDestSq > 64.0D;
+            }
+
+            boolean hasAttemptedPath = (lastNavDestX != Integer.MIN_VALUE) && !destShifted;
+            boolean pathUnreachable = hasAttemptedPath && !hasActivePath && repathCooldownTicks <= 0
+                    && currentPath != null && !currentPath.canReach();
+            boolean blockedOnObstacle = !crossingBridge && distSq > 25.0D && (stalledOnPath || pathUnreachable);
+
+            if (blockedOnObstacle) {
+                if (Double.isNaN(stallAnchorX)) {
+                    stallAnchorX = mob.getX();
+                    stallAnchorZ = mob.getZ();
+                }
+                BlockPos detour = null;
+                if (inWater || !mob.level().getFluidState(mob.blockPosition()).isEmpty()) {
+                    detour = PatrolNavigationHelper.findBankEscapeTarget(mob, 10, null);
+                }
+                if (detour == null) {
+                    int radius = switch (flankRetryCount % 3) {
+                        case 0 -> 8;
+                        case 1 -> 16;
+                        default -> 24;
+                    };
+                    BlockPos goalTarget = new BlockPos(targetX, waypoint.getY(), targetZ);
+                    detour = PatrolNavigationHelper.findEscalatingFlankTarget(mob, goalTarget, radius, flankSideSign, null);
+                    flankSideSign = -flankSideSign;
+                }
+                if (detour == null && flankRetryCount >= 3 && !Double.isNaN(squad.getCentroidX())
+                        && mob.level() instanceof ServerLevel sl) {
+                    detour = PatrolNavigationHelper.resolveSafeWalkTarget(
+                            sl, (int) Math.round(squad.getCentroidX()), (int) Math.round(squad.getCentroidZ()),
+                            mob.getBlockY(), 4, null);
+                }
+                flankRetryCount++;
+                if (detour != null) {
+                    activeDetourPos = detour;
+                    detourExpiryTick = gameTime + 120L; // 6s max detour leg
+                    navDestX = detour.getX();
+                    navDestY = detour.getY();
+                    navDestZ = detour.getZ();
+                    destShifted = true;
+                    repathCooldownTicks = 0;
+                    marchProgressTicks = 0;
+                    lastProgressCheckX = Double.NaN;
+                    lastProgressCheckZ = Double.NaN;
+                }
             }
 
             boolean shouldRepath = !hasActivePath || destShifted || nearLegEnd || stalledOnPath
@@ -488,23 +575,42 @@ public class SubregionPatrolGoal extends Goal {
         lastWaterState = inWater;
         lastPacingMultiplier = pacingMultiplier;
 
-        int targetY;
-        if (dist <= 24.0D) {
-            targetY = (destY != -1) ? destY : mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, destX, destZ);
-            mob.getNavigation().moveTo(destX + 0.5D, targetY, destZ + 0.5D, speed);
+        int rawX;
+        int rawZ;
+        if (dist <= PatrolNavigationHelper.LOOKAHEAD_DIRECT_DIST || destY != -1) {
+            rawX = destX;
+            rawZ = destZ;
         } else {
-            // Incremental step toward long-distance destination
+            // 40-block lookahead step lets A* see past 15-block spruce walls and cave channels in one pass
             double ux = dx / dist;
             double uz = dz / dist;
-            int stepX = (int) Math.round(mob.getX() + ux * 20.0D);
-            int stepZ = (int) Math.round(mob.getZ() + uz * 20.0D);
-            targetY = (destY != -1) ? destY : mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, stepX, stepZ);
-            mob.getNavigation().moveTo(stepX + 0.5D, targetY, stepZ + 0.5D, speed);
+            rawX = (int) Math.round(mob.getX() + ux * PatrolNavigationHelper.LOOKAHEAD_STEP_BLOCKS);
+            rawZ = (int) Math.round(mob.getZ() + uz * PatrolNavigationHelper.LOOKAHEAD_STEP_BLOCKS);
         }
+
+        int finalX = rawX;
+        int targetY = destY;
+        int finalZ = rawZ;
+        if (destY == -1) {
+            if (mob.level() instanceof ServerLevel sl) {
+                BlockPos safePos = PatrolNavigationHelper.resolveSafeWalkTarget(sl, rawX, rawZ, mob.getBlockY(), 5, null);
+                if (safePos != null) {
+                    finalX = safePos.getX();
+                    targetY = safePos.getY();
+                    finalZ = safePos.getZ();
+                } else {
+                    targetY = mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, rawX, rawZ);
+                }
+            } else {
+                targetY = mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, rawX, rawZ);
+            }
+        }
+
+        mob.getNavigation().moveTo(finalX + 0.5D, targetY, finalZ + 0.5D, speed);
 
         // Anti-stall fallback in water: if ground navigation drops path or is done, directly drive move control
         if (inWater && (mob.getNavigation().isDone() || !mob.getNavigation().isInProgress())) {
-            mob.getMoveControl().setWantedPosition(destX + 0.5D, targetY, destZ + 0.5D, speed);
+            mob.getMoveControl().setWantedPosition(finalX + 0.5D, targetY, finalZ + 0.5D, speed);
         }
     }
 }

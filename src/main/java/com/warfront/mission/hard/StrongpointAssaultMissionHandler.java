@@ -128,8 +128,8 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
         RegionData regions = RegionData.get(level);
         long missionSeed = (regions != null) ? regions.calculateMissionSeed(regionX, regionZ) : 0L;
 
-        // 1. Resolve deterministic dry-land anchor
-        BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, missionSeed);
+        // 1. Resolve deterministic dry-land anchor validating full 20x20 footprint
+        BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, missionSeed, 20, 20);
         progress.setMissionSiteAnchor(anchor);
 
         MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
@@ -348,13 +348,6 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             SalvageMachineryBlock.disarm(level, data.vaultPos);
         }
 
-        for (UUID uuid : progress.trackedEntityUuids()) {
-            Entity ent = level.getEntity(uuid);
-            if (ent != null && ent.isAlive()) {
-                ent.discard();
-            }
-            MissionEntityTracker.unregisterMissionMob(uuid);
-        }
-        progress.trackedEntityUuids().clear();
+        ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
     }
 }

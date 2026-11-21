@@ -37,6 +37,7 @@ public final class RegionMapScreen extends Screen {
     private Button defendAreaButton;
     private Button cancelAttackButton;
     private Button confirmCampaignButton;
+    private Button collapseRegionButton;
     private Button mapTabButton;
     private Button logsTabButton;
     private Button factionTabButton;
@@ -103,6 +104,9 @@ public final class RegionMapScreen extends Screen {
 
     public void selectRegion(RegionDetailsPayload payload) {
         state.selectRegion(payload);
+        if (state.consumeVisualStateChanged()) {
+            renderer.markTextureDirty();
+        }
         updateActionButtons();
     }
 
@@ -193,6 +197,9 @@ public final class RegionMapScreen extends Screen {
                 && current.regionZ() == subPos.regionZ();
 
         if (!isSameRegion) {
+            state.clearStagedRegion();
+            state.resetSubRegionToggles();
+            state.setCampaignConfirmed(false);
             state.setSelectedRegion(null);
             updateActionButtons();
         }
@@ -316,10 +323,10 @@ public final class RegionMapScreen extends Screen {
                 .build());
         defendAreaButton.visible = false;
 
-        // 1×4 vertical stack of square buttons (width == height) fitting horizontally across the panel
+        // 1×4 vertical stack of square buttons leaving room for Confirm + Collapse/Cancel rows underneath
         int btnGap = 4;
         int availableH = viewport.mapSize() - 4;
-        int maxStackBtnH = Math.max(20, (availableH - btnHeight - 5 * btnGap) / 4);
+        int maxStackBtnH = Math.max(18, (availableH - (btnHeight * 2) - 6 * btnGap) / 4);
         int btnSize = Math.min(rightWidth, maxStackBtnH);
 
         for (int i = 0; i < 4; i++) {
@@ -334,7 +341,7 @@ public final class RegionMapScreen extends Screen {
             subRegionMissionButtons[i].visible = false;
         }
 
-        // Unchanged confirm campaign button fitting below the 4th button
+        // Confirm campaign button below the 4 subregion buttons
         int confirmY = top + 4 * (btnSize + btnGap) + btnGap;
         confirmCampaignButton = addRenderableWidget(Button.builder(
                 Component.translatable("screen.warfront.action.confirm_campaign"),
@@ -349,6 +356,12 @@ public final class RegionMapScreen extends Screen {
                 .bounds(rightLeft, cancelY, rightWidth, btnHeight)
                 .build());
         cancelAttackButton.visible = false;
+
+        collapseRegionButton = addRenderableWidget(Button.builder(Component.translatable("screen.warfront.action.collapse_region"),
+                b -> onCollapseRegion())
+                .bounds(rightLeft, cancelY, rightWidth, btnHeight)
+                .build());
+        collapseRegionButton.visible = false;
 
         int tabY = viewport.frameTop() + 3;
         int tabWidth = Math.clamp((int) (viewport.frameWidth() * 0.12D), 60, 90);
@@ -466,10 +479,11 @@ public final class RegionMapScreen extends Screen {
         SelectedRegion selectedRegion = state.getSelectedRegion();
 
         if (!state.hasIntel() || !state.getViewType().canLaunchAttacks() || !isMapView || selectedRegion == null || (state.getViewType().hasFogOfWar() && !selectedRegion.isVisited())) {
-            if (launchAttackButton != null) launchAttackButton.visible = false;
+            if (launchAttackButton != null) { launchAttackButton.visible = false; launchAttackButton.setTooltip(null); }
             if (defendAreaButton != null) defendAreaButton.visible = false;
             if (cancelAttackButton != null) cancelAttackButton.visible = false;
-            if (confirmCampaignButton != null) confirmCampaignButton.visible = false;
+            if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
+            if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
             for (int i = 0; i < 4; i++) {
                 if (subRegionMissionButtons[i] != null) subRegionMissionButtons[i].visible = false;
             }
@@ -479,9 +493,10 @@ public final class RegionMapScreen extends Screen {
         boolean inFaction = com.warfront.client.faction.FactionClientState.get().isInFaction();
 
         if (selectedRegion.isFieldBattle()) {
-            if (launchAttackButton != null) launchAttackButton.visible = false;
+            if (launchAttackButton != null) { launchAttackButton.visible = false; launchAttackButton.setTooltip(null); }
             if (defendAreaButton != null) defendAreaButton.visible = false;
-            if (confirmCampaignButton != null) confirmCampaignButton.visible = false;
+            if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
+            if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
 
             if (subRegionMissionButtons[0] != null) {
                 subRegionMissionButtons[0].visible = true;
@@ -513,7 +528,8 @@ public final class RegionMapScreen extends Screen {
             }
             if (defendAreaButton != null) defendAreaButton.visible = false;
             if (cancelAttackButton != null) cancelAttackButton.visible = false;
-            if (confirmCampaignButton != null) confirmCampaignButton.visible = false;
+            if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
+            if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
             for (int i = 0; i < 4; i++) {
                 if (subRegionMissionButtons[i] != null) subRegionMissionButtons[i].visible = false;
             }
@@ -522,8 +538,9 @@ public final class RegionMapScreen extends Screen {
             return;
         }
 
-        long regKey = net.minecraft.world.level.ChunkPos.asLong(selectedRegion.regionX(), selectedRegion.regionZ());
-        boolean isActivated = isDefense || state.getActivatedRegions().contains(regKey) || selectedRegion.underSiege();
+        boolean isActivated = isDefense
+                || state.isRegionLocallyStaged(selectedRegion.regionX(), selectedRegion.regionZ())
+                || selectedRegion.underSiege();
 
         if (!isActivated) {
             launchAttackButton.visible = isAttack;
@@ -540,12 +557,14 @@ public final class RegionMapScreen extends Screen {
             }
             defendAreaButton.visible = false;
             if (cancelAttackButton != null) cancelAttackButton.visible = false;
-            if (confirmCampaignButton != null) confirmCampaignButton.visible = false;
+            if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
+            if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
             for (int i = 0; i < 4; i++) {
                 if (subRegionMissionButtons[i] != null) subRegionMissionButtons[i].visible = false;
             }
         } else {
             launchAttackButton.visible = false;
+            launchAttackButton.setTooltip(null);
             defendAreaButton.visible = false;
 
             Faction enemyFaction = isDefense ? selectedRegion.attacker() : selectedRegion.owner();
@@ -598,11 +617,17 @@ public final class RegionMapScreen extends Screen {
                 }
             }
 
+            int launchableMask = isArmyRegion
+                    ? (selectedRegion.underSiege() ? 0 : 0xF)
+                    : (isDefense
+                        ? (0xF & ~selectedRegion.existingSiegeMask())
+                        : (selectedRegion.reachableMask() & ~selectedRegion.conqueredMask() & ~selectedRegion.existingSiegeMask()));
+
             if (confirmCampaignButton != null) {
                 confirmCampaignButton.visible = true;
-                boolean canConfirm = inFaction;
+                boolean canConfirm = inFaction && launchableMask != 0;
                 if (!isDefense) {
-                    canConfirm = inFaction && selectedRegion.regionReachable() && selectedRegion.playerInFactionRegion();
+                    canConfirm = canConfirm && selectedRegion.regionReachable() && selectedRegion.playerInFactionRegion();
                 }
                 confirmCampaignButton.active = canConfirm;
                 if (!inFaction) {
@@ -611,6 +636,8 @@ public final class RegionMapScreen extends Screen {
                     confirmCampaignButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.warfront.tooltip.must_own_bordering")));
                 } else if (!isDefense && !selectedRegion.playerInFactionRegion()) {
                     confirmCampaignButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.warfront.tooltip.must_be_in_allied")));
+                } else if (launchableMask == 0) {
+                    confirmCampaignButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.warfront.tooltip.no_remaining_missions")));
                 } else {
                     confirmCampaignButton.setTooltip(null);
                 }
@@ -621,8 +648,17 @@ public final class RegionMapScreen extends Screen {
                 }
             }
 
+            boolean showCollapse = !isDefense && isAttacker && selectedRegion.underSiege() && selectedRegion.readyToCollapse();
+            if (collapseRegionButton != null) {
+                collapseRegionButton.visible = showCollapse;
+                collapseRegionButton.active = showCollapse && inFaction;
+                collapseRegionButton.setTooltip(showCollapse
+                        ? net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.warfront.tooltip.collapse_region"))
+                        : null);
+            }
+
             if (cancelAttackButton != null) {
-                cancelAttackButton.visible = selectedRegion.underSiege() && isDefense;
+                cancelAttackButton.visible = !showCollapse && selectedRegion.underSiege() && isDefense;
                 cancelAttackButton.active = inFaction;
                 if (isDefense) {
                     cancelAttackButton.setMessage(Component.translatable("screen.warfront.action.cancel_defense"));
@@ -659,8 +695,7 @@ public final class RegionMapScreen extends Screen {
             }
 
             if (selectedRegion.owner() != Faction.HUMANITY && selectedRegion.owner() != Faction.UNCLAIMED) {
-                long regKey = net.minecraft.world.level.ChunkPos.asLong(selectedRegion.regionX(), selectedRegion.regionZ());
-                state.getActivatedRegions().add(regKey);
+                state.stageRegionForAttack(selectedRegion.regionX(), selectedRegion.regionZ());
                 state.setCampaignConfirmed(false);
 
                 // Generate and cache missions for this region (no-op on repeated clicks)
@@ -682,19 +717,36 @@ public final class RegionMapScreen extends Screen {
         }
     }
 
+    private void onCollapseRegion() {
+        SelectedRegion selectedRegion = state.getSelectedRegion();
+        if (selectedRegion == null || !selectedRegion.underSiege() || !selectedRegion.readyToCollapse()) {
+            return;
+        }
+        PacketDistributor.sendToServer(new com.warfront.network.CollapseRegionPayload(
+                selectedRegion.regionX(), selectedRegion.regionZ()));
+        state.clearStagedRegion();
+        state.resetSubRegionToggles();
+        state.setCampaignConfirmed(false);
+        state.clearConfirmedSubMask(selectedRegion.regionX(), selectedRegion.regionZ());
+        if (collapseRegionButton != null) {
+            collapseRegionButton.active = false;
+        }
+        renderer.markTextureDirty();
+        PacketDistributor.sendToServer(new RequestRegionDetailsPayload(
+                selectedRegion.regionX(), selectedRegion.regionZ(),
+                selectedRegion.subX(), selectedRegion.subZ(), state.getViewType()));
+    }
+
     private void onCancelAttack() {
         SelectedRegion selectedRegion = state.getSelectedRegion();
         if (selectedRegion != null && selectedRegion.underSiege()) {
             PacketDistributor.sendToServer(new com.warfront.network.CancelAttackPayload(
                     selectedRegion.regionX(), selectedRegion.regionZ(),
                     selectedRegion.subX(), selectedRegion.subZ(), state.getViewType()));
-            long regKey = net.minecraft.world.level.ChunkPos.asLong(selectedRegion.regionX(), selectedRegion.regionZ());
-            state.getActivatedRegions().remove(regKey);
+            state.clearStagedRegion();
             state.setCampaignConfirmed(false);
             state.clearConfirmedSubMask(selectedRegion.regionX(), selectedRegion.regionZ());
-            for (int i = 0; i < 4; i++) {
-                state.setSubRegionMissionToggled(i, false);
-            }
+            state.resetSubRegionToggles();
             updateActionButtons();
             renderer.markTextureDirty();
         }
@@ -746,11 +798,10 @@ public final class RegionMapScreen extends Screen {
                 selectedRegion.regionX(), selectedRegion.regionZ(), selectedRegion.subX(), selectedRegion.subZ(), subMask));
 
         // Mark confirmed on client state so green borders activate immediately
+        state.clearStagedRegion();
         state.setCampaignConfirmed(true);
         state.setConfirmedSubMask(selectedRegion.regionX(), selectedRegion.regionZ(), subMask);
-        for (int i = 0; i < 4; i++) {
-            state.setSubRegionMissionToggled(i, false);
-        }
+        state.resetSubRegionToggles();
 
         updateActionButtons();
         renderer.markTextureDirty();
@@ -763,11 +814,7 @@ public final class RegionMapScreen extends Screen {
     private void onDefendArea() {
         SelectedRegion selectedRegion = state.getSelectedRegion();
         if (selectedRegion != null && selectedRegion.underSiege()) {
-            long regKey = net.minecraft.world.level.ChunkPos.asLong(selectedRegion.regionX(), selectedRegion.regionZ());
-            state.getActivatedRegions().add(regKey);
-            for (int i = 0; i < 4; i++) {
-                state.setSubRegionMissionToggled(i, false);
-            }
+            state.resetSubRegionToggles();
             updateActionButtons();
         }
     }
@@ -780,8 +827,7 @@ public final class RegionMapScreen extends Screen {
     private void renderSubRegionButtonBorders(GuiGraphics graphics) {
         SelectedRegion sel = state.getSelectedRegion();
         if (sel == null) return;
-        long regKey = net.minecraft.world.level.ChunkPos.asLong(sel.regionX(), sel.regionZ());
-        boolean isActivated = state.getActivatedRegions().contains(regKey) || sel.underSiege();
+        boolean isActivated = state.isRegionLocallyStaged(sel.regionX(), sel.regionZ()) || sel.underSiege();
         if (!isActivated) return;
 
         boolean isDefense = isDefense(sel);

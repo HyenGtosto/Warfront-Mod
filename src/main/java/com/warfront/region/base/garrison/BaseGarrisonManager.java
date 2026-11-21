@@ -241,22 +241,30 @@ public final class BaseGarrisonManager {
                 continue;
             }
 
+            boolean enlistInProgress = !isKeepMission;
+            BlockPos spawnPos = def.getSlotSpawnPos(level, anchor, slot.slotIndex());
             UUID uuid = slot.getEntityUuid();
             Entity existing = (uuid != null) ? level.getEntity(uuid) : null;
 
             if (existing instanceof Mob living && living.isAlive()) {
                 // Living mob: heal to full HP and enlist without re-spawning
                 living.setHealth(living.getMaxHealth());
-                enlistMobIntoMission(living, instanceId, rx, rz, sx, sz, progress);
+                enlistMobIntoMission(living, instanceId, rx, rz, sx, sz, progress, enlistInProgress);
                 slot.setRespawnGameTime(-1L);
                 livingEnlisted++;
-            } else {
+            } else if (uuid != null && (spawnPos == null || !level.hasChunkAt(spawnPos))) {
+                // Unloaded chunk: preserve existing UUID so EntityJoinLevelEvent rehydrates it when loaded
+                slot.setRespawnGameTime(-1L);
+                if (enlistInProgress) {
+                    progress.trackedEntityUuids().add(uuid);
+                }
+            } else if (spawnPos == null || level.hasChunkAt(spawnPos)) {
                 // Dead or missing mob: instant respawn on mission start
                 Mob freshMob = def.spawnSlot(level, anchor, slot.slotIndex());
                 if (freshMob != null) {
                     tagGarrisonMob(freshMob, rx, rz, slot.slotIndex(), slot.roleId(), state.faction());
                     level.addFreshEntity(freshMob);
-                    enlistMobIntoMission(freshMob, instanceId, rx, rz, sx, sz, progress);
+                    enlistMobIntoMission(freshMob, instanceId, rx, rz, sx, sz, progress, enlistInProgress);
                     slot.setEntityUuid(freshMob.getUUID());
                     slot.setRespawnGameTime(-1L);
                     instantRespawned++;
@@ -407,6 +415,7 @@ public final class BaseGarrisonManager {
 
         CompoundTag data = mob.getPersistentData();
         data.putBoolean("warfront_garrison", true);
+        data.putBoolean("preventActiveDespawn", true);
         data.putInt("garrisonRegionX", rx);
         data.putInt("garrisonRegionZ", rz);
         data.putInt("garrisonSlotIndex", slotIndex);
@@ -418,11 +427,13 @@ public final class BaseGarrisonManager {
             Mob mob,
             UUID instanceId,
             int rx, int rz, int sx, int sz,
-            ActiveCampaignMissionManager.ActiveSubRegionProgress progress
+            ActiveCampaignMissionManager.ActiveSubRegionProgress progress,
+            boolean trackInMissionProgress
     ) {
         mob.addTag("warfront_mission");
         CompoundTag data = mob.getPersistentData();
         data.putBoolean("isMissionMob", true);
+        data.putBoolean("preventActiveDespawn", true);
         data.putUUID("missionInstanceId", instanceId);
         data.putInt("originRegionX", rx);
         data.putInt("originRegionZ", rz);
@@ -430,7 +441,9 @@ public final class BaseGarrisonManager {
         data.putInt("originSubZ", sz);
         data.putInt("faction", progress.targetFaction().id());
 
-        MissionEntityTracker.registerMissionMob(mob, instanceId, rx, rz, sx, sz, progress.targetFaction());
-        progress.trackedEntityUuids().add(mob.getUUID());
+        // Persistent base garrison entities are governed by BaseGarrisonManager, never wave-culling MissionEntityTracker
+        if (trackInMissionProgress) {
+            progress.trackedEntityUuids().add(mob.getUUID());
+        }
     }
 }

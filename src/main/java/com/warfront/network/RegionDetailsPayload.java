@@ -36,8 +36,39 @@ public record RegionDetailsPayload(
         int subElevationsPacked,
         boolean hasArmy,
         int armyOrdinalIndex,
-        int armyEpithetIndex
+        int armyEpithetIndex,
+        boolean readyToCollapse
 ) implements CustomPacketPayload {
+
+    public RegionDetailsPayload(
+            int regionX, int regionZ, int subX, int subZ,
+            int factionId, float stability, float resistance,
+            int baseTypeId, boolean underSiege, boolean isVisited,
+            long remainingSiegeTicks, int dominoThreshold,
+            int reachableMask, boolean regionReachable,
+            int existingSiegeMask, int conqueredMask,
+            int attackerFactionId,
+            boolean isAwaitingReinforcements,
+            long reinforcementRemainingTicks,
+            boolean isEncircled,
+            BlockPos baseAnchor,
+            long missionSeed,
+            long baseSeed,
+            String playerFactionName,
+            String attackerFactionName,
+            boolean isFieldBattle,
+            float attackerProgress,
+            float defenderProgress,
+            boolean playerInFactionRegion,
+            String terrainName,
+            int subTerrainsPacked,
+            int subElevationsPacked,
+            boolean hasArmy,
+            int armyOrdinalIndex,
+            int armyEpithetIndex
+    ) {
+        this(regionX, regionZ, subX, subZ, factionId, stability, resistance, baseTypeId, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attackerFactionId, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, false);
+    }
 
     public RegionDetailsPayload(
             int regionX, int regionZ, int subX, int subZ,
@@ -206,6 +237,7 @@ public record RegionDetailsPayload(
             boolean hasArmy = ByteBufCodecs.BOOL.decode(buf);
             int armyOrdinalIndex = ByteBufCodecs.VAR_INT.decode(buf);
             int armyEpithetIndex = ByteBufCodecs.VAR_INT.decode(buf);
+            boolean readyToCollapse = ByteBufCodecs.BOOL.decode(buf);
 
             return new RegionDetailsPayload(
                     rx, rz, sx, sz,
@@ -232,7 +264,8 @@ public record RegionDetailsPayload(
                     subElevationsPacked,
                     hasArmy,
                     armyOrdinalIndex,
-                    armyEpithetIndex
+                    armyEpithetIndex,
+                    readyToCollapse
             );
         }
 
@@ -278,6 +311,7 @@ public record RegionDetailsPayload(
             ByteBufCodecs.BOOL.encode(buf, payload.hasArmy());
             ByteBufCodecs.VAR_INT.encode(buf, payload.armyOrdinalIndex());
             ByteBufCodecs.VAR_INT.encode(buf, payload.armyEpithetIndex());
+            ByteBufCodecs.BOOL.encode(buf, payload.readyToCollapse());
         }
     };
 

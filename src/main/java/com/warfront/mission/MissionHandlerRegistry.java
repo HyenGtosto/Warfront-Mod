@@ -47,7 +47,7 @@ public final class MissionHandlerRegistry {
 
         // Biome-Specific Mission Handlers (Highlands, Woodlands, Wetlands, Arid, Plains, Arctic)
         HANDLERS.put(MissionType.MOUNTAIN_LOOKOUT_POST, MountainMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.MOUNTAIN_PASS_BARRICADE, MountainMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.MOUNTAIN_RIDGE_CAMP, MountainMissionsHandler.getInstance());
         HANDLERS.put(MissionType.MOUNTAIN_BEACON_BASTION, MountainMissionsHandler.getInstance());
         HANDLERS.put(MissionType.MOUNTAIN_RIDGE_BATTERY, MountainMissionsHandler.getInstance());
 

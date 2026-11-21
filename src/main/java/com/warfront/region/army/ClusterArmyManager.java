@@ -203,10 +203,12 @@ public final class ClusterArmyManager {
         int megaX = Integer.MIN_VALUE;
         int megaZ = Integer.MIN_VALUE;
 
+        RegionData regions = (level != null) ? RegionData.get(level) : null;
         for (int[] offset : CARDINAL_OFFSETS) {
             int nx = hqRX + offset[0];
             int nz = hqRZ + offset[1];
-            RegionData.RegionState rawState = generator.generateRawRegionState(level, seed, nx, nz);
+            RegionData.RegionState saved = (regions != null) ? regions.getSavedRegionState(nx, nz) : null;
+            RegionData.RegionState rawState = (saved != null) ? saved : generator.generateRawRegionState(level, seed, nx, nz);
             if (rawState.owner() == faction && rawState.baseType() == BaseType.MEGA_BASE) {
                 megaX = nx;
                 megaZ = nz;

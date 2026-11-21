@@ -283,7 +283,7 @@ public final class TerrainSpawnDoctrine {
             }
 
             // --- Biome-Specific Tactical Missions (Highlands, Woodlands, Wetlands, Arid, Plains, Arctic) ---
-            case MOUNTAIN_LOOKOUT_POST, MOUNTAIN_PASS_BARRICADE, MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY -> {
+            case MOUNTAIN_LOOKOUT_POST, MOUNTAIN_RIDGE_CAMP, MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY -> {
                 terrainMult = (terrain == TerrainType.MOUNTAIN || terrain == TerrainType.HILLS) ? 2.5 : 0.0;
                 if (terrainMult > 0 && elevation >= 95) terrainMult *= 1.2;
             }
@@ -337,6 +337,10 @@ public final class TerrainSpawnDoctrine {
                 variations = new int[]{40, 45, 50};
             }
             return variations[(int) ((countHash & 0x7FFFFFFFFFFFFFFFL) % variations.length)];
+        }
+
+        if (type == MissionType.MOUNTAIN_RIDGE_CAMP) {
+            return 8;
         }
 
         if (type == MissionType.ARTILLERY_BATTERY) {

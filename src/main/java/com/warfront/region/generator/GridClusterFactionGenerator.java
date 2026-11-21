@@ -390,8 +390,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
                             com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseType(), bestClusterId, worldSeed);
                     return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseType(), bestClusterId, res.anchor()));
                 } else {
-                    long fringeHash = hashCell(worldSeed, regionX, regionZ, 8888L);
-                    if ((Math.abs(fringeHash) % 100) < 35) {
+                    if (shouldIncludeFringe(worldSeed, regionX, regionZ)) {
                         if (!calculateStrength) {
                             return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.NONE, bestClusterId, null));
                         }
@@ -436,8 +435,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
                     return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseType.NONE, bestClusterId, null));
                 }
             } else if (bestDistance == 3 && relX != 0 && relZ != 0) {
-                long fringeHash = hashCell(worldSeed, regionX, regionZ, 8888L);
-                if ((Math.abs(fringeHash) % 100) < 35) {
+                if (shouldIncludeFringe(worldSeed, regionX, regionZ)) {
                     if (!calculateStrength) {
                         return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.NONE, bestClusterId, null));
                     }
@@ -687,6 +685,11 @@ public class GridClusterFactionGenerator implements FactionGenerator {
         boolean result = landCount >= 7;
         bigBaseValidityCache.put(key, result);
         return result;
+    }
+
+    public static boolean shouldIncludeFringe(long worldSeed, int regionX, int regionZ) {
+        long fringeHash = hashCell(worldSeed, regionX, regionZ, 8888L);
+        return (Math.abs(fringeHash) % 100) < 35;
     }
 
     private static long hashCell(long worldSeed, int cellX, int cellZ, long salt) {

@@ -1,5 +1,6 @@
 package com.warfront.spawn;
 
+import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
@@ -48,7 +49,8 @@ public final class EnemyEncounterSpawner {
         FluidState groundFluid = level.getFluidState(groundPos);
         if (!groundFluid.isEmpty()) return false;
         BlockState groundState = level.getBlockState(groundPos);
-        if (groundState.isAir() || groundState.liquid() || groundState.is(Blocks.POWDER_SNOW)) return false;
+        if (groundState.isAir() || groundState.liquid() || groundState.is(Blocks.POWDER_SNOW)
+                || PatrolNavigationHelper.isFoliageOrWood(groundState)) return false;
 
         // Check feet position (must not be in liquid, powder snow, or suffocating solid block)
         FluidState spawnFluid = level.getFluidState(spawnPos);
@@ -73,6 +75,16 @@ public final class EnemyEncounterSpawner {
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
         if (isValidDryLandSpawn(level, x, z, y)) {
             return y;
+        }
+        // If heightmap landed on tree logs/branches, probe downward to real dry forest floor beneath canopy
+        BlockState hitBelow = level.getBlockState(new BlockPos(x, y - 1, z));
+        if (PatrolNavigationHelper.isFoliageOrWood(hitBelow)) {
+            for (int dy = 1; dy <= 14; dy++) {
+                int candidateY = y - dy;
+                if (isValidDryLandSpawn(level, x, z, candidateY)) {
+                    return candidateY;
+                }
+            }
         }
         int worldSurfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
         if (worldSurfaceY != y && isValidDryLandSpawn(level, x, z, worldSurfaceY)) {

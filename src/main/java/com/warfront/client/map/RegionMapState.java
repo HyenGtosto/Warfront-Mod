@@ -53,7 +53,8 @@ public final class RegionMapState {
 
     private SelectedRegion selectedRegion;
     private final boolean[] subRegionMissionToggled = new boolean[4];
-    private final Set<Long> activatedRegions = new HashSet<>();
+    private Long stagedRegionKey = null;
+    private boolean visualStateChangedOnSelect = false;
 
     /**
      * Client-side mission cache: regionKey → 4 SubRegionMissions.
@@ -194,21 +195,19 @@ public final class RegionMapState {
     }
 
     public void selectRegion(RegionDetailsPayload payload) {
-        boolean isSameRegion = selectedRegion != null
-                && selectedRegion.regionX() == payload.regionX()
-                && selectedRegion.regionZ() == payload.regionZ();
-
-        long regKey = ChunkPos.asLong(payload.regionX(), payload.regionZ());
+        SelectedRegion previous = this.selectedRegion;
+        boolean isSameRegion = previous != null
+                && previous.regionX() == payload.regionX()
+                && previous.regionZ() == payload.regionZ();
 
         if (!isSameRegion) {
-            // Reset toggles and staging only when switching to a completely different region
-            for (int i = 0; i < 4; i++) {
-                subRegionMissionToggled[i] = false;
-            }
+            // Reset toggles and staging immediately when switching to a different region
+            resetSubRegionToggles();
+            stagedRegionKey = null;
             campaignConfirmed = false;
         }
 
-        selectedRegion = new SelectedRegion(
+        SelectedRegion updated = new SelectedRegion(
                 payload.regionX(),
                 payload.regionZ(),
                 payload.subX(),
@@ -243,15 +242,40 @@ public final class RegionMapState {
                 payload.subElevationsPacked(),
                 payload.hasArmy(),
                 payload.armyOrdinalIndex(),
-                payload.armyEpithetIndex());
+                payload.armyEpithetIndex(),
+                payload.readyToCollapse());
+
+        this.visualStateChangedOnSelect = (previous == null)
+                || !isSameRegion
+                || previous.owner() != updated.owner()
+                || previous.underSiege() != updated.underSiege()
+                || previous.conqueredMask() != updated.conqueredMask()
+                || previous.existingSiegeMask() != updated.existingSiegeMask()
+                || previous.readyToCollapse() != updated.readyToCollapse();
+
+        this.selectedRegion = updated;
 
         if (payload.underSiege()) {
-            activatedRegions.add(regKey);
+            // Active war confirmed on server: sync authoritative active masks and clear unconfirmed local staging
+            stagedRegionKey = null;
             setAuthoritativeSubMask(payload.regionX(), payload.regionZ(), payload.existingSiegeMask());
-        } else if (!isSameRegion) {
-            activatedRegions.remove(regKey);
+        } else {
+            // War no longer active (peacetime, collapsed, conquered, or expired): always purge confirmed overlays
             clearConfirmedSubMask(payload.regionX(), payload.regionZ());
+            if (!isSameRegion
+                    || updated.owner() == Faction.HUMANITY
+                    || (previous != null && previous.underSiege())) {
+                stagedRegionKey = null;
+                resetSubRegionToggles();
+                campaignConfirmed = false;
+            }
         }
+    }
+
+    public boolean consumeVisualStateChanged() {
+        boolean changed = this.visualStateChangedOnSelect;
+        this.visualStateChangedOnSelect = false;
+        return changed;
     }
 
     public TickAction tickTimer() {
@@ -383,10 +407,6 @@ public final class RegionMapState {
     }
 
     public boolean isRegionAtWar(int regionX, int regionZ) {
-        long key = ChunkPos.asLong(regionX, regionZ);
-        if (activatedRegions.contains(key)) {
-            return true;
-        }
         for (RegionMapPayload.ActiveWarData war : activeWars) {
             if (war.regionX() == regionX && war.regionZ() == regionZ) {
                 return true;
@@ -431,8 +451,20 @@ public final class RegionMapState {
         subRegionMissionToggled[index] = !subRegionMissionToggled[index];
     }
 
-    public Set<Long> getActivatedRegions() {
-        return activatedRegions;
+    public void resetSubRegionToggles() {
+        java.util.Arrays.fill(subRegionMissionToggled, false);
+    }
+
+    public boolean isRegionLocallyStaged(int regionX, int regionZ) {
+        return stagedRegionKey != null && stagedRegionKey.longValue() == ChunkPos.asLong(regionX, regionZ);
+    }
+
+    public void stageRegionForAttack(int regionX, int regionZ) {
+        this.stagedRegionKey = ChunkPos.asLong(regionX, regionZ);
+    }
+
+    public void clearStagedRegion() {
+        this.stagedRegionKey = null;
     }
 
     // -----------------------------------------------------------------------

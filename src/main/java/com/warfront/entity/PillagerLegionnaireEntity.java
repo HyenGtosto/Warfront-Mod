@@ -391,16 +391,25 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
                 }
             }
             case ACTION_TWO_HANDED_THRUST -> {
+                if (this.actionElapsedTicks == 7) {
+                    playAttackWhoosh(SoundEvents.TRIDENT_THROW.value(), 0.85F, 1.35F);
+                }
                 if (this.actionElapsedTicks == 9) {
                     performMeleeStrike(focus, TWO_HANDED_REACH, 9.0F, 75.0D, false);
                 }
             }
             case ACTION_TWO_HANDED_SWEEP -> {
+                if (this.actionElapsedTicks == 8) {
+                    playAttackWhoosh(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 0.82F);
+                }
                 if (this.actionElapsedTicks == 10) {
                     performMeleeStrike(focus, TWO_HANDED_REACH - 0.15D, 9.0F, 120.0D, true);
                 }
             }
             case ACTION_SHIELDED_THRUST -> {
+                if (this.actionElapsedTicks == 3) {
+                    playAttackWhoosh(SoundEvents.TRIDENT_THROW.value(), 0.75F, 1.55F);
+                }
                 if (this.actionElapsedTicks == 5) {
                     performMeleeStrike(focus, SHIELDED_REACH, 6.5F, 75.0D, false);
                 }
@@ -499,8 +508,16 @@ public class PillagerLegionnaireEntity extends AbstractIllager implements GeoEnt
             }
         }
         if (hitAny) {
-            this.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 0.90F);
+            this.playSound(SoundEvents.PLAYER_ATTACK_STRONG, 1.0F, 0.88F);
         }
+    }
+
+    /**
+     * Plays an attack release whoosh (stab or swipe) with subtle pitch jitter so repeated strikes vary naturally.
+     */
+    private void playAttackWhoosh(SoundEvent sound, float volume, float basePitch) {
+        float pitch = basePitch + (this.random.nextFloat() - 0.5F) * 0.10F;
+        this.playSound(sound, volume, pitch);
     }
 
     private void evaluateSpearThrowTrigger(LivingEntity target) {

@@ -81,11 +81,11 @@ public enum TerrainType {
             return HILLS;
         }
         // Mountain slopes and peaks (Y = 130 - 256+)
-        if (path.contains("peaks") || path.contains("mountain") || path.contains("slopes") || path.contains("grove")) {
+        if (path.contains("peaks") || path.contains("mountain") || path.contains("slopes")) {
             return MOUNTAIN;
         }
         // Glacial and snowy arctic biomes
-        if (path.contains("ice") || path.contains("snow") || path.contains("frozen")) {
+        if (path.contains("ice") || path.contains("snow") || path.contains("frozen") || path.contains("grove")) {
             return TUNDRA;
         }
         if (path.contains("savanna")) {

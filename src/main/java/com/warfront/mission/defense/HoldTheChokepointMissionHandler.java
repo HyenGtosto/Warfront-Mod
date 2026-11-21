@@ -355,6 +355,7 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
     ) {
         if (progress != null) {
             dataMap.remove(progress.missionInstanceId());
+            ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
         }
     }
 }

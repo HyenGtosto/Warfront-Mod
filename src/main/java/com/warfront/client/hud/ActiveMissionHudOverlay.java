@@ -65,6 +65,16 @@ public final class ActiveMissionHudOverlay {
         }
         String progressText = "§7Status: §a" + progressDisp;
 
+        boolean hasSecondary = currentPayload.hasSecondaryObjective();
+        String secProgressText = null;
+        if (hasSecondary) {
+            String secDisp = currentPayload.secondaryProgressDisplayString();
+            if (secDisp == null || secDisp.isEmpty()) {
+                secDisp = currentPayload.secondaryCurrentProgress() + "/" + currentPayload.secondaryTargetProgress();
+            }
+            secProgressText = "§7Status: §a" + secDisp;
+        }
+
         long totalSec = Math.max(0, currentPayload.remainingTicks() / 20);
         long mins = totalSec / 60;
         long secs = totalSec % 60;
@@ -77,6 +87,7 @@ public final class ActiveMissionHudOverlay {
                 + (descLines.size() * font.lineHeight) + 3
                 + font.lineHeight + 2
                 + 5 + 4
+                + (hasSecondary ? (font.lineHeight + 2 + 5 + 4) : 0)
                 + font.lineHeight + 5;
         int height = Math.max(70, contentH);
 
@@ -125,6 +136,19 @@ public final class ActiveMissionHudOverlay {
             guiGraphics.fill(barX, curY, barX + fillW, curY + barH, accentColor);
         }
         curY += barH + 4;
+
+        if (hasSecondary && secProgressText != null) {
+            guiGraphics.drawString(font, secProgressText, x + 8, curY, 0xFFFFFFFF, false);
+            curY += font.lineHeight + 2;
+
+            guiGraphics.fill(barX, curY, barX + barW, curY + barH, 0xFF222830);
+            float secFraction = Math.clamp((float) currentPayload.secondaryCurrentProgress() / Math.max(1, currentPayload.secondaryTargetProgress()), 0.0f, 1.0f);
+            int secFillW = (int) (barW * secFraction);
+            if (secFillW > 0) {
+                guiGraphics.fill(barX, curY, barX + secFillW, curY + barH, accentColor);
+            }
+            curY += barH + 4;
+        }
 
         // 9. Remaining Timer Line
         guiGraphics.drawString(font, timeText, x + 8, curY, 0xFFFFCC66, false);

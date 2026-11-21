@@ -2,21 +2,26 @@ package com.warfront.mission.site;
 
 import com.warfront.mission.WeightedMissionSelector;
 import com.warfront.region.RegionData;
-import com.warfront.spawn.EnemyEncounterSpawner;
 import com.warfront.spawn.ExplorationSpawnManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+
+import java.util.Arrays;
 
 /**
  * Deterministic bounded search algorithm for resolving dry-land temporary mission site anchor coordinates.
  *
- * Implements footprint-aware terrain evaluation:
+ * Implements tree-ignoring bare-terrain footprint evaluation:
  * - Deterministic seed: siteSeed = missionSeed ^ (subX * 104729L) ^ (subZ * 224737L)
  * - Restricts placement strictly within the 64x64 subregion bounds with structure-aware margins
- * - Validates that NO part of the structure footprint touches water, rivers, lakes, or oceans
- * - Evaluates terrain slope variance across the entire footprint to prevent spawning on steep cliffs/mountains
- * - Returns the median/average surface level across the footprint so structures sit flush
+ * - Evaluates bare natural ground beneath trees, canopies, mushrooms, vines, bamboo, and surface brush
+ * - Validates that NO part of the structure footprint touches water, rivers, lakes, oceans, ice, or powder snow
+ * - Exhaustively scores 5x5 footprint flatness (variance, roughness around medianY, local step delta)
+ * - Returns stand-level median terrain elevation (bareGroundTopY + 1) across the footprint
  */
 public final class MissionSiteAnchorResolver {
 
@@ -24,6 +29,69 @@ public final class MissionSiteAnchorResolver {
     private static final int BORDER_MARGIN = 12;
 
     private MissionSiteAnchorResolver() {
+    }
+
+    /**
+     * Returns true if a block belongs to surface trees, foliage, mushrooms, or brush that should
+     * be ignored during terrain elevation queries and cleared cleanly by site builders.
+     * Callers must veto fluids/liquids, powder snow, and ice BEFORE calling this helper.
+     */
+    public static boolean isIgnorableSurfaceFeature(BlockState state) {
+        return state.isAir()
+                || state.is(BlockTags.LOGS)
+                || state.is(BlockTags.LEAVES)
+                || state.is(BlockTags.WART_BLOCKS)
+                || state.is(Blocks.RED_MUSHROOM_BLOCK)
+                || state.is(Blocks.BROWN_MUSHROOM_BLOCK)
+                || state.is(Blocks.MUSHROOM_STEM)
+                || state.is(Blocks.VINE)
+                || state.is(Blocks.MANGROVE_ROOTS)
+                || state.is(Blocks.BEE_NEST)
+                || state.is(Blocks.COCOA)
+                || state.is(Blocks.BAMBOO)
+                || state.is(Blocks.BAMBOO_SAPLING)
+                || state.is(Blocks.MELON)
+                || state.is(Blocks.PUMPKIN)
+                || state.is(Blocks.CACTUS)
+                || state.is(Blocks.MOSS_CARPET)
+                || state.is(Blocks.SNOW)
+                || state.is(BlockTags.FLOWERS)
+                || state.is(BlockTags.SAPLINGS)
+                || state.is(BlockTags.REPLACEABLE)
+                || !state.blocksMotion();
+    }
+
+    /**
+     * Scans downward from WORLD_SURFACE at (x, z) through trees, canopies, giant mushrooms,
+     * vines, and surface vegetation to locate bare natural solid ground.
+     *
+     * @return Stand-level Y coordinate directly atop bare solid terrain (groundY + 1),
+     *         or {@code Integer.MIN_VALUE} if unloaded, liquid/fluid, powder snow, or surface ice.
+     */
+    public static int findBareTerrainSurfaceY(ServerLevel level, int x, int z) {
+        if (!level.hasChunk(x >> 4, z >> 4)) {
+            return Integer.MIN_VALUE;
+        }
+        int minY = level.getMinBuildHeight() + 1;
+        int topY = Math.min(level.getMaxBuildHeight() - 1, level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z));
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos(x, topY, z);
+
+        for (int y = topY; y >= minY; y--) {
+            mpos.setY(y);
+            BlockState state = level.getBlockState(mpos);
+            if (!level.getFluidState(mpos).isEmpty()
+                    || state.liquid()
+                    || state.is(Blocks.POWDER_SNOW)
+                    || state.is(Blocks.ICE)
+                    || state.is(Blocks.FROSTED_ICE)) {
+                return Integer.MIN_VALUE;
+            }
+            if (isIgnorableSurfaceFeature(state)) {
+                continue;
+            }
+            return y + 1;
+        }
+        return Integer.MIN_VALUE;
     }
 
     /**
@@ -58,6 +126,31 @@ public final class MissionSiteAnchorResolver {
             long missionSeed,
             int footprintWidth, int footprintLength
     ) {
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false);
+    }
+
+    /**
+     * Resolves a deterministic, dry-land anchor preferring high-elevation ridge points
+     * while maintaining flat-enough footing (variance <= 5).
+     */
+    public static BlockPos resolveHighElevationDryLandAnchor(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int footprintWidth, int footprintLength
+    ) {
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true);
+    }
+
+    private static BlockPos resolveAnchorInternal(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int footprintWidth, int footprintLength,
+            boolean preferHighElevation
+    ) {
         int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE;
         int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE;
 
@@ -72,45 +165,23 @@ public final class MissionSiteAnchorResolver {
         long siteSeed = missionSeed ^ (subX * 104729L) ^ (subZ * 224737L);
 
         BlockPos bestPos = null;
-        int bestVariance = Integer.MAX_VALUE;
+        int bestPenalty = Integer.MAX_VALUE;
+        long bestTieHash = Long.MIN_VALUE;
 
-        // 1. Attempt up to 32 deterministic pseudo-random candidates
-        for (int attempt = 0; attempt < 32; attempt++) {
-            long hashX = WeightedMissionSelector.mix64(siteSeed ^ (attempt * 0x9E3779B9L));
-            long hashZ = WeightedMissionSelector.mix64(siteSeed ^ ((attempt + 19) * 0x85EBCA6BL));
+        int bestHighScore = Integer.MIN_VALUE;
+        long bestHighTieHash = Long.MIN_VALUE;
+        BlockPos bestFallbackPos = null;
+        int bestFallbackPenalty = Integer.MAX_VALUE;
+        long bestFallbackTieHash = Long.MIN_VALUE;
 
-            int localX = marginX + (int) ((hashX & 0x7FFFFFFF) % spanX);
-            int localZ = marginZ + (int) ((hashZ & 0x7FFFFFFF) % spanZ);
+        // 1. Exhaustive deterministic interior grid scan evaluating bare-terrain 5x5 flatness
+        int stepX = Math.max(2, Math.min(4, Math.max(1, spanX / 6)));
+        int stepZ = Math.max(2, Math.min(4, Math.max(1, spanZ / 6)));
+        int maxLX = marginX + spanX;
+        int maxLZ = marginZ + spanZ;
 
-            int worldX = subMinX + localX;
-            int worldZ = subMinZ + localZ;
-
-            if (isCollidingWithBase(level, regionX, regionZ, worldX, worldZ, halfW, halfL)) {
-                continue;
-            }
-
-            FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL);
-            if (eval.valid()) {
-                if (eval.variance() <= 2) {
-                    // Ideal flat dry terrain found!
-                    return new BlockPos(worldX, eval.averageY(), worldZ);
-                }
-                if (eval.variance() < bestVariance) {
-                    bestVariance = eval.variance();
-                    bestPos = new BlockPos(worldX, eval.averageY(), worldZ);
-                }
-            }
-        }
-
-        if (bestPos != null && bestVariance <= 5) {
-            return bestPos;
-        }
-
-        // 2. Deterministic grid scan across the valid interior span
-        int stepX = Math.max(4, spanX / 5);
-        int stepZ = Math.max(4, spanZ / 5);
-        for (int lx = marginX; lx <= marginX + spanX; lx += stepX) {
-            for (int lz = marginZ; lz <= marginZ + spanZ; lz += stepZ) {
+        for (int lx = marginX; lx <= maxLX; lx += stepX) {
+            for (int lz = marginZ; lz <= maxLZ; lz += stepZ) {
                 int worldX = subMinX + lx;
                 int worldZ = subMinZ + lz;
 
@@ -119,13 +190,32 @@ public final class MissionSiteAnchorResolver {
                 }
 
                 FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL);
-                if (eval.valid()) {
-                    if (eval.variance() <= 2) {
-                        return new BlockPos(worldX, eval.averageY(), worldZ);
+                if (!eval.valid()) {
+                    continue;
+                }
+
+                long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (worldX * 7919L) ^ (worldZ * 104729L));
+                int penalty = eval.variance() * 100 + eval.roughness() * 10 + eval.maxLocalStep() * 40;
+
+                if (preferHighElevation) {
+                    if (eval.variance() <= 5) {
+                        int score = eval.medianY() * 4 - eval.variance() * 6 - eval.roughness() - eval.maxLocalStep() * 4;
+                        if (score > bestHighScore || (score == bestHighScore && tieHash > bestHighTieHash)) {
+                            bestHighScore = score;
+                            bestHighTieHash = tieHash;
+                            bestPos = new BlockPos(worldX, eval.medianY(), worldZ);
+                        }
+                    } else if (bestHighScore == Integer.MIN_VALUE
+                            && (penalty < bestFallbackPenalty || (penalty == bestFallbackPenalty && tieHash > bestFallbackTieHash))) {
+                        bestFallbackPenalty = penalty;
+                        bestFallbackTieHash = tieHash;
+                        bestFallbackPos = new BlockPos(worldX, eval.medianY(), worldZ);
                     }
-                    if (eval.variance() < bestVariance) {
-                        bestVariance = eval.variance();
-                        bestPos = new BlockPos(worldX, eval.averageY(), worldZ);
+                } else {
+                    if (penalty < bestPenalty || (penalty == bestPenalty && tieHash > bestTieHash)) {
+                        bestPenalty = penalty;
+                        bestTieHash = tieHash;
+                        bestPos = new BlockPos(worldX, eval.medianY(), worldZ);
                     }
                 }
             }
@@ -134,59 +224,85 @@ public final class MissionSiteAnchorResolver {
         if (bestPos != null) {
             return bestPos;
         }
+        if (bestFallbackPos != null) {
+            return bestFallbackPos;
+        }
 
-        // 3. Fallback: Subregion center on highest dry solid ground
+        // 2. Safe fallback: Subregion center / deterministic spiral on bare solid ground
         int fallbackX = subMinX + 32;
         int fallbackZ = subMinZ + 32;
-        int fallbackY = EnemyEncounterSpawner.findDryLandSurfaceY(level, fallbackX, fallbackZ);
+        int fallbackY = findBareTerrainSurfaceY(level, fallbackX, fallbackZ);
+        if (fallbackY == Integer.MIN_VALUE) {
+            outerSpiral:
+            for (int r = 4; r <= 24; r += 4) {
+                for (int dx = -r; dx <= r; dx += 4) {
+                    for (int dz = -r; dz <= r; dz += 4) {
+                        if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
+                        int cx = fallbackX + dx;
+                        int cz = fallbackZ + dz;
+                        int cy = findBareTerrainSurfaceY(level, cx, cz);
+                        if (cy != Integer.MIN_VALUE) {
+                            fallbackX = cx;
+                            fallbackZ = cz;
+                            fallbackY = cy;
+                            break outerSpiral;
+                        }
+                    }
+                }
+            }
+        }
         if (fallbackY == Integer.MIN_VALUE) {
             fallbackY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, fallbackX, fallbackZ);
         }
         return new BlockPos(fallbackX, Math.max(level.getMinBuildHeight() + 5, fallbackY), fallbackZ);
     }
 
-    private record FootprintEvaluation(boolean valid, int variance, int averageY) {}
+    private record FootprintEvaluation(boolean valid, int variance, int medianY, int roughness, int maxLocalStep) {}
 
     private static FootprintEvaluation evaluateFootprint(ServerLevel level, int cx, int cz, int hw, int hl) {
-        int[][] samplePoints = new int[][] {
-                { cx, cz }, // Center
-                { cx - hw, cz - hl }, { cx + hw, cz - hl }, // 4 Corners
-                { cx - hw, cz + hl }, { cx + hw, cz + hl },
-                { cx - hw, cz }, { cx + hw, cz },           // 4 Edge midpoints
-                { cx, cz - hl }, { cx, cz + hl },
-                { cx - hw / 2, cz - hl / 2 }, { cx + hw / 2, cz - hl / 2 }, // Inner quadrants
-                { cx - hw / 2, cz + hl / 2 }, { cx + hw / 2, cz + hl / 2 }
-        };
+        int[] xs = new int[] { cx - hw, cx - hw / 2, cx, cx + hw / 2, cx + hw };
+        int[] zs = new int[] { cz - hl, cz - hl / 2, cz, cz + hl / 2, cz + hl };
 
+        int[][] grid = new int[5][5];
+        int[] flat = new int[25];
+        int idx = 0;
         int minY = Integer.MAX_VALUE;
         int maxY = Integer.MIN_VALUE;
-        int sumY = 0;
-        int count = 0;
 
-        for (int[] pt : samplePoints) {
-            int px = pt[0];
-            int pz = pt[1];
-
-            int y = EnemyEncounterSpawner.findDryLandSurfaceY(level, px, pz);
-            if (y == Integer.MIN_VALUE) {
-                return new FootprintEvaluation(false, 0, 0); // Liquid or void detected in footprint
+        for (int ix = 0; ix < 5; ix++) {
+            for (int iz = 0; iz < 5; iz++) {
+                int y = findBareTerrainSurfaceY(level, xs[ix], zs[iz]);
+                if (y == Integer.MIN_VALUE) {
+                    return new FootprintEvaluation(false, 0, 0, 0, 0);
+                }
+                grid[ix][iz] = y;
+                flat[idx++] = y;
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
             }
-
-            BlockPos pos = new BlockPos(px, y, pz);
-            if (!level.getFluidState(pos).isEmpty() || level.getBlockState(pos).liquid()
-                    || !level.getFluidState(pos.above()).isEmpty() || level.getBlockState(pos.above()).liquid()) {
-                return new FootprintEvaluation(false, 0, 0); // Water / river boundary detected
-            }
-
-            minY = Math.min(minY, y);
-            maxY = Math.max(maxY, y);
-            sumY += y;
-            count++;
         }
 
-        int variance = maxY - minY;
-        int avgY = Math.round((float) sumY / count);
-        return new FootprintEvaluation(true, variance, avgY);
+        Arrays.sort(flat);
+        int medianY = flat[12];
+
+        int roughness = 0;
+        for (int i = 0; i < 25; i++) {
+            roughness += Math.abs(flat[i] - medianY);
+        }
+
+        int maxLocalStep = 0;
+        for (int ix = 0; ix < 5; ix++) {
+            for (int iz = 0; iz < 5; iz++) {
+                if (ix + 1 < 5) {
+                    maxLocalStep = Math.max(maxLocalStep, Math.abs(grid[ix][iz] - grid[ix + 1][iz]));
+                }
+                if (iz + 1 < 5) {
+                    maxLocalStep = Math.max(maxLocalStep, Math.abs(grid[ix][iz] - grid[ix][iz + 1]));
+                }
+            }
+        }
+
+        return new FootprintEvaluation(true, maxY - minY, medianY, roughness, maxLocalStep);
     }
 
     private static boolean isCollidingWithBase(ServerLevel level, int regionX, int regionZ, int worldX, int worldZ, int halfW, int halfL) {

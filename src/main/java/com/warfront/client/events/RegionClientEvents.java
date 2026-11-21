@@ -39,6 +39,7 @@ public final class RegionClientEvents {
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onInteractionKeyMappingTriggered);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onClientTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onRenderLevelStage);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.BeaconSignalClientRenderer::onRenderLevelStage);
     }
 
     public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
@@ -65,6 +66,7 @@ public final class RegionClientEvents {
     public static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         WarfrontGeoEntityRenderer.clearRenderCaches();
         com.warfront.client.stim.StimClientHandler.clear();
+        com.warfront.client.renderer.BeaconSignalClientRenderer.clear();
     }
 
     public static void registerGuiLayers(RegisterGuiLayersEvent event) {

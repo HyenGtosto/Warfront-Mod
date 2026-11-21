@@ -74,7 +74,28 @@ public final class RegionCommands {
                                                 .executes(ctx -> RegionCommands.exportBase(ctx, StringArgumentType.getString(ctx, "name")))))
                                 .then(Commands.literal("structure-block")
                                         .requires(source -> source.hasPermission(2))
-                                        .executes(RegionCommands::setupStructureBlock))));
+                                        .executes(RegionCommands::setupStructureBlock)))
+                        .then(Commands.literal("mission")
+                                .requires(source -> source.hasPermission(2))
+                                .then(Commands.literal("structure")
+                                        .then(Commands.argument("type", StringArgumentType.word())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                        java.util.List.of("mountain_lookout_post", "mountain_ridge_camp", "mountain_beacon_bastion", "mountain_ridge_battery", "forest_logging_depot", "forest_hunting_stash_shack", "forest_hunting_stash"), builder))
+                                                .executes(RegionCommands::spawnMissionStructureForExport))))
+                        .then(Commands.literal("cluster")
+                                .requires(source -> source.hasPermission(2))
+                                .then(Commands.literal("outpost")
+                                        .then(Commands.argument("faction", StringArgumentType.word())
+                                                .suggests(RegionCommands::suggestAiFactions)
+                                                .executes(ctx -> RegionCommands.spawnCluster(ctx, ClusterSpawnTier.OUTPOST))))
+                                .then(Commands.literal("hq")
+                                        .then(Commands.argument("faction", StringArgumentType.word())
+                                                .suggests(RegionCommands::suggestAiFactions)
+                                                .executes(ctx -> RegionCommands.spawnCluster(ctx, ClusterSpawnTier.HQ))))
+                                .then(Commands.literal("megabase")
+                                        .then(Commands.argument("faction", StringArgumentType.word())
+                                                .suggests(RegionCommands::suggestAiFactions)
+                                                .executes(ctx -> RegionCommands.spawnCluster(ctx, ClusterSpawnTier.MEGA_BASE))))));
     }
 
     private static int setOwner(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -348,5 +369,218 @@ public final class RegionCommands {
         context.getSource().sendSuccess(() -> Component.translatable("command.warfront.structure.block_placed",
                 sbPos.toShortString(), sizeX, sizeY, sizeZ), true);
         return Command.SINGLE_SUCCESS;
+    }
+
+    private static int spawnMissionStructureForExport(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        ServerLevel level = player.serverLevel();
+        String typeArg = StringArgumentType.getString(context, "type").toLowerCase(java.util.Locale.ROOT);
+
+        int sizeX;
+        int sizeY;
+        int sizeZ;
+        if ("mountain_lookout_post".equals(typeArg)) {
+            sizeX = 13;
+            sizeY = 24;
+            sizeZ = 13;
+        } else if ("mountain_ridge_camp".equals(typeArg)) {
+            sizeX = 17;
+            sizeY = 9;
+            sizeZ = 17;
+        } else if ("mountain_beacon_bastion".equals(typeArg)) {
+            sizeX = 17;
+            sizeY = 27;
+            sizeZ = 15;
+        } else if ("mountain_ridge_battery".equals(typeArg)) {
+            sizeX = 15;
+            sizeY = 6;
+            sizeZ = 15;
+        } else if ("forest_logging_depot".equals(typeArg)) {
+            sizeX = 23;
+            sizeY = 10;
+            sizeZ = 21;
+        } else if ("forest_hunting_stash_shack".equals(typeArg)) {
+            sizeX = 8;
+            sizeY = 7;
+            sizeZ = 8;
+        } else if ("forest_hunting_stash".equals(typeArg)) {
+            sizeX = 28;
+            sizeY = 8;
+            sizeZ = 28;
+        } else {
+            context.getSource().sendFailure(Component.translatable("command.warfront.mission.structure_unknown", typeArg));
+            return 0;
+        }
+
+        net.minecraft.core.Direction facing = player.getDirection();
+        BlockPos forward = player.blockPosition().relative(facing, 12);
+        int surfaceY = com.warfront.mission.site.MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, forward.getX(), forward.getZ());
+        if (surfaceY == Integer.MIN_VALUE) {
+            surfaceY = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, forward.getX(), forward.getZ());
+        }
+        BlockPos anchor = new BlockPos(forward.getX(), Math.max(level.getMinBuildHeight() + 5, surfaceY), forward.getZ());
+
+        int minY = anchor.getY();
+        if ("mountain_lookout_post".equals(typeArg)) {
+            com.warfront.mission.site.TemporaryStructureBuilder.buildMountainLookoutPostDetailed(level, anchor, null);
+        } else if ("mountain_ridge_camp".equals(typeArg)) {
+            com.warfront.mission.site.TemporaryStructureBuilder.buildMountainRidgeCampDetailed(level, anchor, null);
+            minY = anchor.getY() - 1;
+        } else if ("mountain_beacon_bastion".equals(typeArg)) {
+            com.warfront.mission.site.TemporaryStructureBuilder.buildSummitBeaconBastionDetailed(level, anchor, null);
+        } else if ("forest_logging_depot".equals(typeArg)) {
+            com.warfront.mission.site.TemporaryStructureBuilder.buildForestLoggingDepotDetailed(level, anchor, null);
+            minY = anchor.getY() - 1;
+        } else if ("forest_hunting_stash_shack".equals(typeArg)) {
+            com.warfront.mission.site.TemporaryStructureBuilder.buildForestHuntingStashShackSingle(level, anchor, null);
+            minY = anchor.getY() - 1;
+        } else if ("forest_hunting_stash".equals(typeArg)) {
+            com.warfront.mission.site.TemporaryStructureBuilder.buildForestHuntingStashDetailed(level, anchor, null);
+            minY = anchor.getY() - 1;
+        } else {
+            com.warfront.mission.site.TemporaryStructureBuilder.buildMountainRidgeBatteryDetailed(level, anchor, null);
+            minY = anchor.getY() - 2;
+        }
+
+        int minX = anchor.getX() - (sizeX / 2);
+        int minZ = anchor.getZ() - (sizeZ / 2);
+
+        BlockPos sbPos = new BlockPos(minX - 1, minY, minZ - 1);
+        level.setBlock(sbPos, Blocks.STRUCTURE_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+        if (level.getBlockEntity(sbPos) instanceof StructureBlockEntity sb) {
+            sb.setStructureName(ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, typeArg));
+            sb.setStructurePos(new BlockPos(1, 0, 1));
+            sb.setStructureSize(new Vec3i(sizeX, sizeY, sizeZ));
+            sb.setMode(StructureMode.SAVE);
+            sb.setShowBoundingBox(true);
+            sb.setIgnoreEntities(false);
+            level.sendBlockUpdated(sbPos, level.getBlockState(sbPos), level.getBlockState(sbPos), 3);
+        }
+
+        context.getSource().sendSuccess(() -> Component.translatable("command.warfront.structure.block_placed",
+                sbPos.toShortString(), sizeX, sizeY, sizeZ), true);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private enum ClusterSpawnTier {
+        OUTPOST("command.warfront.cluster.tier.outpost"),
+        HQ("command.warfront.cluster.tier.hq"),
+        MEGA_BASE("command.warfront.cluster.tier.megabase");
+
+        private final String translationKey;
+
+        ClusterSpawnTier(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        Component displayName() {
+            return Component.translatable(translationKey);
+        }
+    }
+
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestAiFactions(
+            CommandContext<CommandSourceStack> context,
+            com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
+        return SharedSuggestionProvider.suggest(
+                Arrays.stream(Faction.values()).filter(Faction::isAI).map(Faction::commandName), builder);
+    }
+
+    private static int spawnCluster(CommandContext<CommandSourceStack> context, ClusterSpawnTier tier) throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        if (player.serverLevel().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+            context.getSource().sendFailure(Component.translatable("command.warfront.overworld_only"));
+            return 0;
+        }
+
+        String factionArg = StringArgumentType.getString(context, "faction");
+        Faction faction = Faction.byCommandName(factionArg).orElse(null);
+        if (faction == null || !faction.isAI()) {
+            context.getSource().sendFailure(Component.translatable("command.warfront.cluster.invalid_faction", factionArg));
+            return 0;
+        }
+
+        ServerLevel level = player.serverLevel();
+        RegionData regions = RegionData.get(level);
+        RegionData.Region centerRegion = regions.regionAt(player.blockPosition());
+        int centerRX = centerRegion.x();
+        int centerRZ = centerRegion.z();
+
+        java.util.Map<net.minecraft.world.level.ChunkPos, BaseType> layout = buildClusterLayout(level.getSeed(), centerRX, centerRZ, tier);
+        int updatedRegions = regions.forceApplyEnemyCluster(level, centerRX, centerRZ, faction, layout);
+        boolean centerPlaced = com.warfront.region.base.BasePlacementManager.tryPlaceBase(level, centerRX, centerRZ, true);
+        RegionData.Region updatedCenter = regions.regionAt(centerRX, centerRZ);
+
+        if (centerPlaced) {
+            String anchorText = updatedCenter.baseAnchor() != null ? updatedCenter.baseAnchor().toShortString() : "anchor";
+            context.getSource().sendSuccess(
+                    () -> Component.translatable("command.warfront.cluster.spawn_success",
+                            tier.displayName(), faction.displayName(), updatedRegions, centerRX, centerRZ, anchorText),
+                    true);
+            return Command.SINGLE_SUCCESS;
+        }
+
+        context.getSource().sendSuccess(
+                () -> Component.translatable("command.warfront.cluster.spawn_partial",
+                        tier.displayName(), faction.displayName(), updatedRegions, centerRX, centerRZ),
+                true);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static java.util.Map<net.minecraft.world.level.ChunkPos, BaseType> buildClusterLayout(
+            long worldSeed, int centerRX, int centerRZ, ClusterSpawnTier tier) {
+        java.util.Map<net.minecraft.world.level.ChunkPos, BaseType> layout = new java.util.LinkedHashMap<>();
+
+        switch (tier) {
+            case OUTPOST -> {
+                layout.put(new net.minecraft.world.level.ChunkPos(centerRX, centerRZ), BaseType.OUTPOST);
+                layout.put(new net.minecraft.world.level.ChunkPos(centerRX + 1, centerRZ), BaseType.NONE);
+                layout.put(new net.minecraft.world.level.ChunkPos(centerRX - 1, centerRZ), BaseType.NONE);
+                layout.put(new net.minecraft.world.level.ChunkPos(centerRX, centerRZ + 1), BaseType.NONE);
+                layout.put(new net.minecraft.world.level.ChunkPos(centerRX, centerRZ - 1), BaseType.NONE);
+            }
+            case HQ -> {
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        int rx = centerRX + dx;
+                        int rz = centerRZ + dz;
+                        int md = Math.abs(dx) + Math.abs(dz);
+                        if (md == 0) {
+                            layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), BaseType.HEADQUARTERS);
+                        } else if (md == 1) {
+                            layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), BaseType.NONE);
+                        } else if (md == 2) {
+                            BaseType type = (dx == 0 || dz == 0) ? BaseType.OUTPOST : BaseType.NONE;
+                            layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), type);
+                        } else if (md == 3 && dx != 0 && dz != 0
+                                && com.warfront.region.generator.GridClusterFactionGenerator.shouldIncludeFringe(worldSeed, rx, rz)) {
+                            layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), BaseType.NONE);
+                        }
+                    }
+                }
+            }
+            case MEGA_BASE -> {
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        int rx = centerRX + dx;
+                        int rz = centerRZ + dz;
+                        int md = Math.abs(dx) + Math.abs(dz);
+                        if (md == 0) {
+                            layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), BaseType.MEGA_BASE);
+                        } else if (md == 1 && (dx == 0 || dz == 0)) {
+                            layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), BaseType.HEADQUARTERS);
+                        } else if (md <= 2) {
+                            layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), BaseType.NONE);
+                        } else if (md == 3) {
+                            if (dx == 0 || dz == 0) {
+                                layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), BaseType.OUTPOST);
+                            } else if (com.warfront.region.generator.GridClusterFactionGenerator.shouldIncludeFringe(worldSeed, rx, rz)) {
+                                layout.put(new net.minecraft.world.level.ChunkPos(rx, rz), BaseType.NONE);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return layout;
     }
 }

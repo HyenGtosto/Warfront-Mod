@@ -117,7 +117,7 @@ public final class ArmyFieldBattleMissionHandler implements WarMissionHandler {
             int subX, int subZ,
             ActiveCampaignMissionManager.ActiveSubRegionProgress progress
     ) {
-        // Disengage tracked mission mobs
+        // Disengage tracked mission mobs into staggered terminal dispersal
         if (progress != null) {
             for (UUID uuid : progress.trackedEntityUuids()) {
                 net.minecraft.world.entity.Entity e = level.getEntity(uuid);
@@ -126,7 +126,7 @@ public final class ArmyFieldBattleMissionHandler implements WarMissionHandler {
                             e, progress.missionInstanceId(), regionX, regionZ, subX, subZ, progress.targetFaction());
                 }
             }
-            progress.trackedEntityUuids().clear();
+            ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
         }
     }
 }

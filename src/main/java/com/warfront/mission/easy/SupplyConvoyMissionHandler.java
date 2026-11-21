@@ -354,13 +354,6 @@ public final class SupplyConvoyMissionHandler implements MissionObjectiveHandler
             int subX, int subZ,
             ActiveCampaignMissionManager.ActiveSubRegionProgress progress
     ) {
-        for (UUID uuid : progress.trackedEntityUuids()) {
-            Entity ent = level.getEntity(uuid);
-            if (ent != null && ent.isAlive()) {
-                ent.discard();
-            }
-            MissionEntityTracker.unregisterMissionMob(uuid);
-        }
-        progress.trackedEntityUuids().clear();
+        ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
     }
 }

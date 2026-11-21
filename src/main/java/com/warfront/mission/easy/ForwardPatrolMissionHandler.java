@@ -190,5 +190,6 @@ public final class ForwardPatrolMissionHandler implements MissionObjectiveHandle
             ActiveCampaignMissionManager.ActiveSubRegionProgress progress
     ) {
         // Tracked mobs are automatically handled by MissionEntityTracker (staggered terminal despawn)
+        ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
     }
 }
