@@ -114,7 +114,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             float effectiveStability = regions.calculateEffectiveStability(payload.regionX(), payload.regionZ());
             com.warfront.mission.ActiveCampaignMissionManager.startCampaign(
                     level, payload.regionX(), payload.regionZ(),
-                    existingSiege.attacker(), targetRegion.baseType(),
+                    existingSiege.attacker(), targetRegion.baseTier(),
                     effectiveResistance, effectiveStability, validDefenseMask);
 
             Warfront.LOGGER.info("Defense missions confirmed: {} ({}) → Region ({}, {}), active mask {}.",
@@ -220,7 +220,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
 
         // Filter out any requested sub-regions that are ALREADY conquered by HUMANITY or unreachable
         int requestedMask = payload.activeSubRegionsMask() & 0xF;
-        if (targetRegion.baseType() == com.warfront.region.BaseType.NONE && regions.hasArmyAt(payload.regionX(), payload.regionZ())) {
+        if (targetRegion.baseTier() == com.warfront.region.BaseTier.BASE_TIER_0 && regions.hasArmyAt(payload.regionX(), payload.regionZ())) {
             requestedMask = 0xF;
         } else {
             int allowedMask = regions.computeReachableMask(payload.regionX(), payload.regionZ(), playerFaction.getId());
@@ -248,7 +248,6 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
 
         int finalMask = validRequestedMask;
         long startTick = level.getGameTime();
-        long durationTicks = regions.calculateAttackDurationTicks(payload.regionX(), payload.regionZ());
 
         // Find all bordering regions owned by the attacking faction
         java.util.List<RegionData.SourcePos> sources = new java.util.ArrayList<>();
@@ -261,6 +260,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                 sources.add(new RegionData.SourcePos(nx, nz));
             }
         }
+        long durationTicks = regions.calculateAttackDurationTicks(payload.regionX(), payload.regionZ(), sources);
 
         if (existingSiege == null) {
             RegionData.Region playerRegion = regions.regionAt(player.blockPosition());
@@ -310,7 +310,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         float effectiveStability = regions.calculateEffectiveStability(payload.regionX(), payload.regionZ());
         com.warfront.mission.ActiveCampaignMissionManager.startCampaign(
                 level, payload.regionX(), payload.regionZ(),
-                targetRegion.owner(), targetRegion.baseType(),
+                targetRegion.owner(), targetRegion.baseTier(),
                 effectiveResistance, effectiveStability, finalMask);
 
         Component targetFactionComp = targetRegion.owner().displayName();

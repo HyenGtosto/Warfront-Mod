@@ -13,32 +13,20 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.BlastFurnaceBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.Mirror;
-import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.SmokerBlock;
-import net.minecraft.world.level.block.StairBlock;
-import net.minecraft.world.level.block.StonecutterBlock;
-import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraft.world.level.block.state.properties.Half;
-import net.minecraft.world.level.block.state.properties.SlabType;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.storage.loot.LootTable;
 
 /**
  * Structure builders for Dense Woodland (Forest & Taiga) biome missions.
@@ -47,6 +35,20 @@ public final class ForestMissionStructures {
 
     private ForestMissionStructures() {
     }
+
+    public static final ResourceKey<LootTable> LOOT_HUNTING_STASH_VALUABLES = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/hunting_stash_valuables"));
+    public static final ResourceKey<LootTable> LOOT_HUNTING_STASH_ARMAMENT = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/hunting_stash_armament"));
+    public static final ResourceKey<LootTable> LOOT_HUNTING_STASH_MATERIALS = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/hunting_stash_materials"));
+    public static final ResourceKey<LootTable> LOOT_LOGGING_DEPOT_TIMBER = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/logging_depot_timber"));
+
+    private static final ResourceLocation FOREST_LOGGING_DEPOT_TEMPLATE =
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_logging_depot");
+    private static final ResourceLocation FOREST_HUNTING_STASH_SHACK_TEMPLATE =
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_hunting_stash_shack");
 
     public record ForestLoggingDepotResult(
             BlockPos anchor,
@@ -62,7 +64,11 @@ public final class ForestMissionStructures {
     }
 
     /**
-     * Builds the release-grade Mission 2.1 Logging Sawmill (FOREST_LOGGING_DEPOT) compound.
+     * Builds Mission 2.1 Logging Sawmill (FOREST_LOGGING_DEPOT) from the 21x10x18 NBT template:
+     * - Clears tall natural trees/canopy across the surrounding clearing.
+     * - Places warfront:forest_logging_depot with stepped foundations under Y=0 ground blocks.
+     * - Collects all 5 wood-processing machinery targets (3 Stonecutters + 2 Blast Furnaces)
+     *   and assigns warfront:chests/logging_depot_timber to the 3 single reward chests.
      */
     public static ForestLoggingDepotResult buildForestLoggingDepotDetailed(
             ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
@@ -78,395 +84,117 @@ public final class ForestMissionStructures {
         BlockState air = Blocks.AIR.defaultBlockState();
         BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
         BlockState stoneBricks = Blocks.STONE_BRICKS.defaultBlockState();
-        BlockState sprucePlanks = Blocks.SPRUCE_PLANKS.defaultBlockState();
-        BlockState spruceLogY = Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y);
-        BlockState spruceLogX = Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
-        BlockState spruceLogZ = Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Z);
-        BlockState strippedSpruceY = Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y);
-        BlockState strippedSpruceX = Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
-        BlockState spruceFence = Blocks.SPRUCE_FENCE.defaultBlockState();
-        BlockState cobbleWall = Blocks.COBBLESTONE_WALL.defaultBlockState();
-        BlockState polishedAndesite = Blocks.POLISHED_ANDESITE.defaultBlockState();
-        BlockState smoothStone = Blocks.SMOOTH_STONE.defaultBlockState();
-        BlockState coarseDirt = Blocks.COARSE_DIRT.defaultBlockState();
-        BlockState podzol = Blocks.PODZOL.defaultBlockState();
-        BlockState grassBlock = Blocks.GRASS_BLOCK.defaultBlockState();
 
-        // 1. Active Surrounding Forestry Clearing
+        // 1. Active Surrounding Forestry Clearing (trees, canopy, mushrooms, brush)
         for (int x = -15; x <= 15; x++) {
-            for (int z = -14; z <= 15; z++) {
-                boolean insideCorePad = (x >= -11 && x <= 11 && z >= -7 && z <= 11);
+            for (int z = -14; z <= 14; z++) {
+                boolean insideCorePad = (x >= -10 && x <= 10 && z >= -9 && z <= 8);
                 for (int y = -5; y <= 30; y++) {
                     BlockPos p = new BlockPos(bx + x, by + y, bz + z);
                     BlockState existing = level.getBlockState(p);
                     if (existing.isAir()) continue;
 
-                    boolean isTreeOrBrush = MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing);
-                    if (isTreeOrBrush || (insideCorePad && y >= 1 && y <= 11)) {
+                    if (MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)
+                            || (insideCorePad && y >= 1 && y <= 10)) {
                         MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
                     }
                 }
             }
         }
 
-        // 2. Work Yard Grading & Stepped Foundations for Cabin + 3 Log Holder Pads + Forecourt
-        for (int x = -10; x <= 10; x++) {
-            for (int z = -6; z <= 10; z++) {
-                boolean isCabinFootprint = (x >= -5 && x <= 5 && z >= -6 && z <= 4);
-                boolean isWestHolder1 = (x >= -10 && x <= -6 && z >= 1 && z <= 5);
-                boolean isWestHolder2 = (x >= -10 && x <= -6 && z >= -4 && z <= 0);
-                boolean isEastHolder3 = (x >= 6 && x <= 10 && z >= -1 && z <= 3);
-                boolean isForecourt = (x >= -8 && x <= 8 && z >= 3 && z <= 10);
-
-                if (!isCabinFootprint && !isWestHolder1 && !isWestHolder2 && !isEastHolder3 && !isForecourt) {
-                    continue;
-                }
-
-                int hash = Math.abs((x * 734287) ^ (z * 912931));
-                BlockState yardSurface;
-                if (x >= -3 && x <= 3 && z >= -4 && z <= 2) {
-                    yardSurface = sprucePlanks;
-                } else if (z == 3 && x >= -2 && x <= 2) {
-                    yardSurface = strippedSpruceX;
-                } else if (x >= -4 && x <= 4 && z >= -5 && z <= 3) {
-                    yardSurface = cobble;
-                } else if (hash % 5 == 0) {
-                    yardSurface = podzol;
-                } else if (hash % 4 == 0 && (Math.abs(x) >= 7 || z >= 8)) {
-                    yardSurface = grassBlock;
-                } else {
-                    yardSurface = coarseDirt;
-                }
-
-                BlockPos floorPos = new BlockPos(bx + x, by, bz + z);
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, floorPos, yardSurface, allPlaced);
-                MissionTemplatePlacer.buildTowerFoundationColumn(level, bx + x, bz + z, by - 1, cobble, stoneBricks, allPlaced, snapshot);
-            }
+        // 2. Place native 21x10x18 NBT template
+        Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, FOREST_LOGGING_DEPOT_TEMPLATE);
+        if (templateOpt.isEmpty()) {
+            return new ForestLoggingDepotResult(anchor, woodProcessingPositions, chestPositions, List.of(), new ArrayList<>(allPlaced));
         }
+        StructureTemplate template = templateOpt.get();
+        Vec3i size = template.getSize(); // 21x10x18
+        int sizeX = size.getX();
+        int sizeY = size.getY();
+        int sizeZ = size.getZ();
+        BlockPos origin = new BlockPos(bx - (sizeX / 2), by, bz - (sizeZ / 2));
 
-        // 3. Main Sawmill Cabin Walls (x in [-4..4], z in [-5..3], Y = 1..4)
-        for (int x = -4; x <= 4; x++) {
-            for (int z = -5; z <= 3; z++) {
-                boolean isWestWall = (x == -4);
-                boolean isEastWall = (x == 4);
-                boolean isNorthWall = (z == -5);
-                boolean isSouthWall = (z == 3);
-                if (!isWestWall && !isEastWall && !isNorthWall && !isSouthWall) {
-                    continue;
-                }
+        MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, true);
 
-                if (isSouthWall && x >= -2 && x <= 2) {
-                    MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + x, by + 4, bz + z), spruceLogX, allPlaced);
-                    continue;
-                }
+        // 3. Record placed blocks, add stepped Y=0 foundations, discover 5 targets + 3 loot-table chests
+        long baseSeed = level.getSeed() ^ ((long) bx * 341873128712L) ^ ((long) bz * 132897987541L);
+        for (int dx = 0; dx < sizeX; dx++) {
+            for (int dy = 0; dy < sizeY; dy++) {
+                for (int dz = 0; dz < sizeZ; dz++) {
+                    BlockPos p = origin.offset(dx, dy, dz);
+                    BlockState state = level.getBlockState(p);
+                    if (state.isAir()) continue;
 
-                boolean isCorner = (isWestWall || isEastWall) && (isNorthWall || isSouthWall);
-                boolean isNorthPost = isNorthWall && (x == -2 || x == 2);
-
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + x, by + 1, bz + z), cobble, allPlaced);
-
-                for (int y = 2; y <= 3; y++) {
-                    BlockPos wallPos = new BlockPos(bx + x, by + y, bz + z);
-                    if (isCorner || isNorthPost) {
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, wallPos, spruceLogY, allPlaced);
-                    } else if ((isWestWall || isEastWall) && (z == 1 || z == -1 || z == -3)) {
-                        if (z == -1 && y == 2) {
-                            MissionTemplatePlacer.placeStructureBlock(level, snapshot, wallPos, spruceLogX, allPlaced);
-                        } else if (z == -1 && y == 3) {
-                            Direction outward = isWestWall ? Direction.WEST : Direction.EAST;
-                            BlockState topFlap = Blocks.SPRUCE_TRAPDOOR.defaultBlockState()
-                                    .setValue(TrapDoorBlock.FACING, outward)
-                                    .setValue(TrapDoorBlock.HALF, Half.TOP)
-                                    .setValue(TrapDoorBlock.OPEN, false);
-                            MissionTemplatePlacer.placeStructureBlock(level, snapshot, wallPos, topFlap, allPlaced);
-                        } else {
-                            Direction outward = isWestWall ? Direction.WEST : Direction.EAST;
-                            BlockState shutter = Blocks.SPRUCE_TRAPDOOR.defaultBlockState()
-                                    .setValue(TrapDoorBlock.FACING, outward)
-                                    .setValue(TrapDoorBlock.HALF, y == 3 ? Half.TOP : Half.BOTTOM)
-                                    .setValue(TrapDoorBlock.OPEN, true);
-                            MissionTemplatePlacer.placeStructureBlock(level, snapshot, wallPos, shutter, allPlaced);
-                        }
-                    } else if (isNorthWall && (x == -1 || x == 0)) {
-                        if (x == -1 && y == 2) {
-                            MissionTemplatePlacer.placeStructureBlock(level, snapshot, wallPos, spruceLogZ, allPlaced);
-                        } else if (y == 3) {
-                            BlockState flap = Blocks.SPRUCE_TRAPDOOR.defaultBlockState()
-                                    .setValue(TrapDoorBlock.FACING, Direction.NORTH)
-                                    .setValue(TrapDoorBlock.HALF, Half.TOP)
-                                    .setValue(TrapDoorBlock.OPEN, false);
-                            MissionTemplatePlacer.placeStructureBlock(level, snapshot, wallPos, flap, allPlaced);
-                        }
-                    } else {
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, wallPos, sprucePlanks, allPlaced);
+                    BlockPos imm = p.immutable();
+                    allPlaced.add(imm);
+                    if (snapshot != null) {
+                        snapshot.recordOriginalState(imm, air);
                     }
-                }
-
-                BlockPos topWallPos = new BlockPos(bx + x, by + 4, bz + z);
-                if (isCorner) {
-                    MissionTemplatePlacer.placeStructureBlock(level, snapshot, topWallPos, spruceLogY, allPlaced);
-                } else if (isSouthWall || isNorthWall) {
-                    MissionTemplatePlacer.placeStructureBlock(level, snapshot, topWallPos, spruceLogX, allPlaced);
-                } else {
-                    MissionTemplatePlacer.placeStructureBlock(level, snapshot, topWallPos, spruceLogZ, allPlaced);
-                }
-            }
-        }
-
-        // Exterior Log-Feed Rollers & Incoming Timber Logs
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 5, by + 1, bz - 1), cobbleWall, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 5, by + 2, bz - 1), spruceLogX, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 5, by + 1, bz - 1), cobbleWall, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 5, by + 2, bz - 1), spruceLogX, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 1, by + 1, bz - 6), cobbleWall, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 1, by + 2, bz - 6), spruceLogZ, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx, by + 1, bz - 6), cobbleWall, allPlaced);
-
-        // 4. Pitched A-Frame Gable Roof with 1-Block Eaves Overhang
-        BlockState stairWest = Blocks.SPRUCE_STAIRS.defaultBlockState()
-                .setValue(StairBlock.FACING, Direction.EAST)
-                .setValue(StairBlock.HALF, Half.BOTTOM);
-        BlockState stairEast = Blocks.SPRUCE_STAIRS.defaultBlockState()
-                .setValue(StairBlock.FACING, Direction.WEST)
-                .setValue(StairBlock.HALF, Half.BOTTOM);
-        BlockState soffitWest = Blocks.SPRUCE_STAIRS.defaultBlockState()
-                .setValue(StairBlock.FACING, Direction.WEST)
-                .setValue(StairBlock.HALF, Half.TOP);
-        BlockState soffitEast = Blocks.SPRUCE_STAIRS.defaultBlockState()
-                .setValue(StairBlock.FACING, Direction.EAST)
-                .setValue(StairBlock.HALF, Half.TOP);
-        BlockState ridgeSlab = Blocks.SPRUCE_SLAB.defaultBlockState()
-                .setValue(SlabBlock.TYPE, SlabType.BOTTOM);
-
-        for (int z = -6; z <= 4; z++) {
-            boolean isGableWall = (z == -5 || z == 3);
-            boolean isGableEaves = (z == -6 || z == 4);
-
-            for (int step = 0; step <= 4; step++) {
-                int xLeft = -5 + step;
-                int xRight = 5 - step;
-                int roofY = 4 + step;
-
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + xLeft, by + roofY, bz + z), stairWest, allPlaced);
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + xRight, by + roofY, bz + z), stairEast, allPlaced);
-
-                if (step < 4) {
-                    if (isGableEaves || isGableWall) {
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + xLeft + 1, by + roofY, bz + z), soffitWest, allPlaced);
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + xRight - 1, by + roofY, bz + z), soffitEast, allPlaced);
+                    if (dy == 0) {
+                        MissionTemplatePlacer.buildTowerFoundationColumn(
+                                level, imm.getX(), imm.getZ(), by - 1, cobble, stoneBricks, allPlaced, snapshot);
                     }
-                }
-            }
-
-            MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx, by + 8, bz + z), sprucePlanks, allPlaced);
-            MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx, by + 9, bz + z), ridgeSlab, allPlaced);
-
-            if (isGableWall) {
-                for (int y = 5; y <= 7; y++) {
-                    int maxSpan = 7 - y;
-                    for (int gx = -maxSpan; gx <= maxSpan; gx++) {
-                        BlockState gableBlock = (gx == 0) ? strippedSpruceY : sprucePlanks;
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + gx, by + y, bz + z), gableBlock, allPlaced);
+                    if (state.is(Blocks.STONECUTTER) || state.is(Blocks.BLAST_FURNACE)) {
+                        woodProcessingPositions.add(imm);
+                    } else if (state.is(Blocks.CHEST)) {
+                        chestPositions.add(imm);
+                        assignChestLootTable(level, imm, LOOT_LOGGING_DEPOT_TIMBER, baseSeed ^ (imm.asLong() * 0x9E3779B97F4A7C15L));
                     }
                 }
             }
         }
 
-        // Interior collar-tie rafter beam & hanging lanterns
-        for (int x = -3; x <= 3; x++) {
-            MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + x, by + 5, bz - 1), spruceLogX, allPlaced);
-        }
-        BlockState hangingLantern = Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx, by + 3, bz + 3), hangingLantern, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx, by + 4, bz - 1), hangingLantern, allPlaced);
-
-        BlockState verticalChain = Blocks.CHAIN.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 2, by + 4, bz), verticalChain, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 2, by + 4, bz + 1), verticalChain, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 2, by + 3, bz), spruceLogZ, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 2, by + 3, bz + 1), spruceLogZ, allPlaced);
-
-        // 5. Interior Wood-Processing Saw-Benches, Chute Feed Tables & 6 Tracked Objective Machinery Blocks
-        BlockState sawEast = Blocks.STONECUTTER.defaultBlockState().setValue(StonecutterBlock.FACING, Direction.EAST);
-        BlockState sawSouth = Blocks.STONECUTTER.defaultBlockState().setValue(StonecutterBlock.FACING, Direction.SOUTH);
-        BlockState sawWest = Blocks.STONECUTTER.defaultBlockState().setValue(StonecutterBlock.FACING, Direction.WEST);
-        BlockState blastSouth = Blocks.BLAST_FURNACE.defaultBlockState().setValue(BlastFurnaceBlock.FACING, Direction.SOUTH);
-        BlockState smokerWest = Blocks.SMOKER.defaultBlockState().setValue(SmokerBlock.FACING, Direction.WEST);
-
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 3, by + 1, bz + 2), polishedAndesite, allPlaced);
-        BlockPos saw1 = new BlockPos(bx - 3, by + 1, bz + 1).immutable();
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, saw1, sawEast, allPlaced);
-        woodProcessingPositions.add(saw1);
-
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 2, by + 1, bz + 1), smoothStone, allPlaced);
-        BlockPos drive2 = new BlockPos(bx - 2, by + 1, bz).immutable();
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, drive2, blastSouth, allPlaced);
-        woodProcessingPositions.add(drive2);
-
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 3, by + 1, bz - 1), sprucePlanks, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 3, by + 2, bz - 1), spruceLogX, allPlaced);
-        BlockPos saw3 = new BlockPos(bx - 3, by + 1, bz - 2).immutable();
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, saw3, sawSouth, allPlaced);
-        woodProcessingPositions.add(saw3);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 3, by + 1, bz - 4), spruceLogY, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 3, by + 2, bz - 4), spruceLogY, allPlaced);
-
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 1, by + 1, bz - 4), polishedAndesite, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 1, by + 2, bz - 4), spruceLogZ, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx, by + 1, bz - 4), polishedAndesite, allPlaced);
-        BlockPos saw4 = new BlockPos(bx - 1, by + 1, bz - 3).immutable();
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, saw4, sawSouth, allPlaced);
-        woodProcessingPositions.add(saw4);
-
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 3, by + 1, bz - 3), smokerWest, allPlaced);
-        BlockPos bench5 = new BlockPos(bx + 2, by + 1, bz - 3).immutable();
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, bench5, Blocks.CRAFTING_TABLE.defaultBlockState(), allPlaced);
-        woodProcessingPositions.add(bench5);
-
-        BlockPos saw6 = new BlockPos(bx + 3, by + 1, bz - 2).immutable();
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, saw6, sawWest, allPlaced);
-        woodProcessingPositions.add(saw6);
-
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 3, by + 1, bz - 1), sprucePlanks, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 3, by + 2, bz - 1), spruceLogX, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 3, by + 1, bz), Blocks.FLETCHING_TABLE.defaultBlockState(), allPlaced);
-
-        // 2 Stocked Lumber Reward Chests on the front-right interior bay
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 3, by + 1, bz + 1), sprucePlanks, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 3, by + 1, bz + 2), sprucePlanks, allPlaced);
-        BlockPos chest1Pos = new BlockPos(bx + 2, by + 1, bz + 1).immutable();
-        BlockPos chest2Pos = new BlockPos(bx + 2, by + 1, bz + 2).immutable();
-        BlockState chest1State = Blocks.CHEST.defaultBlockState()
-                .setValue(ChestBlock.FACING, Direction.WEST)
-                .setValue(ChestBlock.TYPE, ChestType.LEFT);
-        BlockState chest2State = Blocks.CHEST.defaultBlockState()
-                .setValue(ChestBlock.FACING, Direction.WEST)
-                .setValue(ChestBlock.TYPE, ChestType.RIGHT);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, chest1Pos, chest1State, allPlaced);
-        MissionTemplatePlacer.placeStructureBlock(level, snapshot, chest2Pos, chest2State, allPlaced);
-        chestPositions.add(chest1Pos);
-        chestPositions.add(chest2Pos);
-        fillLoggingDepotChests(level, chest1Pos, chest2Pos);
-
-        // 6. Three Exterior Fenced Log Holders / Stacked Timber Racks
-        for (int x = -9; x <= -8; x++) {
-            for (int z = 2; z <= 4; z++) {
-                for (int y = 1; y <= 2; y++) {
-                    MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + x, by + y, bz + z), spruceLogZ, allPlaced);
-                }
-            }
-        }
-        for (int z : new int[]{2, 4}) {
-            for (int y = 1; y <= 2; y++) {
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 10, by + y, bz + z), spruceFence, allPlaced);
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx - 7, by + y, bz + z), spruceFence, allPlaced);
-            }
-        }
-
-        for (int x = -9; x <= -7; x++) {
-            for (int z = -3; z <= -2; z++) {
-                for (int y = 1; y <= 2; y++) {
-                    MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + x, by + y, bz + z), spruceLogX, allPlaced);
-                }
-            }
-        }
-        for (int x : new int[]{-9, -7}) {
-            for (int y = 1; y <= 2; y++) {
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + x, by + y, bz - 4), spruceFence, allPlaced);
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + x, by + y, bz - 1), spruceFence, allPlaced);
-            }
-        }
-
-        for (int x = 7; x <= 8; x++) {
-            for (int z = 0; z <= 2; z++) {
-                for (int y = 1; y <= 2; y++) {
-                    MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + x, by + y, bz + z), spruceLogZ, allPlaced);
-                }
-            }
-        }
-        for (int z : new int[]{0, 2}) {
-            for (int y = 1; y <= 2; y++) {
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 6, by + y, bz + z), spruceFence, allPlaced);
-                MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(bx + 9, by + y, bz + z), spruceFence, allPlaced);
-            }
-        }
-
-        // 7. Scattered Felled Tree Stumps Across the Clearing
-        int[][] stumpOffsets = {
-                {-1, 8}, {1, 6}, {3, 7}, {3, 10}, {5, 8},
-                {-8, 8}, {9, -3}, {-7, -6}
+        // 4. Seven calibrated initial Warrior guard stations in open floor zones of the 21x10x18 depot
+        int[][] rawWarriorSpots = new int[][] {
+                { bx - 1, bz - 5 }, // Interior rear beside Blast Furnaces
+                { bx + 1, bz - 2 }, // Interior center beside Stonecutter saws
+                { bx - 1, bz - 1 }, // Interior workshop front
+                { bx - 3, bz + 2 }, // Front bay West entrance
+                { bx + 3, bz + 2 }, // Front bay East entrance
+                { bx - 5, bz - 3 }, // West yard beside log racks
+                { bx + 6, bz + 2 }  // East yard beside East log rack
         };
-        for (int[] offset : stumpOffsets) {
-            int sx = bx + offset[0];
-            int sz = bz + offset[1];
-            int stumpBaseY;
-            if (offset[0] >= -8 && offset[0] <= 8 && offset[1] >= 3 && offset[1] <= 10) {
-                stumpBaseY = by + 1;
-            } else {
-                int surf = MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, sx, sz);
-                if (surf == Integer.MIN_VALUE) {
-                    surf = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
-                }
-                stumpBaseY = Math.clamp(surf, by - 4, by + 5);
-                BlockPos belowStump = new BlockPos(sx, stumpBaseY - 1, sz);
-                if (level.getBlockState(belowStump).isAir()) {
-                    MissionTemplatePlacer.placeStructureBlock(level, snapshot, belowStump, coarseDirt, allPlaced);
-                }
-            }
-            MissionTemplatePlacer.placeStructureBlock(level, snapshot, new BlockPos(sx, stumpBaseY, sz), spruceLogY, allPlaced);
+        List<BlockPos> warriorSpawns = new ArrayList<>();
+        for (int[] spot : rawWarriorSpots) {
+            int surfY = MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, spot[0], spot[1]);
+            int spawnY = (spot[0] >= bx - 9 && spot[0] <= bx + 9 && spot[1] >= bz - 8 && spot[1] <= bz + 7)
+                    ? (by + 1)
+                    : ((surfY == Integer.MIN_VALUE) ? (by + 1) : Math.clamp(surfY, by - 2, by + 4));
+            warriorSpawns.add(new BlockPos(spot[0], spawnY, spot[1]).immutable());
         }
-
-        List<BlockPos> woodworkerSpawns = List.of(
-                new BlockPos(bx - 1, by + 1, bz - 1),
-                new BlockPos(bx + 1, by + 1, bz - 2),
-                new BlockPos(bx - 4, by + 1, bz + 4),
-                new BlockPos(bx + 4, by + 1, bz + 4),
-                new BlockPos(bx - 6, by + 1, bz + 3),
-                new BlockPos(bx - 6, by + 1, bz - 2),
-                new BlockPos(bx + 10, by + 1, bz + 1)
-        );
 
         return new ForestLoggingDepotResult(
                 anchor,
                 woodProcessingPositions,
                 chestPositions,
-                woodworkerSpawns,
+                warriorSpawns,
                 new ArrayList<>(allPlaced)
         );
     }
 
-    public static void fillLoggingDepotChests(ServerLevel level, BlockPos chest1Pos, BlockPos chest2Pos) {
-        if (chest1Pos != null && level.hasChunkAt(chest1Pos) && level.getBlockEntity(chest1Pos) instanceof ChestBlockEntity c1) {
-            c1.clearContent();
-            c1.setItem(0, new ItemStack(Items.SPRUCE_LOG, 64));
-            c1.setItem(1, new ItemStack(Items.SPRUCE_LOG, 64));
-            c1.setItem(2, new ItemStack(Items.OAK_LOG, 64));
-            c1.setItem(3, new ItemStack(Items.DARK_OAK_LOG, 32));
-            c1.setItem(4, new ItemStack(Items.STRIPPED_SPRUCE_LOG, 32));
-            c1.setChanged();
-        }
-        if (chest2Pos != null && level.hasChunkAt(chest2Pos) && level.getBlockEntity(chest2Pos) instanceof ChestBlockEntity c2) {
-            c2.clearContent();
-            c2.setItem(0, new ItemStack(Items.SPRUCE_PLANKS, 64));
-            c2.setItem(1, new ItemStack(Items.SPRUCE_PLANKS, 64));
-            c2.setItem(2, new ItemStack(Items.OAK_PLANKS, 64));
-            c2.setItem(3, new ItemStack(WarfrontBlocks.CURED_SIEGE_TIMBER.get(), 4));
-            c2.setItem(4, new ItemStack(Items.IRON_AXE, 1));
-            c2.setChanged();
+    public static void assignChestLootTable(
+            ServerLevel level,
+            BlockPos chestPos,
+            ResourceKey<LootTable> lootTable,
+            long seed
+    ) {
+        if (chestPos != null && level.hasChunkAt(chestPos)
+                && level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+            chest.clearContent();
+            chest.setLootTable(lootTable, seed);
+            chest.setChanged();
         }
     }
 
     public record ForestHuntingStashResult(
             BlockPos anchor,
+            int perimeterRadius,
             List<BlockPos> chestPositions,
             List<BlockPos> doorGuardSpawnPositions,
             List<BlockPos> westPatrolSpawnPositions,
             List<BlockPos> eastPatrolSpawnPositions,
             List<BlockPos> allStructureBlocks
     ) {}
-
-    private static final ResourceLocation FOREST_HUNTING_STASH_SHACK_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_hunting_stash_shack");
 
     public static GenericStructureResult buildForestHuntingStash(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
         ForestHuntingStashResult detailed = buildForestHuntingStashDetailed(level, anchor, snapshot);
@@ -482,84 +210,165 @@ public final class ForestMissionStructures {
         List<BlockPos> chests = new ArrayList<>();
         placeHuntingStashShackInstance(level, anchor.getX(), anchor.getY(), anchor.getZ(),
                 Rotation.NONE, 1, snapshot, allPlaced, chests, true);
-        return new ForestHuntingStashResult(anchor, chests, List.of(), List.of(), List.of(), new ArrayList<>(allPlaced));
+        return new ForestHuntingStashResult(anchor, 14, chests, List.of(), List.of(), List.of(), new ArrayList<>(allPlaced));
     }
 
     /**
-     * Builds Mission 2.2 Woodland Stash (FOREST_HUNTING_STASH).
+     * Single-anchor preview overload (used by /warfront mission structure forest_hunting_stash).
      */
     public static ForestHuntingStashResult buildForestHuntingStashDetailed(
             ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
+        List<BlockPos> previewSpots = List.of(
+                snapSpawnToBareTerrain(level, anchor.getX() - 10, anchor.getZ(), anchor.getY()),
+                snapSpawnToBareTerrain(level, anchor.getX(), anchor.getZ() - 10, anchor.getY()),
+                snapSpawnToBareTerrain(level, anchor.getX() + 10, anchor.getZ(), anchor.getY())
+        );
+        return buildForestHuntingStashDetailed(level, previewSpots, snapshot);
+    }
+
+    /**
+     * Builds Mission 2.2 Woodland Stash (FOREST_HUNTING_STASH) dynamically across up to 3 resolved spots:
+     * - Places the shared 8x7x8 warfront:forest_hunting_stash_shack NBT independently at each resolved spot,
+     *   rotating each shack's canonical South (+Z) doorway toward the camp centroid.
+     * - Preserves the 2 decorative item frames in each shack (setIgnoreEntities(false)) while clearing any
+     *   stale NBT chest items and assigning data-driven loot tables by theme (valuables / armament / materials).
+     * - Connects all 3 entrances dynamically via a Euclidean Minimum Spanning Tree of terrain-following dirt paths.
+     */
+    public static ForestHuntingStashResult buildForestHuntingStashDetailed(
+            ServerLevel level, List<BlockPos> shackAnchors, MissionSiteSnapshot snapshot) {
 
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
         List<BlockPos> allChests = new ArrayList<>();
-
-        int bx = anchor.getX();
-        int by = anchor.getY();
-        int bz = anchor.getZ();
-
-        int[][] shackSpecs = new int[][] {
-                { bx - 10, bz, 0 },
-                { bx, bz - 10, 1 },
-                { bx + 10, bz, 2 }
-        };
-        Rotation[] shackRotations = new Rotation[] {
-                Rotation.COUNTERCLOCKWISE_90,
-                Rotation.NONE,
-                Rotation.CLOCKWISE_90
-        };
-
-        for (int i = 0; i < shackSpecs.length; i++) {
-            int cx = shackSpecs[i][0];
-            int cz = shackSpecs[i][1];
-            int themeIdx = shackSpecs[i][2];
-
-            int localSurfaceY = resolveLocalMedianSurfaceY(level, cx, cz, by, 3, 3);
-            placeHuntingStashShackInstance(
-                    level, cx, localSurfaceY, cz,
-                    shackRotations[i], themeIdx, snapshot, allPlaced, allChests, false
-            );
+        if (shackAnchors == null || shackAnchors.isEmpty()) {
+            return new ForestHuntingStashResult(BlockPos.ZERO, 14, allChests, List.of(), List.of(), List.of(), List.of());
         }
 
-        int[][][] pathSegments = new int[][][] {
-                { { bx - 6, bz }, { bx, bz + 1 } },
-                { { bx, bz - 6 }, { bx, bz + 1 } },
-                { { bx + 6, bz }, { bx, bz + 1 } },
-                { { bx, bz + 1 }, { bx, bz + 8 } }
-        };
-        for (int[][] seg : pathSegments) {
-            carveHuntingStashConnectingPath(level, seg[0][0], seg[0][1], seg[1][0], seg[1][1],
-                    shackSpecs, by, snapshot, allPlaced);
+        // Compute camp centroid across the independent shack spots
+        int sumX = 0, sumY = 0, sumZ = 0;
+        for (BlockPos p : shackAnchors) {
+            sumX += p.getX();
+            sumY += p.getY();
+            sumZ += p.getZ();
         }
+        int avgX = Math.round((float) sumX / shackAnchors.size());
+        int avgY = Math.round((float) sumY / shackAnchors.size());
+        int avgZ = Math.round((float) sumZ / shackAnchors.size());
+        BlockPos centroid = new BlockPos(avgX, avgY, avgZ).immutable();
 
+        int n = shackAnchors.size();
+        int[][] shackBoxes = new int[n][4]; // { minX, maxX, minZ, maxZ }
+        int[][] thresholds = new int[n][2]; // { entX, entZ }
         List<BlockPos> doorGuardSpawns = new ArrayList<>();
-        int[][] rawDoorGuards = new int[][] {
-                { bx - 6, bz - 2 }, { bx - 6, bz + 1 },
-                { bx - 2, bz - 6 }, { bx + 1, bz - 6 },
-                { bx + 5, bz - 2 }, { bx + 5, bz + 1 }
-        };
-        for (int[] spot : rawDoorGuards) {
-            doorGuardSpawns.add(snapSpawnToBareTerrain(level, spot[0], spot[1], by));
+        double maxDistFromCentroid = 0.0D;
+
+        for (int i = 0; i < n; i++) {
+            BlockPos shackPos = shackAnchors.get(i);
+            int cx = shackPos.getX();
+            int surfaceY = shackPos.getY();
+            int cz = shackPos.getZ();
+
+            int dxToCenter = avgX - cx;
+            int dzToCenter = avgZ - cz;
+            Direction entranceFacing;
+            if (dxToCenter == 0 && dzToCenter == 0) {
+                entranceFacing = Direction.SOUTH;
+            } else if (Math.abs(dxToCenter) >= Math.abs(dzToCenter)) {
+                entranceFacing = (dxToCenter >= 0) ? Direction.EAST : Direction.WEST;
+            } else {
+                entranceFacing = (dzToCenter >= 0) ? Direction.SOUTH : Direction.NORTH;
+            }
+
+            Rotation rotation = switch (entranceFacing) {
+                case WEST -> Rotation.CLOCKWISE_90;
+                case NORTH -> Rotation.CLOCKWISE_180;
+                case EAST -> Rotation.COUNTERCLOCKWISE_90;
+                default -> Rotation.NONE;
+            };
+
+            placeHuntingStashShackInstance(level, cx, surfaceY, cz, rotation, i % 3, snapshot, allPlaced, allChests, false);
+
+            shackBoxes[i] = new int[] { cx - 4, cx + 3, cz - 4, cz + 3 };
+
+            int stepX = entranceFacing.getStepX();
+            int stepZ = entranceFacing.getStepZ();
+            int outOffsetX = (stepX == 0) ? 0 : (stepX > 0 ? 4 : -5);
+            int outOffsetZ = (stepZ == 0) ? 0 : (stepZ > 0 ? 4 : -5);
+            thresholds[i] = new int[] { cx + outOffsetX, cz + outOffsetZ };
+
+            // Door guards stand 1 block beyond threshold flanking the doorway perpendicularly
+            Direction side = entranceFacing.getClockWise();
+            int guardOffsetX = (stepX == 0) ? 0 : (stepX > 0 ? 5 : -6);
+            int guardOffsetZ = (stepZ == 0) ? 0 : (stepZ > 0 ? 5 : -6);
+            int baseGx = cx + guardOffsetX;
+            int baseGz = cz + guardOffsetZ;
+            doorGuardSpawns.add(snapSpawnToBareTerrain(level, baseGx - side.getStepX() * 2, baseGz - side.getStepZ() * 2, surfaceY));
+            doorGuardSpawns.add(snapSpawnToBareTerrain(level, baseGx + side.getStepX() * 2, baseGz + side.getStepZ() * 2, surfaceY));
+
+            double dist = Math.hypot(cx - avgX, cz - avgZ);
+            if (dist > maxDistFromCentroid) {
+                maxDistFromCentroid = dist;
+            }
         }
+
+        // Dynamic Minimum Spanning Tree (Prim's) connecting all shack entrance thresholds
+        if (n >= 2) {
+            boolean[] connected = new boolean[n];
+            connected[0] = true;
+            for (int edgeCount = 0; edgeCount < n - 1; edgeCount++) {
+                int bestU = -1;
+                int bestV = -1;
+                double bestDistSq = Double.MAX_VALUE;
+                for (int u = 0; u < n; u++) {
+                    if (!connected[u]) continue;
+                    for (int v = 0; v < n; v++) {
+                        if (connected[v]) continue;
+                        double ddx = thresholds[u][0] - thresholds[v][0];
+                        double ddz = thresholds[u][1] - thresholds[v][1];
+                        double dSq = ddx * ddx + ddz * ddz;
+                        if (dSq < bestDistSq) {
+                            bestDistSq = dSq;
+                            bestU = u;
+                            bestV = v;
+                        }
+                    }
+                }
+                if (bestU >= 0 && bestV >= 0) {
+                    connected[bestV] = true;
+                    carveHuntingStashConnectingPath(
+                            level,
+                            thresholds[bestU][0], thresholds[bestU][1],
+                            thresholds[bestV][0], thresholds[bestV][1],
+                            shackBoxes, avgY, snapshot, allPlaced
+                    );
+                }
+            }
+        }
+
+        int perimeterRadius = Math.clamp((int) Math.round(maxDistFromCentroid) + 6, 14, 24);
 
         List<BlockPos> westPatrolSpawns = new ArrayList<>();
         int[][] rawWestPatrol = new int[][] {
-                { bx - 15, bz + 1 }, { bx - 16, bz + 3 }, { bx - 14, bz + 4 }
+                { avgX - perimeterRadius, avgZ - 1 },
+                { avgX - perimeterRadius - 1, avgZ + 1 },
+                { avgX - perimeterRadius + 1, avgZ + 2 }
         };
         for (int[] spot : rawWestPatrol) {
-            westPatrolSpawns.add(snapSpawnToBareTerrain(level, spot[0], spot[1], by));
+            westPatrolSpawns.add(snapSpawnToBareTerrain(level, spot[0], spot[1], avgY));
         }
 
         List<BlockPos> eastPatrolSpawns = new ArrayList<>();
         int[][] rawEastPatrol = new int[][] {
-                { bx + 15, bz + 1 }, { bx + 16, bz + 3 }, { bx + 14, bz + 4 }
+                { avgX + perimeterRadius, avgZ - 1 },
+                { avgX + perimeterRadius + 1, avgZ + 1 },
+                { avgX + perimeterRadius - 1, avgZ + 2 }
         };
         for (int[] spot : rawEastPatrol) {
-            eastPatrolSpawns.add(snapSpawnToBareTerrain(level, spot[0], spot[1], by));
+            eastPatrolSpawns.add(snapSpawnToBareTerrain(level, spot[0], spot[1], avgY));
         }
 
         return new ForestHuntingStashResult(
-                anchor,
+                centroid,
+                perimeterRadius,
                 allChests,
                 doorGuardSpawns,
                 westPatrolSpawns,
@@ -618,10 +427,11 @@ public final class ForestMissionStructures {
             case CLOCKWISE_180 -> boxMin.offset(size.getX() - 1, 0, size.getZ() - 1);
             case COUNTERCLOCKWISE_90 -> boxMin.offset(0, 0, size.getX() - 1);
         };
+        // Preserve the 2 decorative item frames inside the exported shack NBT
         StructurePlaceSettings settings = new StructurePlaceSettings()
                 .setRotation(rotation)
                 .setMirror(Mirror.NONE)
-                .setIgnoreEntities(true);
+                .setIgnoreEntities(false);
 
         boolean ok = template.placeInWorld(level, rotatedOrigin, BlockPos.ZERO, settings, level.getRandom(), Block.UPDATE_ALL);
         if (!ok) {
@@ -629,7 +439,13 @@ public final class ForestMissionStructures {
             return;
         }
 
-        List<BlockPos> localChests = new ArrayList<>();
+        ResourceKey<LootTable> lootTable = switch (Math.floorMod(themeIndex, 3)) {
+            case 0 -> LOOT_HUNTING_STASH_VALUABLES;
+            case 1 -> LOOT_HUNTING_STASH_ARMAMENT;
+            default -> LOOT_HUNTING_STASH_MATERIALS;
+        };
+        long shackSeed = level.getSeed() ^ ((long) centerX * 912931L) ^ ((long) centerZ * 734287L) ^ themeIndex;
+
         for (int dx = 0; dx < size.getX(); dx++) {
             for (int dy = 0; dy < size.getY(); dy++) {
                 for (int dz = 0; dz < size.getZ(); dz++) {
@@ -642,48 +458,29 @@ public final class ForestMissionStructures {
                             snapshot.recordOriginalState(imm, air);
                         }
                         if (dy == 0) {
-                            MissionTemplatePlacer.buildTowerFoundationColumn(level, imm.getX(), imm.getZ(), baseY - 1, cobble, stoneBricks, allPlaced, snapshot);
+                            MissionTemplatePlacer.buildTowerFoundationColumn(
+                                    level, imm.getX(), imm.getZ(), baseY - 1, cobble, stoneBricks, allPlaced, snapshot);
                         }
                         if (placedState.is(Blocks.CHEST)) {
-                            localChests.add(imm);
                             chestsOut.add(imm);
+                            assignChestLootTable(level, imm, lootTable, shackSeed ^ (imm.asLong() * 0x9E3779B97F4A7C15L));
                         }
                     }
                 }
             }
         }
-        fillHuntingStashShackChests(level, localChests, themeIndex);
-    }
-
-    private static int resolveLocalMedianSurfaceY(ServerLevel level, int cx, int cz, int anchorY, int rx, int rz) {
-        int[] ys = new int[9];
-        int count = 0;
-        for (int dx : new int[]{-rx, 0, rx}) {
-            for (int dz : new int[]{-rz, 0, rz}) {
-                int y = MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, cx + dx, cz + dz);
-                if (y != Integer.MIN_VALUE) {
-                    ys[count++] = y;
-                }
-            }
-        }
-        if (count == 0) {
-            return anchorY;
-        }
-        Arrays.sort(ys, 0, count);
-        int median = ys[count / 2];
-        return Math.clamp(median, anchorY - 3, anchorY + 3);
     }
 
     private static BlockPos snapSpawnToBareTerrain(ServerLevel level, int x, int z, int fallbackY) {
         int y = MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, x, z);
-        int clampedY = (y == Integer.MIN_VALUE) ? fallbackY : Math.clamp(y, fallbackY - 4, fallbackY + 4);
+        int clampedY = (y == Integer.MIN_VALUE) ? fallbackY : Math.clamp(y, fallbackY - 6, fallbackY + 6);
         return new BlockPos(x, clampedY, z).immutable();
     }
 
     private static void carveHuntingStashConnectingPath(
             ServerLevel level,
             int x0, int z0, int x1, int z1,
-            int[][] shackSpecs,
+            int[][] shackBoxes,
             int anchorY,
             MissionSiteSnapshot snapshot,
             Set<BlockPos> allPlaced
@@ -709,10 +506,8 @@ public final class ForestMissionStructures {
                     if (!visitedCols.add(key)) continue;
 
                     boolean insideAnyShack = false;
-                    for (int[] spec : shackSpecs) {
-                        int sx = spec[0];
-                        int sz = spec[1];
-                        if (px >= sx - 4 && px <= sx + 3 && pz >= sz - 4 && pz <= sz + 3) {
+                    for (int[] box : shackBoxes) {
+                        if (px >= box[0] && px <= box[1] && pz >= box[2] && pz <= box[3]) {
                             insideAnyShack = true;
                             break;
                         }
@@ -720,7 +515,7 @@ public final class ForestMissionStructures {
                     if (insideAnyShack) continue;
 
                     int surfY = MissionSiteAnchorResolver.findBareTerrainSurfaceY(level, px, pz);
-                    if (surfY == Integer.MIN_VALUE || Math.abs(surfY - anchorY) > 6) continue;
+                    if (surfY == Integer.MIN_VALUE || Math.abs(surfY - anchorY) > 10) continue;
 
                     for (int cy = surfY; cy <= surfY + 5; cy++) {
                         BlockPos abovePos = new BlockPos(px, cy, pz);
@@ -744,101 +539,268 @@ public final class ForestMissionStructures {
         }
     }
 
-    public static void fillHuntingStashShackChests(ServerLevel level, List<BlockPos> chestPositions, int themeIndex) {
-        if (chestPositions == null || chestPositions.isEmpty()) return;
-        for (int idx = 0; idx < chestPositions.size(); idx++) {
-            BlockPos chestPos = chestPositions.get(idx);
-            if (chestPos == null || !level.hasChunkAt(chestPos)
-                    || !(level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest)) {
-                continue;
-            }
-            chest.clearContent();
-            if (themeIndex == 0) {
-                chest.setItem(0, new ItemStack(Items.EMERALD, 3 + (idx % 4)));
-                chest.setItem(1, new ItemStack(Items.GOLD_INGOT, 2 + (idx % 3)));
-                chest.setItem(2, new ItemStack(Items.IRON_INGOT, 4 + (idx % 4)));
-                chest.setItem(3, new ItemStack(idx % 2 == 0 ? Items.LAPIS_LAZULI : Items.REDSTONE, 6));
-                if (idx % 3 == 0) {
-                    chest.setItem(4, new ItemStack(Items.EXPERIENCE_BOTTLE, 3));
-                }
-                if (idx == 0) {
-                    chest.setItem(5, new ItemStack(Items.DIAMOND, 1));
-                } else if (idx == 4) {
-                    chest.setItem(5, new ItemStack(Items.GOLDEN_APPLE, 1));
-                }
-            } else if (themeIndex == 1) {
-                chest.setItem(0, new ItemStack(Items.ARROW, 12 + (idx % 3) * 4));
-                if (idx % 4 == 0) chest.setItem(1, new ItemStack(Items.CROSSBOW, 1));
-                else if (idx % 4 == 1) chest.setItem(1, new ItemStack(Items.BOW, 1));
-                else if (idx % 4 == 2) chest.setItem(1, new ItemStack(Items.IRON_SWORD, 1));
-                else chest.setItem(1, new ItemStack(Items.IRON_AXE, 1));
-                if (idx == 2 || idx == 6) chest.setItem(2, new ItemStack(Items.SHIELD, 1));
-                if (idx % 2 == 1) chest.setItem(3, new ItemStack(Items.SPECTRAL_ARROW, 6));
-                if (idx == 0 || idx == 4) chest.setItem(4, new ItemStack(WarfrontBlocks.GIANT_BOLT_BUNDLE.get(), 1));
-            } else {
-                chest.setItem(0, new ItemStack(idx % 2 == 0 ? Items.SPRUCE_LOG : Items.OAK_LOG, 16 + (idx % 3) * 8));
-                chest.setItem(1, new ItemStack(Items.SPRUCE_PLANKS, 24));
-                chest.setItem(2, new ItemStack(idx % 2 == 0 ? Items.COBBLESTONE : Items.STONE_BRICKS, 24));
-                chest.setItem(3, new ItemStack(Items.SPRUCE_FENCE, 8));
-                chest.setItem(4, new ItemStack(Items.TORCH, 8));
-                if (idx == 0 || idx == 4) chest.setItem(5, new ItemStack(WarfrontBlocks.CURED_SIEGE_TIMBER.get(), 2));
-            }
-            chest.setChanged();
-        }
+    private static final ResourceLocation FOREST_SNIPING_BLIND_TOWER_TEMPLATE = ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_sniping_blind_tower");
+
+    public record ForestCanopyBlindsResult(
+            BlockPos anchor,
+            List<BlockPos> riflemanSpawnPositions,
+            List<BlockPos> allStructureBlocks
+    ) {}
+
+    public static void buildForestSnipingBlindTowerSingle(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
+        Set<BlockPos> allPlaced = new LinkedHashSet<>();
+        List<BlockPos> sniperSpawns = new ArrayList<>();
+        placeSingleSnipingBlindTower(level, anchor, snapshot, allPlaced, sniperSpawns);
     }
 
-    public static GenericStructureResult buildForestCanopyBlinds(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
-        List<BlockPos> placed = new ArrayList<>();
-        List<BlockPos> targets = new ArrayList<>();
+    public static ForestCanopyBlindsResult buildForestCanopyBlindsDetailed(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
         int bx = anchor.getX();
         int by = anchor.getY();
         int bz = anchor.getZ();
+        List<BlockPos> defaultTowers = List.of(
+                new BlockPos(bx - 9, by, bz - 7),
+                new BlockPos(bx + 9, by, bz - 5),
+                new BlockPos(bx, by, bz + 9)
+        );
+        return buildForestCanopyBlindsDetailed(level, defaultTowers, snapshot);
+    }
 
-        BlockState log = Blocks.DARK_OAK_LOG.defaultBlockState();
-        BlockState planks = Blocks.DARK_OAK_PLANKS.defaultBlockState();
-        BlockState fence = Blocks.DARK_OAK_FENCE.defaultBlockState();
-        BlockState core = WarfrontBlocks.MISSION_TARGET_CORE.get().defaultBlockState();
+    public static ForestCanopyBlindsResult buildForestCanopyBlindsDetailed(ServerLevel level, List<BlockPos> towerSpots, MissionSiteSnapshot snapshot) {
+        Set<BlockPos> allPlaced = new LinkedHashSet<>();
+        List<BlockPos> riflemanSpawns = new ArrayList<>();
 
-        for (int x = -5; x <= 5; x++) {
-            for (int z = -5; z <= 5; z++) {
-                MissionTemplatePlacer.buildFoundationColumn(level, bx + x, bz + z, by - 1, planks, placed, snapshot);
-                for (int y = 0; y <= 7; y++) {
-                    snapshot.setBlock(level, new BlockPos(bx + x, by + y, bz + z), Blocks.AIR.defaultBlockState(), 3);
-                }
-                BlockPos fl = new BlockPos(bx + x, by, bz + z);
-                snapshot.setBlock(level, fl, planks, 3);
-                placed.add(fl);
-                if (Math.abs(x) == 5 || Math.abs(z) == 5) {
-                    BlockPos p = new BlockPos(bx + x, by + 1, bz + z);
-                    snapshot.setBlock(level, p, fence, 3);
-                    placed.add(p);
+        if (towerSpots == null || towerSpots.isEmpty()) {
+            return new ForestCanopyBlindsResult(BlockPos.ZERO, riflemanSpawns, new ArrayList<>());
+        }
+
+        int sumX = 0;
+        int sumY = 0;
+        int sumZ = 0;
+        for (BlockPos spot : towerSpots) {
+            sumX += spot.getX();
+            sumY += spot.getY();
+            sumZ += spot.getZ();
+            placeSingleSnipingBlindTower(level, spot, snapshot, allPlaced, riflemanSpawns);
+        }
+
+        BlockPos centroidAnchor = new BlockPos(
+                sumX / towerSpots.size(),
+                sumY / towerSpots.size(),
+                sumZ / towerSpots.size()
+        );
+        return new ForestCanopyBlindsResult(centroidAnchor, riflemanSpawns, new ArrayList<>(allPlaced));
+    }
+
+    private static void placeSingleSnipingBlindTower(
+            ServerLevel level,
+            BlockPos towerCenter,
+            MissionSiteSnapshot snapshot,
+            Set<BlockPos> allPlaced,
+            List<BlockPos> riflemanSpawns
+    ) {
+        int cx = towerCenter.getX();
+        int surfaceY = towerCenter.getY();
+        int cz = towerCenter.getZ();
+
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
+        BlockState stoneBricks = Blocks.STONE_BRICKS.defaultBlockState();
+
+        // Clear immediate tree trunks/leaves intersecting the 7x7 tower column and sniper firing lines
+        for (int dx = -8; dx <= 8; dx++) {
+            for (int dz = -8; dz <= 8; dz++) {
+                boolean insideTowerFootprint = Math.abs(dx) <= 4 && Math.abs(dz) <= 4;
+                int minClearDy = insideTowerFootprint ? -3 : 12;
+                int maxClearDy = insideTowerFootprint ? 24 : 21;
+                for (int dy = minClearDy; dy <= maxClearDy; dy++) {
+                    BlockPos p = new BlockPos(cx + dx, surfaceY + dy, cz + dz);
+                    BlockState existing = level.getBlockState(p);
+                    if (MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)) {
+                        if (snapshot != null) {
+                            snapshot.setBlock(level, p, air, 3);
+                        } else {
+                            level.setBlock(p, air, 3);
+                        }
+                    }
                 }
             }
         }
 
-        int[][] towerOffsets = {{-3, -3}, {3, 3}};
-        for (int[] off : towerOffsets) {
-            int tx = bx + off[0];
-            int tz = bz + off[1];
-            for (int y = 1; y <= 4; y++) {
-                BlockPos pillar = new BlockPos(tx, by + y, tz);
-                snapshot.setBlock(level, pillar, log, 3);
-                placed.add(pillar);
-            }
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    BlockPos plat = new BlockPos(tx + dx, by + 4, tz + dz);
-                    snapshot.setBlock(level, plat, planks, 3);
-                    placed.add(plat);
+        Optional<StructureTemplate> templateOpt = level.getStructureManager().get(FOREST_SNIPING_BLIND_TOWER_TEMPLATE);
+        if (templateOpt.isPresent()) {
+            StructureTemplate template = templateOpt.get();
+            // Template size is 7x22x7; ground footing layer is Y=0 (baseY = surfaceY - 1)
+            int baseY = surfaceY - 1;
+            BlockPos boxMin = new BlockPos(cx - 3, baseY, cz - 3);
+            if (MissionTemplatePlacer.placeUnrotatedTemplate(level, template, boxMin, snapshot, true)) {
+                BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+                for (int dx = 0; dx < 7; dx++) {
+                    for (int dz = 0; dz < 7; dz++) {
+                        for (int dy = 0; dy < 22; dy++) {
+                            cursor.set(boxMin.getX() + dx, baseY + dy, boxMin.getZ() + dz);
+                            BlockState st = level.getBlockState(cursor);
+                            if (!st.isAir()) {
+                                BlockPos imm = cursor.immutable();
+                                allPlaced.add(imm);
+                                if (snapshot != null) {
+                                    snapshot.recordOriginalState(imm, air);
+                                }
+                                if (dy == 0) {
+                                    MissionTemplatePlacer.buildTowerFoundationColumn(
+                                            level, imm.getX(), imm.getZ(), baseY - 1,
+                                            cobble, stoneBricks, allPlaced, snapshot
+                                    );
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        BlockPos cPos = new BlockPos(bx, by + 1, bz);
-        snapshot.setBlock(level, cPos, core, 3);
-        placed.add(cPos);
-        targets.add(cPos);
+        // 3 Rifleman sniper spots on the elevated platform (template Y=16 -> world Y = surfaceY + 15)
+        int deckStandingY = surfaceY + 15;
+        riflemanSpawns.add(new BlockPos(cx - 2, deckStandingY, cz - 1));
+        riflemanSpawns.add(new BlockPos(cx + 2, deckStandingY, cz - 1));
+        riflemanSpawns.add(new BlockPos(cx, deckStandingY, cz + 2));
+    }
 
-        return new GenericStructureResult(placed, targets);
+    private static final ResourceLocation FOREST_UNDERGROUND_BUNKER_TEMPLATE =
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_underground_bunker");
+
+    public record ForestUndergroundBunkerResult(
+            BlockPos anchor,
+            List<BlockPos> storageTargetPositions,
+            List<BlockPos> legionnaireSpawns,
+            List<BlockPos> rapidbowSpawns,
+            List<BlockPos> warriorSpawns,
+            List<BlockPos> eliteSpawns,
+            BlockPos commanderSpawn,
+            List<BlockPos> allStructureBlocks
+    ) {}
+
+    /**
+     * Builds Mission 2.4 Forest Underground Bunker (FOREST_UNDERGROUND_BUNKER) from the 37x17x40 NBT template:
+     * - Anchors template Y=10 flush to surface ground (origin = anchor - (18, 11, 20)).
+     * - Selectively clears trees/foliage over the South surface entrance bulge and guard yard,
+     *   preserving natural woodland canopy over the hidden underground rooms.
+     * - Grounds sloped outer edges beneath the surface grass bulge with dirt foundation skirts while
+     *   explicitly skipping the stairwell corridor so stairs stay clear.
+     * - Dynamically discovers TNT and Ammo Rack targets in the Forward Storage Room.
+     */
+    public static ForestUndergroundBunkerResult buildForestUndergroundBunkerDetailed(
+            ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
+
+        Set<BlockPos> allPlaced = new LinkedHashSet<>();
+        List<BlockPos> storageTargets = new ArrayList<>();
+
+        int bx = anchor.getX();
+        int surfaceY = anchor.getY();
+        int bz = anchor.getZ();
+        BlockPos origin = new BlockPos(bx - 18, surfaceY - 11, bz - 20);
+
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState dirt = Blocks.DIRT.defaultBlockState();
+
+        // 1. Selectively clear foliage/trees only over the South grass bulge & exterior guard yard
+        for (int dx = -11; dx <= 11; dx++) {
+            for (int dz = 5; dz <= 23; dz++) {
+                for (int dy = -4; dy <= 28; dy++) {
+                    BlockPos p = new BlockPos(bx + dx, surfaceY + dy, bz + dz);
+                    BlockState existing = level.getBlockState(p);
+                    if (!existing.isAir() && MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)) {
+                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
+                    }
+                }
+            }
+        }
+
+        // 2. Place native 37x17x40 NBT template (records pre-existing subterranean earth into snapshot)
+        Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, FOREST_UNDERGROUND_BUNKER_TEMPLATE);
+        if (templateOpt.isPresent()) {
+            StructureTemplate template = templateOpt.get();
+            MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, true);
+
+            Vec3i size = template.getSize();
+            int sizeX = size.getX(); // 37
+            int sizeY = size.getY(); // 17
+            int sizeZ = size.getZ(); // 40
+
+            for (int dx = 0; dx < sizeX; dx++) {
+                for (int dy = 0; dy < sizeY; dy++) {
+                    for (int dz = 0; dz < sizeZ; dz++) {
+                        BlockPos p = origin.offset(dx, dy, dz);
+                        BlockState st = level.getBlockState(p);
+                        if (!st.isAir()) {
+                            BlockPos imm = p.immutable();
+                            allPlaced.add(imm);
+                            if (snapshot != null && dy >= 10) {
+                                snapshot.recordOriginalState(imm, air);
+                            }
+                            boolean overStairwell = (dx >= 15 && dx <= 21 && dz >= 21 && dz <= 36);
+                            if (dy == 10 && dz >= 24 && !overStairwell && !st.is(Blocks.STONE_BRICK_STAIRS)) {
+                                MissionTemplatePlacer.buildTowerFoundationColumn(
+                                        level, imm.getX(), imm.getZ(), surfaceY - 2, dirt, dirt, allPlaced, snapshot);
+                            }
+                            // Dynamically discover TNT & Ammo Rack blocks inside Forward Storage Room (dx=14..22, dz=1..8, dy=1..5)
+                            if (dx >= 14 && dx <= 22 && dz >= 1 && dz <= 8 && dy >= 1 && dy <= 5
+                                    && (st.is(Blocks.TNT) || st.is(WarfrontBlocks.AMMO_RACK.get()))) {
+                                storageTargets.add(imm);
+                            }
+                        } else if (dy <= 9 && isInsideSubterraneanBunkerVolume(dx, dy, dz)) {
+                            // Include carved underground room/stairwell cavities for crater-free post-restart backfill
+                            allPlaced.add(p.immutable());
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Exact 11 garrison spawn coordinates verified inside the 37x17x40 rooms (Y=1)
+        List<BlockPos> legionnaireSpawns = List.of(
+                origin.offset(15, 1, 20),
+                origin.offset(21, 1, 20)
+        );
+        List<BlockPos> rapidbowSpawns = List.of(
+                origin.offset(16, 1, 22),
+                origin.offset(20, 1, 22)
+        );
+        List<BlockPos> warriorSpawns = List.of(
+                origin.offset(2, 1, 16),
+                origin.offset(7, 1, 16),
+                origin.offset(3, 1, 18),
+                origin.offset(7, 1, 19)
+        );
+        List<BlockPos> eliteSpawns = List.of(
+                origin.offset(29, 1, 15),
+                origin.offset(33, 1, 15)
+        );
+        BlockPos commanderSpawn = origin.offset(31, 1, 24);
+
+        return new ForestUndergroundBunkerResult(
+                anchor,
+                storageTargets,
+                legionnaireSpawns,
+                rapidbowSpawns,
+                warriorSpawns,
+                eliteSpawns,
+                commanderSpawn,
+                new ArrayList<>(allPlaced)
+        );
+    }
+
+    private static boolean isInsideSubterraneanBunkerVolume(int dx, int dy, int dz) {
+        if (dy >= 1 && dy <= 5) {
+            boolean inStorage = (dx >= 14 && dx <= 22 && dz >= 0 && dz <= 10);
+            boolean inMiddle = (dx >= 14 && dx <= 22 && dz >= 10 && dz <= 21);
+            boolean inLeftWing = (dx >= 0 && dx <= 10 && dz >= 12 && dz <= 26);
+            boolean inRightWing = (dx >= 26 && dx <= 36 && dz >= 12 && dz <= 26);
+            boolean inHallways = (dx >= 10 && dx <= 26 && dz >= 15 && dz <= 19);
+            boolean inBottomLanding = (dx >= 15 && dx <= 21 && dz >= 21 && dz <= 24);
+            if (inStorage || inMiddle || inLeftWing || inRightWing || inHallways || inBottomLanding) {
+                return true;
+            }
+        }
+        return dx >= 15 && dx <= 21 && dz >= 24 && dz <= 33 && dy >= 1;
     }
 }

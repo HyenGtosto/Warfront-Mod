@@ -12,13 +12,13 @@ import net.neoforged.neoforge.event.EventHooks;
 import javax.annotation.Nullable;
 
 /**
- * Fallback garrison definition for Zombie Horde occupied outposts.
+ * Fallback garrison definition for Undead Horde occupied outposts.
  */
-public final class ZombieOutpostGarrisonDefinition implements BaseGarrisonDefinition {
+public final class UndeadOutpostGarrisonDefinition implements BaseGarrisonDefinition {
 
-    public static final ZombieOutpostGarrisonDefinition INSTANCE = new ZombieOutpostGarrisonDefinition();
+    public static final UndeadOutpostGarrisonDefinition INSTANCE = new UndeadOutpostGarrisonDefinition();
 
-    private ZombieOutpostGarrisonDefinition() {
+    private UndeadOutpostGarrisonDefinition() {
     }
 
     @Override

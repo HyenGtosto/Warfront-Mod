@@ -35,6 +35,7 @@ public final class RegionClientEvents {
         modEventBus.addListener(RegionClientEvents::registerEntityRenderers);
         modEventBus.addListener(RegionClientEvents::registerMenuScreens);
         modEventBus.addListener(RegionClientEvents::onClientSetup);
+        NeoForge.EVENT_BUS.addListener(RegionClientEvents::onClientLoggingIn);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onClientLoggingOut);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onInteractionKeyMappingTriggered);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onClientTick);
@@ -63,7 +64,12 @@ public final class RegionClientEvents {
         }
     }
 
+    public static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        ActiveMissionHudOverlay.clear();
+    }
+
     public static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        ActiveMissionHudOverlay.clear();
         WarfrontGeoEntityRenderer.clearRenderCaches();
         com.warfront.client.stim.StimClientHandler.clear();
         com.warfront.client.renderer.BeaconSignalClientRenderer.clear();

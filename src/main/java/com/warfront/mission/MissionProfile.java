@@ -1,6 +1,6 @@
 package com.warfront.mission;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
@@ -20,7 +20,7 @@ public final class MissionProfile {
     private static final FactionMissionGenerator DEFAULT_GENERATOR = new DefaultMissionGenerator();
 
     static {
-        GENERATORS.put(Faction.ZOMBIE_HORDE, new ZombieMissionGenerator());
+        GENERATORS.put(Faction.UNDEAD_HORDE, new UndeadMissionGenerator());
         GENERATORS.put(Faction.PILLAGER_CONQUERORS, new PillagerMissionGenerator());
     }
 
@@ -41,33 +41,33 @@ public final class MissionProfile {
      * Generates 4 deterministic subregion missions for a region using default parameters.
      */
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability) {
-        return generateForRegion(regionX, regionZ, faction, baseType, resistance, stability, BiomeCategory.STANDARD, 0L, null);
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability) {
+        return generateForRegion(regionX, regionZ, faction, baseTier, resistance, stability, BiomeCategory.STANDARD, 0L, null);
     }
 
     /**
      * Generates 4 deterministic subregion missions with explicit biome classification.
      */
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability, BiomeCategory biomeCategory) {
-        return generateForRegion(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, 0L, null);
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability, BiomeCategory biomeCategory) {
+        return generateForRegion(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, 0L, null);
     }
 
     /**
      * Generates 4 deterministic subregion missions with seed and base anchor coordinates.
      */
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability, long seed, BlockPos baseAnchor) {
-        return generateForRegion(regionX, regionZ, faction, baseType, resistance, stability, BiomeCategory.STANDARD, seed, baseAnchor);
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability, long seed, BlockPos baseAnchor) {
+        return generateForRegion(regionX, regionZ, faction, baseTier, resistance, stability, BiomeCategory.STANDARD, seed, baseAnchor);
     }
 
     /**
      * Comprehensive entry point: Generates 4 deterministic subregion missions with biome, seed, and base anchor.
      */
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability,
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
             BiomeCategory biomeCategory, long seed, BlockPos baseAnchor) {
-        return generateForRegion(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, seed, baseAnchor, false);
+        return generateForRegion(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, seed, baseAnchor, false);
     }
 
     /**
@@ -75,10 +75,10 @@ public final class MissionProfile {
      * with biome, seed, base anchor, and defense state.
      */
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability,
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
             BiomeCategory biomeCategory, long seed, BlockPos baseAnchor, boolean isDefense) {
         return getGenerator(faction).generateMissionsWithSeedAndBase(
-                regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, seed, baseAnchor, isDefense);
+                regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, seed, baseAnchor, isDefense);
     }
 
     /**
@@ -86,14 +86,14 @@ public final class MissionProfile {
      * incorporating physical terrain types, elevations, seed, base anchor, defense state, and army presence.
      */
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability,
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
             BiomeCategory biomeCategory, com.warfront.region.terrain.TerrainType[] subTerrains, int[] subElevations,
             long seed, BlockPos baseAnchor, boolean isDefense, boolean hasArmy) {
-        if (hasArmy && baseType == BaseType.NONE && faction != null && faction.isAI()) {
+        if (hasArmy && baseTier == BaseTier.BASE_TIER_0 && faction != null && faction.isAI()) {
             return generateFieldBattleMissions(regionX, regionZ, faction, resistance, stability, seed);
         }
         return getGenerator(faction).generateMissionsWithTerrainAndElevation(
-                regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense);
+                regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense);
     }
 
     /**
@@ -102,21 +102,21 @@ public final class MissionProfile {
      * 1:1 synchronized with physical structure placement.
      */
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability,
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
             BiomeCategory biomeCategory, com.warfront.region.terrain.TerrainType[] subTerrains, int[] subElevations,
             long seed, long baseSeed, BlockPos baseAnchor, boolean isDefense, boolean hasArmy) {
-        if (hasArmy && baseType == BaseType.NONE && faction != null && faction.isAI()) {
+        if (hasArmy && baseTier == BaseTier.BASE_TIER_0 && faction != null && faction.isAI()) {
             return generateFieldBattleMissions(regionX, regionZ, faction, resistance, stability, seed);
         }
         return getGenerator(faction).generateMissionsWithTerrainElevationAndBaseSeed(
-                regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseSeed, baseAnchor, isDefense);
+                regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseSeed, baseAnchor, isDefense);
     }
 
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability,
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
             BiomeCategory biomeCategory, com.warfront.region.terrain.TerrainType[] subTerrains, int[] subElevations,
             long seed, BlockPos baseAnchor, boolean isDefense) {
-        return generateForRegion(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense, false);
+        return generateForRegion(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense, false);
     }
 
     /**
@@ -125,11 +125,11 @@ public final class MissionProfile {
     public static SubRegionMission[] generateFieldBattleMissions(
             int regionX, int regionZ, Faction faction, float resistance, float stability, long seed) {
         int targetKills = Math.max(25, 30 + (int) (resistance * 0.15F));
-        String roleName = (faction == Faction.ZOMBIE_HORDE) ? "SWARM_HORDE" : "LEGION_VANGUARD";
-        String nameKey = (faction == Faction.ZOMBIE_HORDE)
+        String roleName = (faction == Faction.UNDEAD_HORDE) ? "SWARM_HORDE" : "LEGION_VANGUARD";
+        String nameKey = (faction == Faction.UNDEAD_HORDE)
                 ? "mission.warfront.field_battle.zombie.name"
                 : "mission.warfront.field_battle.pillager.name";
-        String descKey = (faction == Faction.ZOMBIE_HORDE)
+        String descKey = (faction == Faction.UNDEAD_HORDE)
                 ? "mission.warfront.field_battle.zombie.desc"
                 : "mission.warfront.field_battle.pillager.desc";
 
@@ -146,7 +146,7 @@ public final class MissionProfile {
                     roleName,
                     nameKey,
                     descKey,
-                    BaseType.NONE,
+                    BaseTier.BASE_TIER_0,
                     BiomeCategory.STANDARD,
                     seed,
                     true // isBaseMission
@@ -159,9 +159,9 @@ public final class MissionProfile {
      * Generates 4 deterministic subregion missions with seed, base anchor, and defense flag.
      */
     public static SubRegionMission[] generateForRegion(
-            int regionX, int regionZ, Faction faction, BaseType baseType, float resistance, float stability,
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
             long seed, BlockPos baseAnchor, boolean isDefense) {
-        return generateForRegion(regionX, regionZ, faction, baseType, resistance, stability, BiomeCategory.STANDARD, seed, baseAnchor, isDefense);
+        return generateForRegion(regionX, regionZ, faction, baseTier, resistance, stability, BiomeCategory.STANDARD, seed, baseAnchor, isDefense);
     }
 
     /**
@@ -172,8 +172,8 @@ public final class MissionProfile {
      *   <li>MEGA_BASE: all 4 subregions (mask = 0xF)</li>
      * </ul>
      */
-    public static int getOccupiedBaseSubRegionsMask(int regionX, int regionZ, BaseType baseType, BlockPos baseAnchor) {
-        if (baseType == null || baseType == BaseType.NONE || baseAnchor == null) {
+    public static int getOccupiedBaseSubRegionsMask(int regionX, int regionZ, BaseTier baseTier, BlockPos baseAnchor) {
+        if (baseTier == null || baseTier == BaseTier.BASE_TIER_0 || baseAnchor == null) {
             return 0;
         }
 
@@ -186,9 +186,9 @@ public final class MissionProfile {
         int anchorSubZ = Math.clamp(localZ / 64, 0, 1);
         int anchorBit = anchorSubZ * 2 + anchorSubX;
 
-        return switch (baseType) {
-            case OUTPOST -> (1 << anchorBit);
-            case HEADQUARTERS -> {
+        return switch (baseTier) {
+            case BASE_TIER_1 -> (1 << anchorBit);
+            case BASE_TIER_2 -> {
                 // HQ occupies 2 subregions along its shift axis
                 if (Math.abs(localX - 64) > Math.abs(localZ - 64)) {
                     if (localX >= 64) {
@@ -208,7 +208,7 @@ public final class MissionProfile {
                     }
                 }
             }
-            case MEGA_BASE -> 0xF;
+            case BASE_TIER_3 -> 0xF;
             default -> 0;
         };
     }
@@ -268,8 +268,8 @@ public final class MissionProfile {
         }
 
         public static MissionDefinition getDefinition(Faction faction, MissionType type) {
-            if (faction == Faction.ZOMBIE_HORDE) {
-                return ZombieMissionGenerator.getHQDefinition(type);
+            if (faction == Faction.UNDEAD_HORDE) {
+                return UndeadMissionGenerator.getHQDefinition(type);
             }
             return PillagerMissionGenerator.getHQDefinition(type);
         }
@@ -289,7 +289,7 @@ public final class MissionProfile {
      * Strictly verifies that the occupied subregion mask contains exactly 2 bits.
      */
     public static HQWingContract getHQWingContractFromBaseSeed(long baseSeed, int regionX, int regionZ, BlockPos baseAnchor) {
-        int occupiedMask = getOccupiedBaseSubRegionsMask(regionX, regionZ, BaseType.HEADQUARTERS, baseAnchor);
+        int occupiedMask = getOccupiedBaseSubRegionsMask(regionX, regionZ, BaseTier.BASE_TIER_2, baseAnchor);
         if (Integer.bitCount(occupiedMask) != 2) {
             throw new IllegalStateException(String.format(
                     "[Warfront] Headquarters at (%d, %d) with anchor %s has invalid occupied mask %d (expected exactly 2 bits)!",

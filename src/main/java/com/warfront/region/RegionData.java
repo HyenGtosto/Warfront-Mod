@@ -48,8 +48,9 @@ public final class RegionData extends SavedData {
     private static final String FACTION_TAG = "faction";
     private static final String STABILITY_TAG = "stability";
     private static final String RESISTANCE_TAG = "resistance";
-    private static final String BASE_TYPE_TAG = "base_type";
+    private static final String BASE_TIER_TAG = "base_tier";
     private static final String SIEGE_TAG = "under_siege";
+    private static final String DIFFICULTY_TAG = "warfront_difficulty";
     private static final Factory<RegionData> FACTORY = new Factory<>(RegionData::new, RegionData::load);
 
     private final Map<Long, RegionState> regions = new HashMap<>();
@@ -68,6 +69,7 @@ public final class RegionData extends SavedData {
     private UUID worldOwnerUuid = null;
     private int lastOwnerChunkX = Integer.MIN_VALUE;
     private int lastOwnerChunkZ = Integer.MIN_VALUE;
+    private WarfrontDifficulty difficulty = WarfrontDifficulty.NORMAL;
     private long worldSeed;
     private transient ServerLevel level;
     private transient boolean logsMigrated = false;
@@ -167,7 +169,7 @@ public final class RegionData extends SavedData {
         for (int index = 0; index < regionsTag.size(); index++) {
             CompoundTag regionTag = regionsTag.getCompound(index);
             Faction faction = Faction.byId(regionTag.getInt(FACTION_TAG));
-            BaseType baseType = BaseType.byId(regionTag.getInt(BASE_TYPE_TAG));
+            BaseTier baseTier = BaseTier.byId(regionTag.getInt(BASE_TIER_TAG));
             long clusterId = regionTag.contains("cluster_id", Tag.TAG_LONG) ? regionTag.getLong("cluster_id") : 0L;
             BlockPos baseAnchor = null;
             if (regionTag.contains("base_anchor_x", Tag.TAG_INT) &&
@@ -189,20 +191,20 @@ public final class RegionData extends SavedData {
                 if (rawRes > 0.0F && rawRes <= 1.0F) rawRes *= 100.0F;
 
                 boolean basePlaced = regionTag.getBoolean("base_placed");
-                boolean pendingOutpostCleanup = regionTag.getBoolean("pending_outpost_cleanup");
+                boolean pendingTierUpgradeCleanup = regionTag.getBoolean("pending_tier_upgrade_cleanup");
                 data.regions.put(regionTag.getLong(REGION_TAG), new RegionState(
                         faction,
                         Math.clamp(rawStab, 0.0F, 100.0F),
                         Math.clamp(rawRes, 0.0F, 100.0F),
-                        baseType,
+                        baseTier,
                         clusterId,
                         baseAnchor,
                         basePlaced,
                         playerFactionId,
-                        pendingOutpostCleanup));
+                        pendingTierUpgradeCleanup));
             } else {
                 data.regions.put(regionTag.getLong(REGION_TAG), new RegionState(
-                        Faction.UNCLAIMED, 0.0F, 0.0F, BaseType.NONE, 0L, null, false, null));
+                        Faction.UNCLAIMED, 0.0F, 0.0F, BaseTier.BASE_TIER_0, 0L, null, false, null));
             }
         }
 
@@ -418,6 +420,9 @@ public final class RegionData extends SavedData {
             data.lastOwnerChunkX = tag.getInt("last_owner_chunk_x");
             data.lastOwnerChunkZ = tag.getInt("last_owner_chunk_z");
         }
+        if (tag.contains(DIFFICULTY_TAG, Tag.TAG_INT)) {
+            data.difficulty = WarfrontDifficulty.byId(tag.getInt(DIFFICULTY_TAG));
+        }
 
         return data;
     }
@@ -431,7 +436,7 @@ public final class RegionData extends SavedData {
             regionTag.putInt(FACTION_TAG, entry.getValue().owner().id());
             regionTag.putFloat(STABILITY_TAG, entry.getValue().stability());
             regionTag.putFloat(RESISTANCE_TAG, entry.getValue().resistance());
-            regionTag.putInt(BASE_TYPE_TAG, entry.getValue().baseType().id());
+            regionTag.putInt(BASE_TIER_TAG, entry.getValue().baseTier().id());
             regionTag.putLong("cluster_id", entry.getValue().clusterId());
             if (entry.getValue().baseAnchor() != null) {
                 regionTag.putInt("base_anchor_x", entry.getValue().baseAnchor().getX());
@@ -441,8 +446,8 @@ public final class RegionData extends SavedData {
             if (entry.getValue().basePlaced()) {
                 regionTag.putBoolean("base_placed", true);
             }
-            if (entry.getValue().pendingOutpostCleanup()) {
-                regionTag.putBoolean("pending_outpost_cleanup", true);
+            if (entry.getValue().pendingTierUpgradeCleanup()) {
+                regionTag.putBoolean("pending_tier_upgrade_cleanup", true);
             }
             if (entry.getValue().playerFactionId() != null) {
                 regionTag.putUUID("player_faction_id", entry.getValue().playerFactionId());
@@ -603,6 +608,7 @@ public final class RegionData extends SavedData {
             tag.putInt("last_owner_chunk_x", lastOwnerChunkX);
             tag.putInt("last_owner_chunk_z", lastOwnerChunkZ);
         }
+        tag.putInt(DIFFICULTY_TAG, difficulty.id());
 
         return tag;
     }
@@ -626,6 +632,17 @@ public final class RegionData extends SavedData {
     public void recordNoBridge(long subKey) {
         evaluatedBridgeSubregions.add(subKey);
         setDirty();
+    }
+
+    public WarfrontDifficulty getDifficulty() {
+        return difficulty;
+    }
+
+    public void setDifficulty(WarfrontDifficulty difficulty) {
+        if (difficulty != null && this.difficulty != difficulty) {
+            this.difficulty = difficulty;
+            setDirty();
+        }
     }
 
     public boolean isHqArmyInitialized(long hqKey) {
@@ -689,7 +706,15 @@ public final class RegionData extends SavedData {
     }
 
     public float calculateArmyStatBoost(int regionX, int regionZ, Faction owner) {
-        return RegionBalanceCalculator.calculateArmyStatBoost(this, regionX, regionZ, owner);
+        return RegionBalanceCalculator.calculateArmyStatBoost(this, regionX, regionZ, owner, true);
+    }
+
+    public float calculateArmyResistanceBoost(int regionX, int regionZ, Faction owner) {
+        return RegionBalanceCalculator.calculateArmyStatBoost(this, regionX, regionZ, owner, true);
+    }
+
+    public float calculateArmyStabilityBoost(int regionX, int regionZ, Faction owner) {
+        return RegionBalanceCalculator.calculateArmyStatBoost(this, regionX, regionZ, owner, false);
     }
 
     public boolean isRegionVisited(int regionX, int regionZ) {
@@ -757,7 +782,7 @@ public final class RegionData extends SavedData {
                 int rx = ChunkPos.getX(key);
                 int rz = ChunkPos.getZ(key);
                 RegionState s = entry.getValue();
-                list.add(new Region(rx, rz, faction, s.stability(), s.resistance(), s.baseType(), s.clusterId(), s.baseAnchor(), s.basePlaced(), s.playerFactionId()));
+                list.add(new Region(rx, rz, faction, s.stability(), s.resistance(), s.baseTier(), s.clusterId(), s.baseAnchor(), s.basePlaced(), s.playerFactionId()));
             }
         }
         return list;
@@ -772,7 +797,7 @@ public final class RegionData extends SavedData {
                 int rx = ChunkPos.getX(key);
                 int rz = ChunkPos.getZ(key);
                 RegionState s = entry.getValue();
-                list.add(new Region(rx, rz, s.owner(), s.stability(), s.resistance(), s.baseType(), s.clusterId(), s.baseAnchor(), s.basePlaced(), s.playerFactionId()));
+                list.add(new Region(rx, rz, s.owner(), s.stability(), s.resistance(), s.baseTier(), s.clusterId(), s.baseAnchor(), s.basePlaced(), s.playerFactionId()));
             }
         }
         return list;
@@ -829,17 +854,17 @@ public final class RegionData extends SavedData {
         RegionState state = regions.get(key);
         if (state == null) {
             state = ProceduralRegionGenerator.getInstance().generateRegion(this.level, worldSeed, regionX, regionZ);
-        } else if (state.baseType() != BaseType.NONE && state.baseAnchor() == null) {
+        } else if (state.baseTier() != BaseTier.BASE_TIER_0 && state.baseAnchor() == null) {
             // Lazy migration for legacy saved regions lacking stored base anchor
             BlockPos resolved = ProceduralRegionGenerator.getInstance()
-                    .findPhysicalBaseAnchor(this.level, worldSeed, regionX, regionZ, state.baseType()).orElse(null);
+                    .findPhysicalBaseAnchor(this.level, worldSeed, regionX, regionZ, state.baseTier()).orElse(null);
             if (resolved != null) {
-                state = new RegionState(state.owner(), state.stability(), state.resistance(), state.baseType(), state.clusterId(), resolved, state.basePlaced(), state.playerFactionId());
+                state = new RegionState(state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), resolved, state.basePlaced(), state.playerFactionId());
                 regions.put(key, state);
                 setDirty();
             }
         }
-        return new Region(regionX, regionZ, state.owner(), state.stability(), state.resistance(), state.baseType(), state.clusterId(), state.baseAnchor(), state.basePlaced(), state.playerFactionId());
+        return new Region(regionX, regionZ, state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), state.baseAnchor(), state.basePlaced(), state.playerFactionId());
     }
 
     public boolean isBasePlaced(int regionX, int regionZ) {
@@ -855,11 +880,11 @@ public final class RegionData extends SavedData {
         List<Region> list = new ArrayList<>();
         for (Map.Entry<Long, RegionState> entry : regions.entrySet()) {
             RegionState state = entry.getValue();
-            if (state.basePlaced() && state.baseType() != BaseType.NONE && state.baseAnchor() != null) {
+            if (state.basePlaced() && state.baseTier() != BaseTier.BASE_TIER_0 && state.baseAnchor() != null) {
                 long key = entry.getKey();
                 int rx = ChunkPos.getX(key);
                 int rz = ChunkPos.getZ(key);
-                list.add(new Region(rx, rz, state.owner(), state.stability(), state.resistance(), state.baseType(), state.clusterId(), state.baseAnchor(), state.basePlaced(), state.playerFactionId()));
+                list.add(new Region(rx, rz, state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), state.baseAnchor(), state.basePlaced(), state.playerFactionId()));
             }
         }
         return list;
@@ -884,10 +909,10 @@ public final class RegionData extends SavedData {
         if (state == null) {
             Region reg = regionAt(regionX, regionZ);
             if (anchorToUse == null) anchorToUse = reg.baseAnchor();
-            state = new RegionState(reg.owner(), reg.stability(), reg.resistance(), reg.baseType(), reg.clusterId(), anchorToUse, placed, reg.playerFactionId(), false);
+            state = new RegionState(reg.owner(), reg.stability(), reg.resistance(), reg.baseTier(), reg.clusterId(), anchorToUse, placed, reg.playerFactionId(), false);
         } else {
-            boolean keepCleanup = !placed && state.pendingOutpostCleanup();
-            state = new RegionState(state.owner(), state.stability(), state.resistance(), state.baseType(), state.clusterId(), anchorToUse, placed, state.playerFactionId(), keepCleanup);
+            boolean keepCleanup = !placed && state.pendingTierUpgradeCleanup();
+            state = new RegionState(state.owner(), state.stability(), state.resistance(), state.baseTier(), state.clusterId(), anchorToUse, placed, state.playerFactionId(), keepCleanup);
         }
         regions.put(key, state);
         setDirty();
@@ -961,12 +986,12 @@ public final class RegionData extends SavedData {
         RegionCaptureService.setRegionSiegeWithCampaign(this, targetX, targetZ, campaign);
     }
 
-    public BaseType determineBaseTypeForConqueredRegion(int regionX, int regionZ, Faction faction) {
-        return RegionBalanceCalculator.determineBaseTypeForConqueredRegion(this, this.level, regionX, regionZ, faction);
+    public BaseTier determineBaseTierForConqueredRegion(int regionX, int regionZ, Faction faction) {
+        return RegionBalanceCalculator.determineBaseTierForConqueredRegion(this, this.level, regionX, regionZ, faction);
     }
 
-    public BaseType determineBaseTypeForConqueredRegion(ServerLevel level, int regionX, int regionZ, Faction faction) {
-        return RegionBalanceCalculator.determineBaseTypeForConqueredRegion(this, level, regionX, regionZ, faction);
+    public BaseTier determineBaseTierForConqueredRegion(ServerLevel level, int regionX, int regionZ, Faction faction) {
+        return RegionBalanceCalculator.determineBaseTierForConqueredRegion(this, level, regionX, regionZ, faction);
     }
 
     public Optional<BlockPos> getPhysicalBaseAnchor(int regionX, int regionZ) {
@@ -993,8 +1018,8 @@ public final class RegionData extends SavedData {
         return RegionBalanceCalculator.calculateDominoThreshold(this, regionX, regionZ);
     }
 
-    public long calculateAttackDurationTicks(int targetRX, int targetRZ) {
-        return RegionBalanceCalculator.calculateAttackDurationTicks(targetRX, targetRZ);
+    public long calculateAttackDurationTicks(int targetRX, int targetRZ, List<SourcePos> sources) {
+        return RegionBalanceCalculator.calculateAttackDurationTicks(this, targetRX, targetRZ, sources);
     }
 
     public long calculateDefenseDurationTicks(int targetRX, int targetRZ, boolean encircled, List<SourcePos> sources) {
@@ -1030,43 +1055,43 @@ public final class RegionData extends SavedData {
     }
 
     public void claim(int regionX, int regionZ, Faction faction, float stability, float resistance) {
-        RegionCaptureService.claim(this, null, regionX, regionZ, faction, stability, resistance, BaseType.NONE, null);
+        RegionCaptureService.claim(this, null, regionX, regionZ, faction, stability, resistance, BaseTier.BASE_TIER_0, null);
     }
 
     public void claim(int regionX, int regionZ, Faction faction, float stability, float resistance, UUID playerFactionId) {
-        RegionCaptureService.claim(this, null, regionX, regionZ, faction, stability, resistance, BaseType.NONE, playerFactionId);
+        RegionCaptureService.claim(this, null, regionX, regionZ, faction, stability, resistance, BaseTier.BASE_TIER_0, playerFactionId);
     }
 
-    public void claim(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType) {
-        RegionCaptureService.claim(this, level, regionX, regionZ, faction, stability, resistance, baseType, null);
+    public void claim(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier) {
+        RegionCaptureService.claim(this, level, regionX, regionZ, faction, stability, resistance, baseTier, null);
     }
 
-    public void claim(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType, UUID playerFactionId) {
-        RegionCaptureService.claim(this, level, regionX, regionZ, faction, stability, resistance, baseType, playerFactionId);
+    public void claim(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier, UUID playerFactionId) {
+        RegionCaptureService.claim(this, level, regionX, regionZ, faction, stability, resistance, baseTier, playerFactionId);
     }
 
-    public void setRegion(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor) {
-        RegionCaptureService.setRegion(this, level, regionX, regionZ, faction, stability, resistance, baseType, clusterId, baseAnchor, null);
+    public void setRegion(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor) {
+        RegionCaptureService.setRegion(this, level, regionX, regionZ, faction, stability, resistance, baseTier, clusterId, baseAnchor, null);
     }
 
-    public void setRegion(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor, UUID playerFactionId) {
-        RegionCaptureService.setRegion(this, level, regionX, regionZ, faction, stability, resistance, baseType, clusterId, baseAnchor, playerFactionId);
+    public void setRegion(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, UUID playerFactionId) {
+        RegionCaptureService.setRegion(this, level, regionX, regionZ, faction, stability, resistance, baseTier, clusterId, baseAnchor, playerFactionId);
     }
 
-    public void setRegion(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType, long clusterId) {
-        RegionCaptureService.setRegion(this, level, regionX, regionZ, faction, stability, resistance, baseType, clusterId, (UUID) null);
+    public void setRegion(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier, long clusterId) {
+        RegionCaptureService.setRegion(this, level, regionX, regionZ, faction, stability, resistance, baseTier, clusterId, (UUID) null);
     }
 
-    public void setRegion(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType, long clusterId, UUID playerFactionId) {
-        RegionCaptureService.setRegion(this, level, regionX, regionZ, faction, stability, resistance, baseType, clusterId, playerFactionId);
+    public void setRegion(ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier, long clusterId, UUID playerFactionId) {
+        RegionCaptureService.setRegion(this, level, regionX, regionZ, faction, stability, resistance, baseTier, clusterId, playerFactionId);
     }
 
-    public int forceApplyEnemyCluster(ServerLevel level, int centerRX, int centerRZ, Faction faction, Map<ChunkPos, BaseType> layout) {
+    public int forceApplyEnemyCluster(ServerLevel level, int centerRX, int centerRZ, Faction faction, Map<ChunkPos, BaseTier> layout) {
         return RegionCaptureService.forceApplyEnemyCluster(this, level, centerRX, centerRZ, faction, layout);
     }
 
-    public boolean tryUpgradeOutpostToHeadquarters(ServerLevel level, int ux, int uz) {
-        return RegionCaptureService.tryUpgradeOutpostToHeadquarters(this, level, ux, uz);
+    public boolean tryUpgradeBaseTier1ToTier2(ServerLevel level, int ux, int uz) {
+        return RegionCaptureService.tryUpgradeBaseTier1ToTier2(this, level, ux, uz);
     }
 
     public void unclaim(ServerLevel level, int regionX, int regionZ) {
@@ -1117,8 +1142,8 @@ public final class RegionData extends SavedData {
         return seed ^ ((long) regionX * 73856093L) ^ ((long) regionZ * 19349663L) ^ salt;
     }
 
-    public int getMandatoryBaseSubRegionsMask(int regionX, int regionZ, BaseType baseType, BlockPos baseAnchor) {
-        return RegionTopologyService.getMandatoryBaseSubRegionsMask(regionX, regionZ, baseType, baseAnchor);
+    public int getMandatoryBaseSubRegionsMask(int regionX, int regionZ, BaseTier baseTier, BlockPos baseAnchor) {
+        return RegionTopologyService.getMandatoryBaseSubRegionsMask(regionX, regionZ, baseTier, baseAnchor);
     }
 
     public boolean areAllMandatoryBaseMissionsCompleted(int regionX, int regionZ, Faction faction) {
@@ -1141,8 +1166,8 @@ public final class RegionData extends SavedData {
         return RegionTopologyService.isEncircled(this, regionX, regionZ, faction);
     }
 
-    public long calculateReinforcementDurationTicks(int regionX, int regionZ, Faction faction, BaseType baseType) {
-        return RegionBalanceCalculator.calculateReinforcementDurationTicks(this, regionX, regionZ, faction, baseType);
+    public long calculateReinforcementDurationTicks(int regionX, int regionZ, Faction faction, BaseTier baseTier) {
+        return RegionBalanceCalculator.calculateReinforcementDurationTicks(this, regionX, regionZ, faction, baseTier);
     }
 
     public float calculateSurroundingBaseBoost(int centerRX, int centerRZ, Faction faction) {
@@ -1255,21 +1280,21 @@ public final class RegionData extends SavedData {
         }
     }
 
-    public record RegionState(Faction owner, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId, boolean pendingOutpostCleanup) {
-        public RegionState(Faction owner, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId) {
-            this(owner, stability, resistance, baseType, clusterId, baseAnchor, basePlaced, playerFactionId, false);
+    public record RegionState(Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId, boolean pendingTierUpgradeCleanup) {
+        public RegionState(Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId) {
+            this(owner, stability, resistance, baseTier, clusterId, baseAnchor, basePlaced, playerFactionId, false);
         }
 
-        public RegionState(Faction owner, float stability, float resistance, BaseType baseType, long clusterId) {
-            this(owner, stability, resistance, baseType, clusterId, null, false, null, false);
+        public RegionState(Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId) {
+            this(owner, stability, resistance, baseTier, clusterId, null, false, null, false);
         }
 
-        public RegionState(Faction owner, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor) {
-            this(owner, stability, resistance, baseType, clusterId, baseAnchor, false, null, false);
+        public RegionState(Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor) {
+            this(owner, stability, resistance, baseTier, clusterId, baseAnchor, false, null, false);
         }
 
-        public RegionState(Faction owner, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor, boolean basePlaced) {
-            this(owner, stability, resistance, baseType, clusterId, baseAnchor, basePlaced, null, false);
+        public RegionState(Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced) {
+            this(owner, stability, resistance, baseTier, clusterId, baseAnchor, basePlaced, null, false);
         }
     }
 
@@ -1279,17 +1304,17 @@ public final class RegionData extends SavedData {
         }
     }
 
-    public record Region(int x, int z, Faction owner, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId) {
-        public Region(int x, int z, Faction owner, float stability, float resistance, BaseType baseType, long clusterId) {
-            this(x, z, owner, stability, resistance, baseType, clusterId, null, false, null);
+    public record Region(int x, int z, Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced, UUID playerFactionId) {
+        public Region(int x, int z, Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId) {
+            this(x, z, owner, stability, resistance, baseTier, clusterId, null, false, null);
         }
 
-        public Region(int x, int z, Faction owner, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor) {
-            this(x, z, owner, stability, resistance, baseType, clusterId, baseAnchor, false, null);
+        public Region(int x, int z, Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor) {
+            this(x, z, owner, stability, resistance, baseTier, clusterId, baseAnchor, false, null);
         }
 
-        public Region(int x, int z, Faction owner, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor, boolean basePlaced) {
-            this(x, z, owner, stability, resistance, baseType, clusterId, baseAnchor, basePlaced, null);
+        public Region(int x, int z, Faction owner, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, boolean basePlaced) {
+            this(x, z, owner, stability, resistance, baseTier, clusterId, baseAnchor, basePlaced, null);
         }
     }
 

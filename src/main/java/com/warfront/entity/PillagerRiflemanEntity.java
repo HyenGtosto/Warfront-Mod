@@ -13,6 +13,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.BodyRotationControl;
@@ -189,10 +190,10 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
         this.goalSelector.addGoal(10, new RandomLookAroundGoal(this));
 
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this, Raider.class).setAlertOthers());
-        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
-        this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, true));
-        this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
-        this.targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Monster.class, 10, true, false,
+        this.targetSelector.addGoal(2, new DynamicRangeTargetGoal<>(this, Player.class, true));
+        this.targetSelector.addGoal(3, new DynamicRangeTargetGoal<>(this, AbstractVillager.class, true));
+        this.targetSelector.addGoal(3, new DynamicRangeTargetGoal<>(this, IronGolem.class, true));
+        this.targetSelector.addGoal(4, new DynamicRangeTargetGoal<>(this, Monster.class, 10, true, false,
                 target -> !AlliedFactionHelper.isAllied(this, target)));
     }
 
@@ -667,6 +668,11 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
         }
 
         private void applyTacticalSpacing(LivingEntity target, double distSq, boolean canSee) {
+            if (this.mob.getPersistentData().getBoolean("warfront_stationary_sniper")
+                    || this.mob.getTags().contains("warfront_tower_sniper")) {
+                this.mob.getNavigation().stop();
+                return;
+            }
             double desiredMinDistSq = 12.0D * 12.0D; // 144.0
             double desiredMaxDistSq = 32.0D * 32.0D; // 1024.0
 
@@ -681,6 +687,39 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
             } else {
                 this.mob.getNavigation().stop();
             }
+        }
+    }
+
+    /**
+     * Target goal that dynamically syncs its {@link net.minecraft.world.entity.ai.targeting.TargetingConditions}
+     * range from {@link Attributes#FOLLOW_RANGE} on each scan so runtime buffs (such as 64-block tower snipers)
+     * take effect immediately and expand vertical search bounds for elevated perches.
+     */
+    private static final class DynamicRangeTargetGoal<T extends LivingEntity> extends NearestAttackableTargetGoal<T> {
+        DynamicRangeTargetGoal(Mob mob, Class<T> targetType, boolean mustSee) {
+            super(mob, targetType, mustSee);
+        }
+
+        DynamicRangeTargetGoal(
+                Mob mob,
+                Class<T> targetType,
+                int randomInterval,
+                boolean mustSee,
+                boolean mustReach,
+                @javax.annotation.Nullable java.util.function.Predicate<LivingEntity> targetPredicate
+        ) {
+            super(mob, targetType, randomInterval, mustSee, mustReach, targetPredicate);
+        }
+
+        @Override
+        protected void findTarget() {
+            this.targetConditions.range(this.getFollowDistance());
+            super.findTarget();
+        }
+
+        @Override
+        protected AABB getTargetSearchArea(double targetDistance) {
+            return this.mob.getBoundingBox().inflate(targetDistance, Math.max(4.0D, targetDistance * 0.5D), targetDistance);
         }
     }
 }

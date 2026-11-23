@@ -38,6 +38,7 @@ public final class Warfront {
                 if (player.serverLevel().dimension() == net.minecraft.world.level.Level.OVERWORLD) {
                     com.warfront.region.RegionData.get(player.serverLevel()).updateOwnerLocation(player);
                 }
+                com.warfront.event.RegionTriggerEvents.syncPlayerHud(player.serverLevel(), player, true);
             }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) -> {
@@ -51,6 +52,7 @@ public final class Warfront {
                 if (activeType != null) {
                     com.warfront.network.RequestRegionMapPayload.sendSnapshot(player, activeType, false);
                 }
+                com.warfront.event.RegionTriggerEvents.syncPlayerHud(player.serverLevel(), player, true);
             }
         });
         NeoForge.EVENT_BUS.addListener(BiomeMapColorReloadListener::register);
@@ -123,9 +125,9 @@ public final class Warfront {
                 for (int rx = centerRegionX - regionRadius; rx <= centerRegionX + regionRadius; rx++) {
                     for (int rz = centerRegionZ - regionRadius; rz <= centerRegionZ + regionRadius; rz++) {
                         com.warfront.region.RegionData.RegionState rawState = regionData.getRawOrSavedRegionState(rx, rz);
-                        if (rawState.baseType() == com.warfront.region.BaseType.HEADQUARTERS
+                        if (rawState.baseTier() == com.warfront.region.BaseTier.BASE_TIER_2
                                 && rawState.owner() != null && rawState.owner().isAI()) {
-                            com.warfront.region.army.ClusterArmyManager.ensureHqArmyInitialized(overworld, regionData, rx, rz, rawState);
+                            com.warfront.region.army.ClusterArmyManager.ensureBaseTier2ArmyInitialized(overworld, regionData, rx, rz, rawState);
                         }
                         com.warfront.region.terrain.TerrainClassifier.getRegionTerrainName(overworld, rx, rz);
                         int baseCx = rx * 8;

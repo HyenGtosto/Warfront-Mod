@@ -6,7 +6,7 @@ import java.util.Optional;
 public enum Faction {
     UNCLAIMED(0, "unclaimed", 0xD6D3D1),
     HUMANITY(1, "humanity", 0x21BCFF),
-    ZOMBIE_HORDE(2, "zombie_horde", 0x2D6636),
+    UNDEAD_HORDE(2, "undead_horde", 0x2D6636),
     PILLAGER_CONQUERORS(3, "pillager_conquerors", 0x991B1B);
 
     private final int id;
@@ -32,7 +32,7 @@ public enum Faction {
     }
 
     public boolean isAI() {
-        return this == PILLAGER_CONQUERORS || this == ZOMBIE_HORDE;
+        return this == PILLAGER_CONQUERORS || this == UNDEAD_HORDE;
     }
 
     public Component displayName() {
@@ -49,6 +49,9 @@ public enum Faction {
     }
 
     public static Optional<Faction> byCommandName(String commandName) {
+        if ("zombie_horde".equals(commandName)) {
+            return Optional.of(UNDEAD_HORDE);
+        }
         for (Faction faction : values()) {
             if (faction.commandName.equals(commandName)) {
                 return Optional.of(faction);

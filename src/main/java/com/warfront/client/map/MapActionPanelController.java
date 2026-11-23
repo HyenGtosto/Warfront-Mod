@@ -9,7 +9,7 @@ import com.warfront.network.CollapseRegionPayload;
 import com.warfront.network.LaunchAttackPayload;
 import com.warfront.network.RequestRegionDetailsPayload;
 import com.warfront.network.faction.RequestFactionDataPayload;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.army.ClusterArmy;
 import net.minecraft.client.gui.GuiGraphics;
@@ -181,7 +181,7 @@ public final class MapActionPanelController {
         if (sel != null && sel.isFieldBattle()) {
             return Component.translatable("screen.warfront.subregion.field_label", subX, subZ);
         }
-        if (sel != null && sel.hasArmy() && sel.baseType() == BaseType.NONE) {
+        if (sel != null && sel.hasArmy() && sel.baseTier() == BaseTier.BASE_TIER_0) {
             Component armyName = ClusterArmy.formatArmyDisplayName(
                     sel.owner(), sel.armyOrdinalIndex(), sel.armyEpithetIndex());
             return armyName.copy().append("\n").append(Component.translatable("screen.warfront.army_field_battle"));
@@ -303,11 +303,11 @@ public final class MapActionPanelController {
 
             state.getOrGenerateMissions(
                     selectedRegion.regionX(), selectedRegion.regionZ(),
-                    enemyFaction, selectedRegion.baseType(),
+                    enemyFaction, selectedRegion.baseTier(),
                     selectedRegion.resistance(), selectedRegion.stability(),
                     selectedRegion.missionSeed(), selectedRegion.baseSeed(), selectedRegion.baseAnchor(), isDefense);
 
-            boolean isArmyRegion = selectedRegion.hasArmy() && selectedRegion.baseType() == BaseType.NONE;
+            boolean isArmyRegion = selectedRegion.hasArmy() && selectedRegion.baseTier() == BaseTier.BASE_TIER_0;
 
             for (int i = 0; i < 4; i++) {
                 if (subRegionMissionButtons[i] != null) {
@@ -439,7 +439,7 @@ public final class MapActionPanelController {
 
                 state.getOrGenerateMissions(
                         selectedRegion.regionX(), selectedRegion.regionZ(),
-                        selectedRegion.owner(), selectedRegion.baseType(),
+                        selectedRegion.owner(), selectedRegion.baseTier(),
                         selectedRegion.resistance(), selectedRegion.stability(),
                         selectedRegion.missionSeed(), selectedRegion.baseSeed(), selectedRegion.baseAnchor(), false);
 
@@ -510,7 +510,7 @@ public final class MapActionPanelController {
         }
 
         int subMask = 0;
-        if (selectedRegion.hasArmy() && selectedRegion.baseType() == BaseType.NONE) {
+        if (selectedRegion.hasArmy() && selectedRegion.baseTier() == BaseTier.BASE_TIER_0) {
             if (state.isSubRegionMissionToggled(0)) {
                 subMask = 0xF;
             }

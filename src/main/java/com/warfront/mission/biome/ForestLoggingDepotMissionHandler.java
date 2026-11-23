@@ -93,7 +93,7 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         if (data == null) {
             if (!progress.temporaryStructuresBuilt()) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 23, 21);
+                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 21, 18);
                 if (anchor == null) return;
                 buildAndPopulateLoggingDepot(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
                 return;
@@ -102,7 +102,7 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
             BlockPos anchor = progress.missionSiteAnchor();
             if (anchor == null) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 23, 21);
+                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 21, 18);
                 if (anchor == null) return;
                 progress.setMissionSiteAnchor(anchor);
             }
@@ -165,15 +165,14 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         progress.setTemporaryStructuresBuilt(true);
         progress.setPhaseIndex(1);
 
-        // Primary Objective: Destroy Wood Processing Blocks (0 / 6)
+        // Primary Objective: Destroy 3 Stonecutters + 2 Blast Furnaces (0 / 5)
         progress.setTargetProgress(machineryCount);
         progress.setCurrentProgress(0);
 
-        // Secondary Objective: Eliminate Woodworker Warriors (0 / 7)
+        // Secondary Objective: Eliminate 15 Any Pillager Warriors / Legionnaires (0 / 15)
         progress.trackedEntityUuids().clear();
         spawnLoggingDepotWoodworkers(level, instanceId, regionX, regionZ, subX, subZ, progress, res.woodworkerSpawnPositions());
-        int woodworkerCount = Math.max(1, progress.trackedEntityUuids().size());
-        progress.setSecondaryTargetProgress(woodworkerCount);
+        progress.setSecondaryTargetProgress(15);
         progress.setSecondaryCurrentProgress(0);
 
         LoggingDepotSiteData siteData = new LoggingDepotSiteData(
@@ -184,7 +183,9 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
                 res.allStructureBlocks()
         );
         for (BlockPos chestPos : res.chestPositions()) {
-            siteData.cachedChestLoot.put(chestPos, BiomeMissionSiteHelper.snapshotChestItems(level, chestPos));
+            if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest && chest.getLootTable() == null) {
+                siteData.cachedChestLoot.put(chestPos, BiomeMissionSiteHelper.snapshotChestItems(level, chestPos));
+            }
         }
         loggingDepotSiteMap.put(instanceId, siteData);
 
@@ -206,34 +207,34 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         int by = anchor.getY() - 1;
         int bz = anchor.getZ();
 
-        List<BlockPos> expectedMachinery = List.of(
-                new BlockPos(bx - 3, by + 1, bz + 1),
-                new BlockPos(bx - 2, by + 1, bz),
-                new BlockPos(bx - 3, by + 1, bz - 2),
-                new BlockPos(bx - 1, by + 1, bz - 3),
-                new BlockPos(bx + 2, by + 1, bz - 3),
-                new BlockPos(bx + 3, by + 1, bz - 2)
-        );
         List<BlockPos> remainingMachinery = new ArrayList<>();
-        for (BlockPos mp : expectedMachinery) {
-            if (!level.hasChunkAt(mp) || isWoodProcessingMachinery(level.getBlockState(mp))) {
-                remainingMachinery.add(mp.immutable());
-            }
-        }
-
-        List<BlockPos> chestPositions = List.of(
-                new BlockPos(bx + 2, by + 1, bz + 1),
-                new BlockPos(bx + 2, by + 1, bz + 2)
-        );
-
+        List<BlockPos> chestPositions = new ArrayList<>();
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
-        for (int x = -11; x <= 11; x++) {
-            for (int z = -7; z <= 11; z++) {
+
+        // Dynamically scan the 21x10x18 depot volume placed at origin = (bx - 10, by, bz - 9)
+        for (int x = -10; x <= 10; x++) {
+            for (int z = -9; z <= 8; z++) {
                 for (int y = 0; y <= 9; y++) {
                     BlockPos p = new BlockPos(bx + x, by + y, bz + z);
-                    if (level.hasChunkAt(p) && !level.getBlockState(p).isAir()) {
-                        mergedBlocks.add(p.immutable());
+                    if (level.hasChunkAt(p)) {
+                        BlockState bs = level.getBlockState(p);
+                        if (!bs.isAir()) {
+                            BlockPos imm = p.immutable();
+                            mergedBlocks.add(imm);
+                            if (isWoodProcessingMachinery(bs)) {
+                                remainingMachinery.add(imm);
+                            } else if (bs.is(Blocks.CHEST)) {
+                                chestPositions.add(imm);
+                            }
+                        }
                     }
+                }
+            }
+        }
+        if (remainingMachinery.isEmpty()) {
+            for (BlockPos tp : progress.trackedBlockPositions()) {
+                if (!level.hasChunkAt(tp) || isWoodProcessingMachinery(level.getBlockState(tp))) {
+                    remainingMachinery.add(tp.immutable());
                 }
             }
         }
@@ -250,7 +251,7 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
             }
         }
 
-        int totalMachinery = Math.max(6, progress.targetProgress());
+        int totalMachinery = Math.max(5, progress.targetProgress());
         LoggingDepotSiteData siteData = new LoggingDepotSiteData(
                 anchor,
                 remainingMachinery,
@@ -259,7 +260,10 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
                 new ArrayList<>(mergedBlocks)
         );
         for (BlockPos chestPos : chestPositions) {
-            siteData.cachedChestLoot.put(chestPos, BiomeMissionSiteHelper.snapshotChestItems(level, chestPos));
+            if (level.hasChunkAt(chestPos) && level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest
+                    && chest.getLootTable() == null) {
+                siteData.cachedChestLoot.put(chestPos, BiomeMissionSiteHelper.snapshotChestItems(level, chestPos));
+            }
         }
         return siteData;
     }
@@ -281,16 +285,16 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
     }
 
     private static boolean isWoodProcessingMachinery(BlockState state) {
-        return state.is(Blocks.STONECUTTER)
-                || state.is(Blocks.BLAST_FURNACE)
-                || state.is(Blocks.CRAFTING_TABLE);
+        return state.is(Blocks.STONECUTTER) || state.is(Blocks.BLAST_FURNACE);
     }
 
     private static void syncOrProtectLoggingDepotChests(ServerLevel level, LoggingDepotSiteData data) {
         for (BlockPos chestPos : data.chestPositions) {
             if (chestPos == null || !level.hasChunkAt(chestPos)) continue;
-            if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity) {
-                data.cachedChestLoot.put(chestPos, BiomeMissionSiteHelper.snapshotChestItems(level, chestPos));
+            if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+                if (chest.getLootTable() == null) {
+                    data.cachedChestLoot.put(chestPos, BiomeMissionSiteHelper.snapshotChestItems(level, chestPos));
+                }
             } else if (data.droppedChests.add(chestPos)) {
                 List<ItemStack> cached = data.cachedChestLoot.remove(chestPos);
                 BiomeMissionSiteHelper.dropProtectedChestLoot(level, chestPos, cached);
@@ -308,10 +312,9 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         LoggingDepotSiteData data = loggingDepotSiteMap.get(progress.missionInstanceId());
         boolean machineryDone = progress.currentProgress() >= progress.targetProgress()
                 || (data != null && data.remainingMachinery.isEmpty());
-        boolean woodworkersDone = progress.secondaryCurrentProgress() >= progress.secondaryTargetProgress()
-                || progress.trackedEntityUuids().isEmpty();
+        boolean warriorsDone = progress.secondaryCurrentProgress() >= progress.secondaryTargetProgress();
 
-        if (!machineryDone || !woodworkersDone) {
+        if (!machineryDone || !warriorsDone) {
             return false;
         }
 
@@ -354,20 +357,25 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
             String mobRoleName,
             Mob mob
     ) {
-        if (progress == null || progress.isCompleted()) return false;
-        if (mob != null && progress.trackedEntityUuids().remove(mob.getUUID())) {
-            if (progress.secondaryCurrentProgress() < progress.secondaryTargetProgress()) {
-                progress.incrementSecondaryProgress();
-            }
-            RegionData regions = RegionData.get(level);
-            if (regions != null) regions.setDirty();
+        if (progress == null || progress.isCompleted() || mob == null) return false;
+        progress.trackedEntityUuids().remove(mob.getUUID());
 
-            if (!checkLoggingDepotCompletion(level, regionX, regionZ, subX, subZ, progress, null)) {
-                ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
-            }
-            return true;
+        boolean isWarriorOrLegionnaire = mob.getType() == ModEntities.PILLAGER_WARRIOR.get()
+                || mob.getType() == ModEntities.PILLAGER_LEGIONNAIRE.get();
+        if (!isWarriorOrLegionnaire) {
+            return false;
         }
-        return false;
+
+        if (progress.secondaryCurrentProgress() < progress.secondaryTargetProgress()) {
+            progress.incrementSecondaryProgress();
+        }
+        RegionData regions = RegionData.get(level);
+        if (regions != null) regions.setDirty();
+
+        if (!checkLoggingDepotCompletion(level, regionX, regionZ, subX, subZ, progress, null)) {
+            ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
+        }
+        return true;
     }
 
     @Override
@@ -384,12 +392,17 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
 
         LoggingDepotSiteData data = loggingDepotSiteMap.get(progress.missionInstanceId());
         if (data != null && data.chestPositions.contains(pos)) {
-            if (level.getBlockEntity(pos) instanceof ChestBlockEntity chest && !chest.isEmpty()) {
-                List<ItemStack> items = BiomeMissionSiteHelper.snapshotChestItems(level, pos);
-                chest.clearContent();
-                data.cachedChestLoot.remove(pos);
-                data.droppedChests.add(pos);
-                BiomeMissionSiteHelper.dropProtectedChestLoot(level, pos, items);
+            if (level.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
+                if (chest.getLootTable() != null) {
+                    chest.unpackLootTable(player);
+                }
+                if (!chest.isEmpty()) {
+                    List<ItemStack> items = BiomeMissionSiteHelper.snapshotChestItems(level, pos);
+                    chest.clearContent();
+                    data.cachedChestLoot.remove(pos);
+                    data.droppedChests.add(pos);
+                    BiomeMissionSiteHelper.dropProtectedChestLoot(level, pos, items);
+                }
             }
             return true;
         }
@@ -428,6 +441,7 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         if (depotData != null && !depotData.victorious) {
             for (BlockPos chestPos : depotData.chestPositions) {
                 if (level.hasChunkAt(chestPos) && level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+                    chest.setLootTable(null, 0L);
                     chest.clearContent();
                 }
             }

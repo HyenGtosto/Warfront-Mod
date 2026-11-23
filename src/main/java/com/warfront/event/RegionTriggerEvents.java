@@ -2,6 +2,7 @@ package com.warfront.event;
 
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
+import com.warfront.mission.MissionType;
 import com.warfront.network.ActiveMissionHudPayload;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
@@ -20,6 +21,9 @@ public final class RegionTriggerEvents {
     // Tracks last known chunk position per player to detect chunk entry
     private static final Map<UUID, Long> LAST_PLAYER_CHUNK = new ConcurrentHashMap<>();
 
+    // Tracks last known subregion per player to trigger immediate HUD sync on entrance/exit
+    private static final Map<UUID, SubRegionPos> LAST_PLAYER_SUBREGION = new ConcurrentHashMap<>();
+
     // Tracks if player currently has the active mission HUD open
     private static final Map<UUID, Boolean> PLAYER_IN_ACTIVE_MISSION = new ConcurrentHashMap<>();
 
@@ -31,6 +35,7 @@ public final class RegionTriggerEvents {
 
     public static void clearAll() {
         LAST_PLAYER_CHUNK.clear();
+        LAST_PLAYER_SUBREGION.clear();
         PLAYER_IN_ACTIVE_MISSION.clear();
         LAST_PROJECTILE_ALERT_TICK.clear();
     }
@@ -38,6 +43,7 @@ public final class RegionTriggerEvents {
     public static void removePlayer(UUID uuid) {
         if (uuid == null) return;
         LAST_PLAYER_CHUNK.remove(uuid);
+        LAST_PLAYER_SUBREGION.remove(uuid);
         PLAYER_IN_ACTIVE_MISSION.remove(uuid);
         LAST_PROJECTILE_ALERT_TICK.remove(uuid);
     }
@@ -49,9 +55,8 @@ public final class RegionTriggerEvents {
 
         UUID playerUUID = player.getUUID();
         if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
-            if (Boolean.TRUE.equals(PLAYER_IN_ACTIVE_MISSION.put(playerUUID, false))) {
-                PacketDistributor.sendToPlayer(player, ActiveMissionHudPayload.empty());
-            }
+            LAST_PLAYER_SUBREGION.remove(playerUUID);
+            syncPlayerHud(level, player, false);
             return;
         }
 
@@ -64,8 +69,9 @@ public final class RegionTriggerEvents {
         SubRegionPos subPos = SubRegionPos.fromChunk(chunkX, chunkZ);
         int rx = subPos.regionX();
         int rz = subPos.regionZ();
-        int sx = subPos.subX();
-        int sz = subPos.subZ();
+
+        SubRegionPos previousSubPos = LAST_PLAYER_SUBREGION.put(playerUUID, subPos);
+        boolean subregionChanged = (previousSubPos == null || !previousSubPos.equals(subPos));
 
         // 1. Chunk entry trigger for unlocking map regions & tracking world owner's last location
         if (previousChunkLong == null || !previousChunkLong.equals(currentChunkLong)) {
@@ -74,55 +80,118 @@ public final class RegionTriggerEvents {
             regions.unlock3x3AroundForPlayer(playerUUID, rx, rz);
         }
 
-        // 2. Periodic in-war mission HUD synchronization (every 20 ticks / 1 second)
-        if (player.tickCount % 20 == 0) {
-            ActiveSubRegionProgress progress =
-                    ActiveCampaignMissionManager.getActiveProgress(rx, rz, sx, sz);
+        // 2. Immediate HUD sync on subregion entrance/exit + 20-tick periodic timer refresh
+        if (subregionChanged || player.tickCount % 20 == 0) {
+            syncPlayerHud(level, player, false);
+        }
+    }
 
-            // Proximity check: If current subregion has no active mission, check 3x3 subregion footprint of active missions
-            if (progress == null || progress.isCompleted()) {
-                for (Map.Entry<Long, Map<Integer, ActiveSubRegionProgress>> regEntry :
-                        ActiveCampaignMissionManager.getAllActiveMissions().entrySet()) {
-                    int cRx = ChunkPos.getX(regEntry.getKey());
-                    int cRz = ChunkPos.getZ(regEntry.getKey());
-                    if (Math.abs(cRx - rx) <= 1 && Math.abs(cRz - rz) <= 1) {
-                        for (ActiveSubRegionProgress candidate : regEntry.getValue().values()) {
-                            if (candidate != null && !candidate.isCompleted()) {
-                                if (ActiveCampaignMissionManager.isPlayerIn3x3SubRegionRange(player, candidate.regionX(), candidate.regionZ(), candidate.subX(), candidate.subZ())) {
-                                    progress = candidate;
-                                    rx = candidate.regionX();
-                                    rz = candidate.regionZ();
-                                    sx = candidate.subX();
-                                    sz = candidate.subZ();
-                                    break;
-                                }
-                            }
-                        }
-                        if (progress != null && !progress.isCompleted()) break;
-                    }
-                }
+    /**
+     * Authoritatively resolves and synchronizes the active mission HUD for a single player:
+     * exact subregion mission takes priority, otherwise falls back to the nearest uncompleted
+     * mission in 3x3 subregion range. Yields to active PvP Field Battles managed by FieldBattleManager.
+     */
+    public static void syncPlayerHud(ServerLevel level, ServerPlayer player, boolean forceFlushIfEmpty) {
+        if (level == null || player == null) {
+            return;
+        }
+
+        UUID playerUUID = player.getUUID();
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+            Boolean prev = PLAYER_IN_ACTIVE_MISSION.put(playerUUID, false);
+            if (Boolean.TRUE.equals(prev) || forceFlushIfEmpty) {
+                PacketDistributor.sendToPlayer(player, ActiveMissionHudPayload.empty());
             }
+            return;
+        }
 
-            if (progress != null && !progress.isCompleted()) {
-                // Send HUD synchronization packet
-                RegionData regions = RegionData.get(level);
-                RegionData.SiegeCampaign siege = regions.getSiege(rx, rz);
-                long remainingTicks = 0L;
-                if (siege != null) {
-                    long elapsed = level.getGameTime() - siege.startTick();
-                    remainingTicks = Math.max(0L, siege.durationTicks() - elapsed);
+        ChunkPos currentChunk = player.chunkPosition();
+        SubRegionPos subPos = SubRegionPos.fromChunk(currentChunk.x, currentChunk.z);
+        int rx = subPos.regionX();
+        int rz = subPos.regionZ();
+        int sx = subPos.subX();
+        int sz = subPos.subZ();
+
+        RegionData regions = RegionData.get(level);
+        if (regions != null) {
+            RegionData.SiegeCampaign currentSiege = regions.getSiege(rx, rz);
+            if (currentSiege != null && currentSiege.isFieldBattle()) {
+                PLAYER_IN_ACTIVE_MISSION.put(playerUUID, false);
+                return;
+            }
+        }
+
+        ActiveSubRegionProgress progress = ActiveCampaignMissionManager.getActiveProgress(rx, rz, sx, sz);
+        if (progress == null || progress.isCompleted()) {
+            progress = findNearestMissionIn3x3Range(player, rx, rz);
+        }
+
+        if (progress != null && !progress.isCompleted()) {
+            RegionData.SiegeCampaign siege = (regions != null) ? regions.getSiege(progress.regionX(), progress.regionZ()) : null;
+            long remainingTicks = 0L;
+            if (siege != null) {
+                long elapsed = level.getGameTime() - siege.startTick();
+                remainingTicks = Math.max(0L, siege.durationTicks() - elapsed);
+            }
+            boolean isDefense = (siege != null && siege.attacker() != Faction.HUMANITY);
+
+            PacketDistributor.sendToPlayer(player, ActiveMissionHudPayload.fromProgress(progress, remainingTicks, isDefense));
+            PLAYER_IN_ACTIVE_MISSION.put(playerUUID, true);
+        } else {
+            Boolean prev = PLAYER_IN_ACTIVE_MISSION.put(playerUUID, false);
+            if (Boolean.TRUE.equals(prev) || forceFlushIfEmpty) {
+                PacketDistributor.sendToPlayer(player, ActiveMissionHudPayload.empty());
+            }
+        }
+    }
+
+    private static ActiveSubRegionProgress findNearestMissionIn3x3Range(ServerPlayer player, int playerRX, int playerRZ) {
+        ActiveSubRegionProgress best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        double px = player.getX();
+        double pz = player.getZ();
+
+        for (Map.Entry<Long, Map<Integer, ActiveSubRegionProgress>> regEntry :
+                ActiveCampaignMissionManager.getAllActiveMissions().entrySet()) {
+            int cRx = ChunkPos.getX(regEntry.getKey());
+            int cRz = ChunkPos.getZ(regEntry.getKey());
+            if (Math.abs(cRx - playerRX) > 1 || Math.abs(cRz - playerRZ) > 1) {
+                continue;
+            }
+            for (ActiveSubRegionProgress candidate : regEntry.getValue().values()) {
+                if (candidate == null || candidate.isCompleted()) {
+                    continue;
                 }
-                boolean isDefense = (siege != null && siege.attacker() != Faction.HUMANITY);
-
-                PacketDistributor.sendToPlayer(player, ActiveMissionHudPayload.fromProgress(progress, remainingTicks, isDefense));
-                PLAYER_IN_ACTIVE_MISSION.put(playerUUID, true);
-            } else {
-                // If player was previously inside an active mission, hide the HUD
-                if (Boolean.TRUE.equals(PLAYER_IN_ACTIVE_MISSION.put(playerUUID, false))) {
-                    PacketDistributor.sendToPlayer(player, ActiveMissionHudPayload.empty());
+                if (!ActiveCampaignMissionManager.isPlayerIn3x3SubRegionRange(
+                        player, candidate.regionX(), candidate.regionZ(), candidate.subX(), candidate.subZ())) {
+                    continue;
+                }
+                double centerX;
+                double centerZ;
+                if (candidate.missionType() == MissionType.FIELD_BATTLE || candidate.subX() < 0 || candidate.subZ() < 0) {
+                    centerX = candidate.regionX() * 128.0D + 64.0D;
+                    centerZ = candidate.regionZ() * 128.0D + 64.0D;
+                } else {
+                    centerX = candidate.regionX() * 128.0D + candidate.subX() * 64.0D + 32.0D;
+                    centerZ = candidate.regionZ() * 128.0D + candidate.subZ() * 64.0D + 32.0D;
+                }
+                double dx = px - centerX;
+                double dz = pz - centerZ;
+                double distSq = dx * dx + dz * dz;
+                if (best == null || distSq < bestDistSq || (distSq == bestDistSq && isEarlierCoord(candidate, best))) {
+                    best = candidate;
+                    bestDistSq = distSq;
                 }
             }
         }
+        return best;
+    }
+
+    private static boolean isEarlierCoord(ActiveSubRegionProgress a, ActiveSubRegionProgress b) {
+        if (a.regionX() != b.regionX()) return a.regionX() < b.regionX();
+        if (a.regionZ() != b.regionZ()) return a.regionZ() < b.regionZ();
+        if (a.subX() != b.subX()) return a.subX() < b.subX();
+        return a.subZ() < b.subZ();
     }
 
     public static void onEntityJoin(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {

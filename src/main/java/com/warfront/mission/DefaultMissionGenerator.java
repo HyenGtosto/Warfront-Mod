@@ -1,6 +1,6 @@
 package com.warfront.mission;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
@@ -27,7 +27,7 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 MissionType.KILL_COUNT,
                 ObjectiveType.ELIMINATE_TARGETS,
                 Faction.UNCLAIMED,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -45,7 +45,7 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 MissionType.SUPPLY_CONVOY,
                 ObjectiveType.INTERCEPT,
                 Faction.UNCLAIMED,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -61,7 +61,7 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 MissionType.STRONGPOINT_ASSAULT,
                 ObjectiveType.DESTROY_STRUCTURE,
                 Faction.UNCLAIMED,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -79,7 +79,7 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 MissionType.OFFICER_HUNT,
                 ObjectiveType.ELIMINATE_LEADER,
                 Faction.UNCLAIMED,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -95,7 +95,7 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 MissionType.ARTILLERY_BATTERY,
                 ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.UNCLAIMED,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -111,7 +111,7 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                 MissionType.WAR_HORN_RELAY,
                 ObjectiveType.MULTI_PHASE,
                 Faction.UNCLAIMED,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -127,30 +127,30 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
     public SubRegionMission[] generateMissions(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, BiomeCategory.STANDARD, 0L, null);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, BiomeCategory.STANDARD, 0L, null);
     }
 
     @Override
     public SubRegionMission[] generateMissionsWithBiome(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, 0L, null);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, 0L, null);
     }
 
     @Override
     public SubRegionMission[] generateMissionsWithSeedAndBase(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -178,7 +178,7 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
                     regionX, regionZ,
                     subX, subZ,
                     faction,
-                    baseType,
+                    baseTier,
                     clampedRes,
                     biomeCategory,
                     subSeed,

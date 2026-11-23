@@ -1,7 +1,7 @@
 package com.warfront.client.map;
 
 import com.warfront.network.RegionDetailsPayload;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.terrain.TerrainType;
 import net.minecraft.core.BlockPos;
@@ -14,7 +14,7 @@ public record SelectedRegion(
         Faction owner,
         float stability,
         float resistance,
-        BaseType baseType,
+        BaseTier baseTier,
         boolean underSiege,
         boolean isVisited,
         long remainingSiegeTicks,
@@ -58,7 +58,7 @@ public record SelectedRegion(
                 Faction.byId(id.factionId()),
                 id.stability(),
                 id.resistance(),
-                BaseType.byId(id.baseTypeId()),
+                BaseTier.byId(id.baseTierId()),
                 s.underSiege(),
                 id.isVisited(),
                 s.remainingSiegeTicks(),
@@ -114,10 +114,10 @@ public record SelectedRegion(
     }
 
     public SelectedRegion withRemainingSiegeTicks(long newTicks) {
-        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseType, underSiege, isVisited, newTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
+        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, newTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
     }
 
     public SelectedRegion withReinforcementRemainingTicks(long newReinfTicks) {
-        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseType, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, newReinfTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
+        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, newReinfTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
     }
 }

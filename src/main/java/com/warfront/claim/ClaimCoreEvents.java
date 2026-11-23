@@ -3,7 +3,7 @@ package com.warfront.claim;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.faction.PlayerFaction;
 import com.warfront.faction.PlayerFactionData;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.SubRegionPos;
@@ -55,7 +55,7 @@ public final class ClaimCoreEvents {
 
         RegionData regions = RegionData.get(level);
         RegionData.Region region = regions.regionAt(event.getPos());
-        regions.claim(level, region.x(), region.z(), Faction.HUMANITY, 20.0F, 20.0F, BaseType.NONE, playerFactionId);
+        regions.claim(level, region.x(), region.z(), Faction.HUMANITY, 20.0F, 20.0F, BaseTier.BASE_TIER_0, playerFactionId);
     }
 
     private static void handleFriendlyMortarPlaced(BlockEvent.EntityPlaceEvent event, ServerLevel level) {

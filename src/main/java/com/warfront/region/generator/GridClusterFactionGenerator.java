@@ -1,6 +1,6 @@
 package com.warfront.region.generator;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.core.BlockPos;
@@ -36,7 +36,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
         // Option 2A: Bipartite Checkerboard Parity ensures strict 50/50 balance and immediate rival borders
         int parity = Math.floorMod(cellX + cellZ, 2);
         long worldToggle = (worldSeed ^ 0x5DEECE66DL) & 1L;
-        return ((parity ^ worldToggle) == 0) ? Faction.PILLAGER_CONQUERORS : Faction.ZOMBIE_HORDE;
+        return ((parity ^ worldToggle) == 0) ? Faction.PILLAGER_CONQUERORS : Faction.UNDEAD_HORDE;
     }
 
     public static long getFactionSalt(Faction f) {
@@ -358,90 +358,90 @@ public class GridClusterFactionGenerator implements FactionGenerator {
             if (bestDistance <= 2) {
                 if (bestDistance == 0) {
                     if (!calculateStrength) {
-                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.MEGA_BASE, bestClusterId, null));
+                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_3, bestClusterId, null));
                     }
-                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseType.MEGA_BASE);
+                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseTier.BASE_TIER_3);
                     com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseType(), bestClusterId, worldSeed);
-                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseType(), bestClusterId, res.anchor()));
+                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseTier(), bestClusterId, worldSeed);
+                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseTier(), bestClusterId, res.anchor()));
                 } else if (bestDistance == 1 && (relX == 0 || relZ == 0)) {
                     if (!calculateStrength) {
-                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.HEADQUARTERS, bestClusterId, null));
+                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_2, bestClusterId, null));
                     }
-                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseType.HEADQUARTERS);
+                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseTier.BASE_TIER_2);
                     com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseType(), bestClusterId, worldSeed);
-                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseType(), bestClusterId, res.anchor()));
+                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseTier(), bestClusterId, worldSeed);
+                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseTier(), bestClusterId, res.anchor()));
                 }
                 if (!calculateStrength) {
-                    return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.NONE, bestClusterId, null));
+                    return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_0, bestClusterId, null));
                 }
                 com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                        com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseType.NONE, bestClusterId, worldSeed);
-                return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseType.NONE, bestClusterId, null));
+                        com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseTier.BASE_TIER_0, bestClusterId, worldSeed);
+                return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseTier.BASE_TIER_0, bestClusterId, null));
             } else if (bestDistance == 3) {
                 boolean isCardinalTip = (relX == 0 || relZ == 0);
                 if (isCardinalTip) {
                     if (!calculateStrength) {
-                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.OUTPOST, bestClusterId, null));
+                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_1, bestClusterId, null));
                     }
-                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseType.OUTPOST);
+                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseTier.BASE_TIER_1);
                     com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseType(), bestClusterId, worldSeed);
-                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseType(), bestClusterId, res.anchor()));
+                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseTier(), bestClusterId, worldSeed);
+                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseTier(), bestClusterId, res.anchor()));
                 } else {
                     if (shouldIncludeFringe(worldSeed, regionX, regionZ)) {
                         if (!calculateStrength) {
-                            return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.NONE, bestClusterId, null));
+                            return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_0, bestClusterId, null));
                         }
                         com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                                com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseType.NONE, bestClusterId, worldSeed);
-                        return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseType.NONE, bestClusterId, null));
+                                com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseTier.BASE_TIER_0, bestClusterId, worldSeed);
+                        return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseTier.BASE_TIER_0, bestClusterId, null));
                     }
                 }
             }
         } else if (bestClusterSize == 2) {
             if (bestDistance == 0) {
                 if (!calculateStrength) {
-                    return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.HEADQUARTERS, bestClusterId, null));
+                    return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_2, bestClusterId, null));
                 }
-                ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseType.HEADQUARTERS);
+                ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseTier.BASE_TIER_2);
                 com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                        com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseType(), bestClusterId, worldSeed);
-                return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseType(), bestClusterId, res.anchor()));
+                        com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseTier(), bestClusterId, worldSeed);
+                return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseTier(), bestClusterId, res.anchor()));
             } else if (bestDistance == 1) {
                 if (!calculateStrength) {
-                    return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.NONE, bestClusterId, null));
+                    return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_0, bestClusterId, null));
                 }
                 com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                        com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseType.NONE, bestClusterId, worldSeed);
-                return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseType.NONE, bestClusterId, null));
+                        com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseTier.BASE_TIER_0, bestClusterId, worldSeed);
+                return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseTier.BASE_TIER_0, bestClusterId, null));
             } else if (bestDistance == 2) {
                 boolean isCardinalTip = (relX == 0 || relZ == 0);
                 if (isCardinalTip) {
                     if (!calculateStrength) {
-                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.OUTPOST, bestClusterId, null));
+                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_1, bestClusterId, null));
                     }
-                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseType.OUTPOST);
+                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseTier.BASE_TIER_1);
                     com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseType(), bestClusterId, worldSeed);
-                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseType(), bestClusterId, res.anchor()));
+                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseTier(), bestClusterId, worldSeed);
+                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseTier(), bestClusterId, res.anchor()));
                 } else {
                     if (!calculateStrength) {
-                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.NONE, bestClusterId, null));
+                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_0, bestClusterId, null));
                     }
                     com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseType.NONE, bestClusterId, worldSeed);
-                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseType.NONE, bestClusterId, null));
+                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseTier.BASE_TIER_0, bestClusterId, worldSeed);
+                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseTier.BASE_TIER_0, bestClusterId, null));
                 }
             } else if (bestDistance == 3 && relX != 0 && relZ != 0) {
                 if (shouldIncludeFringe(worldSeed, regionX, regionZ)) {
                     if (!calculateStrength) {
-                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.NONE, bestClusterId, null));
+                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_0, bestClusterId, null));
                     }
                     com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseType.NONE, bestClusterId, worldSeed);
-                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseType.NONE, bestClusterId, null));
+                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseTier.BASE_TIER_0, bestClusterId, worldSeed);
+                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseTier.BASE_TIER_0, bestClusterId, null));
                 }
             }
         } else if (bestClusterSize == 1) {
@@ -449,19 +449,19 @@ public class GridClusterFactionGenerator implements FactionGenerator {
             if (bestDistance <= 2) {
                 if (bestDistance == 0) {
                     if (!calculateStrength) {
-                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.OUTPOST, bestClusterId, null));
+                        return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_1, bestClusterId, null));
                     }
-                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseType.OUTPOST);
+                    ProceduralRegionGenerator.BasePlacementResult res = regionGen.resolveBasePlacement(level, worldSeed, regionX, regionZ, BaseTier.BASE_TIER_1);
                     com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseType(), bestClusterId, worldSeed);
-                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseType(), bestClusterId, res.anchor()));
+                            com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, res.baseTier(), bestClusterId, worldSeed);
+                    return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), res.baseTier(), bestClusterId, res.anchor()));
                 }
                 if (!calculateStrength) {
-                    return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseType.NONE, bestClusterId, null));
+                    return Optional.of(new RegionData.RegionState(faction, 0.0F, 0.0F, BaseTier.BASE_TIER_0, bestClusterId, null));
                 }
                 com.warfront.region.strength.RegionalStrengthCalculator.RegionalStrength strength =
-                        com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseType.NONE, bestClusterId, worldSeed);
-                return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseType.NONE, bestClusterId, null));
+                        com.warfront.region.strength.RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, BaseTier.BASE_TIER_0, bestClusterId, worldSeed);
+                return Optional.of(new RegionData.RegionState(faction, strength.stability(), strength.resistance(), BaseTier.BASE_TIER_0, bestClusterId, null));
             }
         }
 

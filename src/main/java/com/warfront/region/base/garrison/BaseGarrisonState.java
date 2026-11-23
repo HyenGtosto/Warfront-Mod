@@ -1,6 +1,6 @@
 package com.warfront.region.base.garrison;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -19,19 +19,19 @@ public final class BaseGarrisonState {
 
     private final int regionX;
     private final int regionZ;
-    private final BaseType baseType;
+    private final BaseTier baseTier;
     private final Faction faction;
     private final BlockPos baseAnchor;
     private final List<GarrisonSlot> slots;
 
-    public BaseGarrisonState(int regionX, int regionZ, BaseType baseType, Faction faction, BlockPos baseAnchor) {
-        this(regionX, regionZ, baseType, faction, baseAnchor, new ArrayList<>());
+    public BaseGarrisonState(int regionX, int regionZ, BaseTier baseTier, Faction faction, BlockPos baseAnchor) {
+        this(regionX, regionZ, baseTier, faction, baseAnchor, new ArrayList<>());
     }
 
-    public BaseGarrisonState(int regionX, int regionZ, BaseType baseType, Faction faction, BlockPos baseAnchor, List<GarrisonSlot> slots) {
+    public BaseGarrisonState(int regionX, int regionZ, BaseTier baseTier, Faction faction, BlockPos baseAnchor, List<GarrisonSlot> slots) {
         this.regionX = regionX;
         this.regionZ = regionZ;
-        this.baseType = baseType;
+        this.baseTier = baseTier;
         this.faction = faction;
         this.baseAnchor = baseAnchor;
         this.slots = slots;
@@ -45,8 +45,8 @@ public final class BaseGarrisonState {
         return regionZ;
     }
 
-    public BaseType baseType() {
-        return baseType;
+    public BaseTier baseTier() {
+        return baseTier;
     }
 
     public Faction faction() {
@@ -77,7 +77,7 @@ public final class BaseGarrisonState {
         CompoundTag tag = new CompoundTag();
         tag.putInt("rx", regionX);
         tag.putInt("rz", regionZ);
-        tag.putString("baseType", baseType.name());
+        tag.putString("baseTier", baseTier.tierName());
         tag.putInt("faction", faction.id());
         tag.putLong("anchor", baseAnchor.asLong());
 
@@ -93,7 +93,7 @@ public final class BaseGarrisonState {
     public static BaseGarrisonState fromNbt(CompoundTag tag) {
         int rx = tag.getInt("rx");
         int rz = tag.getInt("rz");
-        BaseType baseType = BaseType.valueOf(tag.getString("baseType"));
+        BaseTier baseTier = BaseTier.byName(tag.getString("baseTier"));
         Faction faction = Faction.byId(tag.getInt("faction"));
         BlockPos anchor = BlockPos.of(tag.getLong("anchor"));
 
@@ -103,6 +103,6 @@ public final class BaseGarrisonState {
             slots.add(GarrisonSlot.fromNbt(slotsTag.getCompound(i)));
         }
 
-        return new BaseGarrisonState(rx, rz, baseType, faction, anchor, slots);
+        return new BaseGarrisonState(rx, rz, baseTier, faction, anchor, slots);
     }
 }

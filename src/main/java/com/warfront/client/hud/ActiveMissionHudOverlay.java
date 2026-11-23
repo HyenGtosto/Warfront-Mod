@@ -26,6 +26,10 @@ public final class ActiveMissionHudOverlay {
         currentPayload = payload;
     }
 
+    public static void clear() {
+        currentPayload = null;
+    }
+
     public static void render(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
         if (currentPayload == null || !currentPayload.hasActiveMission()) {
             return;

@@ -8,13 +8,13 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Zombie Faction Attack Strategy: 3-Tier Priority & Forward Horde Push.
+ * Undead Faction Attack Strategy: 3-Tier Priority & Forward Horde Push.
  *
  * Tier Structure:
  * - Tier 1: Direct attacks targeting HUMANITY-owned regions/sub-regions (Exclusive Priority).
  * - Tier 2: Player-directed forward push (dist <= 8 regions AND vector dot > 0).
  */
-public class ZombieAttackStrategy implements FactionAttackStrategy {
+public class UndeadAttackStrategy implements FactionAttackStrategy {
 
     private static RegionData.RegionState getRawOrSavedRegionState(AttackContext context, int rx, int rz) {
         RegionData.RegionState state = context.regions().getSavedRegionState(rx, rz);
@@ -39,7 +39,7 @@ public class ZombieAttackStrategy implements FactionAttackStrategy {
         List<AttackCandidate> connectedCandidates = new ArrayList<>();
         for (AttackCandidate candidate : validCandidates) {
             Optional<HQPos> connectedHQ = StrategicConnectivityHelper.findConnectedHQ(
-                    regions, candidate.sourceRegionX(), candidate.sourceRegionZ(), Faction.ZOMBIE_HORDE, context.evaluationCache());
+                    regions, candidate.sourceRegionX(), candidate.sourceRegionZ(), Faction.UNDEAD_HORDE, context.evaluationCache());
             if (connectedHQ.isPresent()) {
                 connectedCandidates.add(candidate);
             }
@@ -70,7 +70,7 @@ public class ZombieAttackStrategy implements FactionAttackStrategy {
 
         for (AttackCandidate c : connectedCandidates) {
             Optional<HQPos> hqOpt = StrategicConnectivityHelper.findConnectedHQ(
-                    regions, c.sourceRegionX(), c.sourceRegionZ(), Faction.ZOMBIE_HORDE, context.evaluationCache());
+                    regions, c.sourceRegionX(), c.sourceRegionZ(), Faction.UNDEAD_HORDE, context.evaluationCache());
             HQPos hq = hqOpt.get(); // Guaranteed present by filtering above
 
             HQPos humanityTarget = StrategicConnectivityHelper.findClosestHumanityRegion(c.sourceRegionX(), c.sourceRegionZ(), regions);

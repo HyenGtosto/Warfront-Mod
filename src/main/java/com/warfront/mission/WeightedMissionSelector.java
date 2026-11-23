@@ -1,6 +1,6 @@
 package com.warfront.mission;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 
@@ -84,7 +84,7 @@ public final class WeightedMissionSelector {
             int regionX, int regionZ,
             int subX, int subZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             BiomeCategory biomeCategory,
             long seed
@@ -95,7 +95,7 @@ public final class WeightedMissionSelector {
                 regionX, regionZ,
                 subX, subZ,
                 faction,
-                baseType,
+                baseTier,
                 resistance,
                 biomeCategory,
                 seed,
@@ -114,7 +114,7 @@ public final class WeightedMissionSelector {
      * @param subX               subregion X index (0 or 1)
      * @param subZ               subregion Z index (0 or 1)
      * @param faction            target enemy faction
-     * @param baseType           region base structure type
+     * @param baseTier           region base structure type
      * @param resistance         effective resistance value (0–100)
      * @param biomeCategory      region biome classification
      * @param seed               deterministic subregion seed
@@ -127,7 +127,7 @@ public final class WeightedMissionSelector {
             int regionX, int regionZ,
             int subX, int subZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             BiomeCategory biomeCategory,
             long seed,
@@ -139,7 +139,7 @@ public final class WeightedMissionSelector {
                 regionX, regionZ,
                 subX, subZ,
                 faction,
-                baseType,
+                baseTier,
                 resistance,
                 biomeCategory,
                 null,
@@ -159,7 +159,7 @@ public final class WeightedMissionSelector {
             int regionX, int regionZ,
             int subX, int subZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             BiomeCategory biomeCategory,
             com.warfront.region.terrain.TerrainType terrain,
@@ -169,10 +169,10 @@ public final class WeightedMissionSelector {
     ) {
         float clampedRes = Math.clamp(resistance, 0.0f, 100.0f);
 
-        // 1. Filter candidate definitions by BaseType, Resistance eligibility, and Regional Quota
+        // 1. Filter candidate definitions by BaseTier, Resistance eligibility, and Regional Quota
         List<MissionDefinition> eligible = new ArrayList<>();
         for (MissionDefinition def : candidatePool) {
-            if (def.isEligible(baseType, clampedRes)) {
+            if (def.isEligible(baseTier, clampedRes)) {
                 int count = (regionTypeCounts != null) ? regionTypeCounts.getOrDefault(def.type(), 0) : 0;
                 if (count < MAX_MISSION_TYPE_INSTANCES_PER_REGION) {
                     eligible.add(def);
@@ -184,7 +184,7 @@ public final class WeightedMissionSelector {
         // gracefully fall back to base eligibility without quota cap to prevent selection failure
         if (eligible.isEmpty()) {
             for (MissionDefinition def : candidatePool) {
-                if (def.isEligible(baseType, clampedRes)) {
+                if (def.isEligible(baseTier, clampedRes)) {
                     eligible.add(def);
                 }
             }
@@ -260,7 +260,7 @@ public final class WeightedMissionSelector {
                 selectedRole,
                 selected.nameKey(),
                 selected.descriptionKey(),
-                baseType,
+                baseTier,
                 biomeCategory,
                 seed,
                 selected.type().isBaseMission()

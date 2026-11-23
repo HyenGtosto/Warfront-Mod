@@ -434,16 +434,19 @@ public final class AttackRoamerManager {
                     squad.enforceChaseLeash(level, gameTime);
                 }
             }
+            int maxSquads = com.warfront.region.WarfrontDifficultyHelper.getRoamerMaxSquads(level, MAX_CONCURRENT_SQUADS);
+            long spawnInterval = com.warfront.region.WarfrontDifficultyHelper.getRoamerSpawnIntervalTicks(level, SQUAD_SPAWN_INTERVAL_TICKS);
+
             if (!wipedSquads.isEmpty()) {
                 squads.removeAll(wipedSquads);
                 Warfront.LOGGER.debug("Region ({}, {}) eliminated {} Attack Roamer squad(s). Active squads now: {}/{}",
-                        rx, rz, wipedSquads.size(), squads.size(), MAX_CONCURRENT_SQUADS);
+                        rx, rz, wipedSquads.size(), squads.size(), maxSquads);
             }
 
-            // Check if we can spawn a new squad (below cap of 6 and timer ready)
-            if (squads.size() < MAX_CONCURRENT_SQUADS) {
+            // Check if we can spawn a new squad (below cap and timer ready)
+            if (squads.size() < maxSquads) {
                 Long lastSpawn = LAST_SPAWN_TIME_BY_REGION.get(regionKey);
-                boolean timerReady = (lastSpawn == null) || ((gameTime - lastSpawn) >= SQUAD_SPAWN_INTERVAL_TICKS);
+                boolean timerReady = (lastSpawn == null) || ((gameTime - lastSpawn) >= spawnInterval);
 
                 if (timerReady) {
                     ActiveSquad newSquad = spawnNewSquadForSiege(level, regions, rx, rz, campaign);
@@ -451,7 +454,7 @@ public final class AttackRoamerManager {
                         squads.add(newSquad);
                         LAST_SPAWN_TIME_BY_REGION.put(regionKey, gameTime);
                         Warfront.LOGGER.info("Attack Roamer squad spawned for Region ({}, {}). Active squads: {}/{}",
-                                rx, rz, squads.size(), MAX_CONCURRENT_SQUADS);
+                                rx, rz, squads.size(), maxSquads);
                     }
                 }
             }

@@ -1,6 +1,6 @@
 package com.warfront.region.generator;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 
@@ -19,7 +19,7 @@ import net.minecraft.world.level.biome.Biome;
 public class ProceduralRegionGenerator {
     private static final ProceduralRegionGenerator INSTANCE = new ProceduralRegionGenerator();
 
-    public record BasePlacementResult(BaseType baseType, BlockPos anchor) {}
+    public record BasePlacementResult(BaseTier baseTier, BlockPos anchor) {}
 
     // =========================================================================================
     // TWEAKABLE CONFIGURATION PARAMETERS
@@ -79,7 +79,7 @@ public class ProceduralRegionGenerator {
 
         // --- ZOMBIE HORDE GENERATOR (Priority 1) ---
         registerGenerator(new GridClusterFactionGenerator(
-                Faction.ZOMBIE_HORDE,
+                Faction.UNDEAD_HORDE,
                 new FactionGeneratorConfig(
                         10, // Canonical separation: 10
                         1, // minClusterSize
@@ -152,7 +152,7 @@ public class ProceduralRegionGenerator {
                 }
             }
         }
-        RegionData.RegionState unclaimed = new RegionData.RegionState(Faction.UNCLAIMED, 0.0F, 0.0F, BaseType.NONE, 0L);
+        RegionData.RegionState unclaimed = new RegionData.RegionState(Faction.UNCLAIMED, 0.0F, 0.0F, BaseTier.BASE_TIER_0, 0L);
         if (level != null) {
             proceduralRawStateCache.put(key, unclaimed);
         }
@@ -184,7 +184,7 @@ public class ProceduralRegionGenerator {
                 return state;
             }
         }
-        RegionData.RegionState unclaimed = new RegionData.RegionState(Faction.UNCLAIMED, 0.0F, 0.0F, BaseType.NONE, 0L);
+        RegionData.RegionState unclaimed = new RegionData.RegionState(Faction.UNCLAIMED, 0.0F, 0.0F, BaseTier.BASE_TIER_0, 0L);
         if (level != null) {
             proceduralFullStateCache.put(key, unclaimed);
         }
@@ -197,7 +197,7 @@ public class ProceduralRegionGenerator {
 
     private final Map<Long, Boolean> baseBiomeCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, Boolean> expansionBiomeCache = new java.util.concurrent.ConcurrentHashMap<>();
-    public record AnchorCacheKey(int regionX, int regionZ, BaseType baseType) {}
+    public record AnchorCacheKey(int regionX, int regionZ, BaseTier baseTier) {}
 
     private final Map<Long, Boolean> outpostRiverCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, Boolean> mainBaseRiverCache = new java.util.concurrent.ConcurrentHashMap<>();
@@ -541,13 +541,13 @@ public class ProceduralRegionGenerator {
      * - MEGA_BASE: 64x64 footprint. Sits right in the middle (startBlockX + 64, startBlockZ + 64) and occupies all 4 subregions
      *   as a huge central building. Fallback slight 1D shifts along middle axes while still occupying all 4 subregions.
      */
-    public Optional<BlockPos> findPhysicalBaseAnchor(ServerLevel level, long worldSeed, int regionX, int regionZ, BaseType baseType) {
+    public Optional<BlockPos> findPhysicalBaseAnchor(ServerLevel level, long worldSeed, int regionX, int regionZ, BaseTier baseTier) {
         level = ensureOverworld(level);
-        if (baseType == BaseType.NONE) {
+        if (baseTier == BaseTier.BASE_TIER_0) {
             return Optional.empty();
         }
 
-        AnchorCacheKey key = new AnchorCacheKey(regionX, regionZ, baseType);
+        AnchorCacheKey key = new AnchorCacheKey(regionX, regionZ, baseTier);
         Optional<BlockPos> cached = physicalBaseAnchorCache.get(key);
         if (cached != null) {
             return cached;
@@ -563,7 +563,7 @@ public class ProceduralRegionGenerator {
         int startBlockX = regionX * RegionData.REGION_SIZE_BLOCKS;
         int startBlockZ = regionZ * RegionData.REGION_SIZE_BLOCKS;
 
-        if (baseType == BaseType.MEGA_BASE) {
+        if (baseTier == BaseTier.BASE_TIER_3) {
             // Megabases: 100x100 footprint centered in region, straddling all 4 subregions
             // Zero-shift: occupies ~61% of region area ([14..114]), canonically centered
             int candMinX = startBlockX + 14;
@@ -579,7 +579,7 @@ public class ProceduralRegionGenerator {
 
             physicalBaseAnchorCache.put(key, Optional.empty());
             return Optional.empty();
-        } else if (baseType == BaseType.HEADQUARTERS) {
+        } else if (baseTier == BaseTier.BASE_TIER_2) {
             // Headquarters (Medium Base): 52x93 or 93x52 footprint centered across 2 adjacent subregions
             int[][] hqConfigs = new int[][] {
                     { 96, 64, 0 }, // 0: EAST  - Subregions (1,0) & (1,1)
@@ -628,7 +628,7 @@ public class ProceduralRegionGenerator {
                 physicalBaseAnchorCache.put(key, res);
                 return res;
             }
-        } else if (baseType == BaseType.OUTPOST) {
+        } else if (baseTier == BaseTier.BASE_TIER_1) {
             // Outpost: 32x32 footprint. Option 3A evaluates all 4 subregions with center and 4 quadrant shifts (20 candidates)
             int[][] subOffsets = new int[][] {
                     { 0, 0 },   // Subregion 0 (NW)
@@ -685,12 +685,12 @@ public class ProceduralRegionGenerator {
     /**
      * Resolves the physical base placement for a region given a desired base tier.
      * Strictly preserves the requested base tier: if terrain cannot fit the structure,
-     * cleanly assigns BaseType.NONE without cascading down to lower base tiers.
+     * cleanly assigns BaseTier.BASE_TIER_0 without cascading down to lower base tiers.
      */
-    public BasePlacementResult resolveBasePlacement(ServerLevel level, long worldSeed, int regionX, int regionZ, BaseType desiredTier) {
+    public BasePlacementResult resolveBasePlacement(ServerLevel level, long worldSeed, int regionX, int regionZ, BaseTier desiredTier) {
         level = ensureOverworld(level);
-        if (desiredTier == BaseType.NONE) {
-            return new BasePlacementResult(BaseType.NONE, null);
+        if (desiredTier == BaseTier.BASE_TIER_0) {
+            return new BasePlacementResult(BaseTier.BASE_TIER_0, null);
         }
 
         Optional<BlockPos> anchor = findPhysicalBaseAnchor(level, worldSeed, regionX, regionZ, desiredTier);
@@ -698,14 +698,14 @@ public class ProceduralRegionGenerator {
             return new BasePlacementResult(desiredTier, anchor.get());
         }
 
-        return new BasePlacementResult(BaseType.NONE, null);
+        return new BasePlacementResult(BaseTier.BASE_TIER_0, null);
     }
 
     /**
      * Convenience method to retrieve the physical base anchor for an existing region.
      */
-    public Optional<BlockPos> getPhysicalBaseAnchor(ServerLevel level, long worldSeed, int regionX, int regionZ, BaseType baseType) {
-        return findPhysicalBaseAnchor(level, worldSeed, regionX, regionZ, baseType);
+    public Optional<BlockPos> getPhysicalBaseAnchor(ServerLevel level, long worldSeed, int regionX, int regionZ, BaseTier baseTier) {
+        return findPhysicalBaseAnchor(level, worldSeed, regionX, regionZ, baseTier);
     }
 
     /**

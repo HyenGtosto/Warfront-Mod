@@ -1,6 +1,6 @@
 package com.warfront.mission;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 import net.minecraft.network.chat.Component;
@@ -35,7 +35,7 @@ public record SubRegionMission(
         String targetRoleName,
         String nameKey,
         String descriptionKey,
-        BaseType sourceBaseType,
+        BaseTier sourceBaseType,
         BiomeCategory biomeCategory,
         long seed,
         boolean isBaseMission

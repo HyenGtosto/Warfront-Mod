@@ -1,6 +1,6 @@
 package com.warfront.region.base;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.base.structure.PremadeStructure;
 import com.warfront.region.base.structure.StructureVariantRegistry;
@@ -18,25 +18,25 @@ public class PillagerOutpostGenerator implements BaseBuildingGenerator {
 
     @Override
     public int getSizeX() {
-        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(Faction.PILLAGER_CONQUERORS, BaseType.OUTPOST);
+        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(Faction.PILLAGER_CONQUERORS, BaseTier.BASE_TIER_1);
         return variant != null ? variant.getSizeX() : DEFAULT_SIZE_X;
     }
 
     @Override
     public int getSizeZ() {
-        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(Faction.PILLAGER_CONQUERORS, BaseType.OUTPOST);
+        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(Faction.PILLAGER_CONQUERORS, BaseTier.BASE_TIER_1);
         return variant != null ? variant.getSizeZ() : DEFAULT_SIZE_Z;
     }
 
     @Override
     public int getHeight() {
-        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(Faction.PILLAGER_CONQUERORS, BaseType.OUTPOST);
+        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(Faction.PILLAGER_CONQUERORS, BaseTier.BASE_TIER_1);
         return variant != null ? variant.getHeight() : DEFAULT_HEIGHT;
     }
 
     @Override
     public boolean place(BasePlacementContext context) {
-        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(context.faction(), context.baseType());
+        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(context.faction(), context.baseTier());
         if (variant != null) {
             return variant.place(context);
         }
@@ -48,7 +48,7 @@ public class PillagerOutpostGenerator implements BaseBuildingGenerator {
             net.minecraft.server.level.ServerLevel level,
             net.minecraft.core.BlockPos anchor
     ) {
-        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(Faction.PILLAGER_CONQUERORS, BaseType.OUTPOST);
+        PremadeStructure variant = StructureVariantRegistry.getDefaultVariant(Faction.PILLAGER_CONQUERORS, BaseTier.BASE_TIER_1);
         if (variant != null) {
             return variant.getPristineBlocks(level, anchor);
         }

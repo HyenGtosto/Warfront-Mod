@@ -143,7 +143,7 @@ public final class FieldBattleManager {
                 resolvedSieges.add(regionKey);
 
                 // Transfer region and subregions to Attacking Faction
-                regions.setRegion(level, rx, rz, Faction.HUMANITY, 20.0F, 20.0F, com.warfront.region.BaseType.NONE, 0L, null, attackerPfId);
+                regions.setRegion(level, rx, rz, Faction.HUMANITY, 20.0F, 20.0F, com.warfront.region.BaseTier.BASE_TIER_0, 0L, null, attackerPfId);
 
                 regions.addLog(level, Component.translatable("log.warfront.field_battle_won",
                         rx, rz, attackerName, defenderName));

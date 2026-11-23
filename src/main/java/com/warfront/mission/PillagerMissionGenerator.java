@@ -1,6 +1,6 @@
 package com.warfront.mission;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
@@ -66,7 +66,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.KILL_COUNT,
                 ObjectiveType.ELIMINATE_TARGETS,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -81,42 +81,42 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
 
         // Biome-Specific Easy Missions
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_lookout_post", MissionType.MOUNTAIN_LOOKOUT_POST, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 5, 5, 0.0f, List.of("SCOUT", "MARKSMAN", "WARRIOR"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 5, 5, 0.0f, List.of("SCOUT", "MARKSMAN", "WARRIOR"),
                 "mission.warfront.mountain_lookout_post.name", "mission.warfront.mountain_lookout_post.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_ridge_camp", MissionType.MOUNTAIN_RIDGE_CAMP, ObjectiveType.ELIMINATE_TARGETS,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT"),
                 "mission.warfront.mountain_ridge_camp.name", "mission.warfront.mountain_ridge_camp.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_forest_logging_depot", MissionType.FOREST_LOGGING_DEPOT, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR"),
                 "mission.warfront.forest_logging_depot.name", "mission.warfront.forest_logging_depot.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_forest_hunting_stash", MissionType.FOREST_HUNTING_STASH, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("MARKSMAN", "WARRIOR"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("MARKSMAN", "WARRIOR"),
                 "mission.warfront.forest_hunting_stash.name", "mission.warfront.forest_hunting_stash.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_swamp_stranded_barge", MissionType.SWAMP_STRANDED_BARGE, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.swamp_stranded_barge.name", "mission.warfront.swamp_stranded_barge.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_swamp_fuel_still", MissionType.SWAMP_FUEL_STILL, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR"),
                 "mission.warfront.swamp_fuel_still.name", "mission.warfront.swamp_fuel_still.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_road_checkpoint", MissionType.DESERT_ROAD_CHECKPOINT, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("WARRIOR", "MARKSMAN"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.desert_road_checkpoint.name", "mission.warfront.desert_road_checkpoint.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_cistern_depot", MissionType.DESERT_CISTERN_DEPOT, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.desert_cistern_depot.name", "mission.warfront.desert_cistern_depot.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_plains_scout_paddock", MissionType.PLAINS_SCOUT_PADDOCK, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "SCOUT"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "SCOUT"),
                 "mission.warfront.plains_scout_paddock.name", "mission.warfront.plains_scout_paddock.desc"));
         MissionDefinition supplyConvoy = new MissionDefinition(
                 "pillager_supply_convoy",
                 MissionType.SUPPLY_CONVOY,
                 ObjectiveType.INTERCEPT,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -129,10 +129,10 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         EASY_DEFINITIONS.add(supplyConvoy);
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_supply_cache", MissionType.TUNDRA_SUPPLY_CACHE, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "MARKSMAN"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.tundra_supply_cache.name", "mission.warfront.tundra_supply_cache.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_frozen_watchpost", MissionType.TUNDRA_FROZEN_WATCHPOST, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("MARKSMAN", "WARRIOR"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("MARKSMAN", "WARRIOR"),
                 "mission.warfront.tundra_frozen_watchpost.name", "mission.warfront.tundra_frozen_watchpost.desc"));
 
         // ==========================================
@@ -143,7 +143,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.STRONGPOINT_ASSAULT,
                 ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -161,7 +161,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.OFFICER_HUNT,
                 ObjectiveType.ELIMINATE_LEADER,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -178,7 +178,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.ARTILLERY_BATTERY,
                 ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -195,7 +195,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.WAR_HORN_RELAY,
                 ObjectiveType.MULTI_PHASE,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -209,39 +209,42 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
 
         // Biome-Specific Hard Missions
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_beacon_bastion", MissionType.MOUNTAIN_BEACON_BASTION, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.02f, List.of("COMMANDER", "IRONCLAD", "RAPIDBOW"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.02f, List.of("COMMANDER", "IRONCLAD", "RAPIDBOW"),
                 "mission.warfront.mountain_beacon_bastion.name", "mission.warfront.mountain_beacon_bastion.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_ridge_battery", MissionType.MOUNTAIN_RIDGE_BATTERY, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 4, 4, 0.02f, List.of("CANNONEER", "RAPIDBOW", "IRONCLAD"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 4, 4, 0.02f, List.of("CANNONEER", "RAPIDBOW", "IRONCLAD"),
                 "mission.warfront.mountain_ridge_battery.name", "mission.warfront.mountain_ridge_battery.desc"));
 
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_forest_canopy_blinds", MissionType.FOREST_CANOPY_BLINDS, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("ARMORED_ELITE", "MARKSMAN"),
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_forest_canopy_blinds", MissionType.FOREST_CANOPY_BLINDS, ObjectiveType.ELIMINATE_TARGETS,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("ARMORED_ELITE", "MARKSMAN"),
                 "mission.warfront.forest_canopy_blinds.name", "mission.warfront.forest_canopy_blinds.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_forest_underground_bunker", MissionType.FOREST_UNDERGROUND_BUNKER, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "ARMORED_ELITE", "RAPIDBOW", "IRONCLAD"),
+                "mission.warfront.forest_underground_bunker.name", "mission.warfront.forest_underground_bunker.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_swamp_stilt_redoubt", MissionType.SWAMP_STILT_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("IRONCLAD", "ARMORED_ELITE"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("IRONCLAD", "ARMORED_ELITE"),
                 "mission.warfront.swamp_stilt_redoubt.name", "mission.warfront.swamp_stilt_redoubt.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_swamp_ironclad_hold", MissionType.SWAMP_IRONCLAD_HOLD, ObjectiveType.ELIMINATE_TARGETS,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("IRONCLAD", "CANNONEER"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("IRONCLAD", "CANNONEER"),
                 "mission.warfront.swamp_ironclad_hold.name", "mission.warfront.swamp_ironclad_hold.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_badlands_mesa_battery", MissionType.BADLANDS_MESA_BATTERY, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("RAPIDBOW", "IRONCLAD"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("RAPIDBOW", "IRONCLAD"),
                 "mission.warfront.badlands_mesa_battery.name", "mission.warfront.badlands_mesa_battery.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_desert_canyon_strongpoint", MissionType.DESERT_CANYON_STRONGPOINT, ObjectiveType.ELIMINATE_LEADER,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "IRONCLAD"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "IRONCLAD"),
                 "mission.warfront.desert_canyon_strongpoint.name", "mission.warfront.desert_canyon_strongpoint.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_plains_trench_redoubt", MissionType.PLAINS_TRENCH_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("CANNONEER", "IRONCLAD"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("CANNONEER", "IRONCLAD"),
                 "mission.warfront.plains_trench_redoubt.name", "mission.warfront.plains_trench_redoubt.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_mortar_pit", MissionType.TUNDRA_MORTAR_PIT, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.02f, List.of("CANNONEER", "IRONCLAD"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.02f, List.of("CANNONEER", "IRONCLAD"),
                 "mission.warfront.tundra_mortar_pit.name", "mission.warfront.tundra_mortar_pit.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_garrison_redoubt", MissionType.TUNDRA_GARRISON_REDOUBT, ObjectiveType.ELIMINATE_LEADER,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseType.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "ARMORED_ELITE"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "ARMORED_ELITE"),
                 "mission.warfront.tundra_garrison_redoubt.name", "mission.warfront.tundra_garrison_redoubt.desc"));
 
         // ==========================================
@@ -253,7 +256,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.OUTPOST_DESTROY_BUILDING,
                 ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.OUTPOST),
+                EnumSet.of(BaseTier.BASE_TIER_1),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -270,7 +273,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.BASE_KILL_COMMANDER,
                 ObjectiveType.ELIMINATE_LEADER,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.HEADQUARTERS),
+                EnumSet.of(BaseTier.BASE_TIER_2),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -286,7 +289,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.BASE_DESTROY_INTEL,
                 ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.HEADQUARTERS),
+                EnumSet.of(BaseTier.BASE_TIER_2),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -302,7 +305,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.BASE_DESTROY_SUPPLIES,
                 ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.HEADQUARTERS),
+                EnumSet.of(BaseTier.BASE_TIER_2),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -319,7 +322,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.COMMAND_BUNKER,
                 ObjectiveType.ELIMINATE_LEADER,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.MEGA_BASE),
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -335,7 +338,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.BREAK_THE_WAR_ROOM,
                 ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.MEGA_BASE),
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -351,7 +354,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.MUNITIONS_DEPOT,
                 ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.MEGA_BASE),
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -367,7 +370,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.BREAK_THE_GATES,
                 ObjectiveType.BREACH,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.MEGA_BASE),
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -383,7 +386,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.SILENCE_THE_GUNS,
                 ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.MEGA_BASE),
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -399,7 +402,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.SEVER_COMMUNICATIONS,
                 ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.of(BaseType.MEGA_BASE),
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -418,7 +421,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.DEFEAT_INVADING_FORCES,
                 ObjectiveType.ELIMINATE_TARGETS,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -436,7 +439,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 MissionType.HOLD_THE_CHOKEPOINT,
                 ObjectiveType.SURVIVE_ASSAULT,
                 Faction.PILLAGER_CONQUERORS,
-                EnumSet.allOf(BaseType.class),
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -454,44 +457,44 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
     public SubRegionMission[] generateMissions(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, BiomeCategory.STANDARD, 0L, null);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, BiomeCategory.STANDARD, 0L, null);
     }
 
     @Override
     public SubRegionMission[] generateMissionsWithBiome(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, 0L, null);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, 0L, null);
     }
 
     @Override
     public SubRegionMission[] generateMissionsWithSeedAndBase(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
             long seed,
             BlockPos baseAnchor
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, seed, baseAnchor, false);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, seed, baseAnchor, false);
     }
 
     @Override
     public SubRegionMission[] generateMissionsWithSeedAndBase(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -500,14 +503,14 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             boolean isDefense
     ) {
         return generateMissionsWithTerrainAndElevation(
-                regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, null, null, seed, baseAnchor, isDefense);
+                regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, null, null, seed, baseAnchor, isDefense);
     }
 
     @Override
     public SubRegionMission[] generateMissionsWithTerrainAndElevation(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -518,7 +521,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             boolean isDefense
     ) {
         return generateMissionsInternal(
-                regionX, regionZ, faction, baseType, resistance, stability,
+                regionX, regionZ, faction, baseTier, resistance, stability,
                 biomeCategory, subTerrains, subElevations, seed, null, baseAnchor, isDefense);
     }
 
@@ -526,7 +529,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
     public SubRegionMission[] generateMissionsWithTerrainElevationAndBaseSeed(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -538,14 +541,14 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             boolean isDefense
     ) {
         return generateMissionsInternal(
-                regionX, regionZ, faction, baseType, resistance, stability,
+                regionX, regionZ, faction, baseTier, resistance, stability,
                 biomeCategory, subTerrains, subElevations, seed, Long.valueOf(baseSeed), baseAnchor, isDefense);
     }
 
     private SubRegionMission[] generateMissionsInternal(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -583,7 +586,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                         regionX, regionZ,
                         subX, subZ,
                         faction,
-                        BaseType.NONE,
+                        BaseTier.BASE_TIER_0,
                         clampedRes,
                         biomeCategory,
                         subTerrain,
@@ -596,7 +599,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         }
 
         // Determine occupied base subregions & anchor subregion
-        int occupiedBaseMask = MissionProfile.getOccupiedBaseSubRegionsMask(regionX, regionZ, baseType, baseAnchor);
+        int occupiedBaseMask = MissionProfile.getOccupiedBaseSubRegionsMask(regionX, regionZ, baseTier, baseAnchor);
         int anchorSubBit = MissionProfile.getAnchorSubRegionBit(regionX, regionZ, baseAnchor);
 
         // Permanent unsalted base seed: derived from raw worldSeed when supplied, immune to partial victory rerolls
@@ -605,13 +608,13 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 : MissionProfile.calculateBaseSeed(effectiveSeed, regionX, regionZ, baseAnchor);
 
         MissionProfile.HQWingContract hqContract = null;
-        if (baseType == BaseType.HEADQUARTERS && Integer.bitCount(occupiedBaseMask) == 2) {
+        if (baseTier == BaseTier.BASE_TIER_2 && Integer.bitCount(occupiedBaseMask) == 2) {
             hqContract = MissionProfile.getHQWingContractFromBaseSeed(baseSeed, regionX, regionZ, baseAnchor);
         }
 
         // Prepare Mega Base 3 secondary variants (if Mega Base)
         List<MissionDefinition> megaSecondaryDefs = null;
-        if (baseType == BaseType.MEGA_BASE) {
+        if (baseTier == BaseTier.BASE_TIER_3) {
             List<MissionDefinition> candidates = new ArrayList<>(List.of(
                     MEGA_WAR_ROOM_DEF, MEGA_MUNITIONS_DEF, MEGA_GATES_DEF, MEGA_GUNS_DEF, MEGA_COMMS_DEF
             ));
@@ -634,10 +637,10 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             }
 
             long subSeed = baseSeed ^ (subX * 83492791L) ^ (subZ * 4393139L)
-                    ^ faction.id() ^ ((long) baseType.id() << 32);
+                    ^ faction.id() ^ ((long) baseTier.id() << 32);
 
             MissionDefinition baseDef;
-            if (baseType == BaseType.HEADQUARTERS) {
+            if (baseTier == BaseTier.BASE_TIER_2) {
                 baseDef = (hqContract != null)
                         ? hqContract.getDefinitionForBit(faction, bit)
                         : HQ_INTEL_DEF;
@@ -645,12 +648,12 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                     baseDef = HQ_INTEL_DEF;
                 }
             } else if (bit == anchorSubBit) {
-                baseDef = switch (baseType) {
-                    case OUTPOST -> OUTPOST_BASE_DEF;
-                    case MEGA_BASE -> MEGA_COMMAND_DEF;
+                baseDef = switch (baseTier) {
+                    case BASE_TIER_1 -> OUTPOST_BASE_DEF;
+                    case BASE_TIER_3 -> MEGA_COMMAND_DEF;
                     default -> FALLBACK_HARD_DEF;
                 };
-            } else if (baseType == BaseType.MEGA_BASE) {
+            } else if (baseTier == BaseTier.BASE_TIER_3) {
                 baseDef = (megaSecondaryDefs != null && megaSecondaryIdx < megaSecondaryDefs.size())
                         ? megaSecondaryDefs.get(megaSecondaryIdx++)
                         : MEGA_WAR_ROOM_DEF;
@@ -667,7 +670,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                     regionX, regionZ,
                     subX, subZ,
                     faction,
-                    baseType,
+                    baseTier,
                     clampedRes,
                     biomeCategory,
                     subTerrain,
@@ -687,7 +690,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             int subZ = i / 2;
 
             long subSeed = effectiveSeed ^ (subX * 83492791L) ^ (subZ * 4393139L)
-                    ^ faction.id() ^ ((long) baseType.id() << 32);
+                    ^ faction.id() ^ ((long) baseTier.id() << 32);
 
             boolean isHardTier = WeightedMissionSelector.rollHardTier(clampedRes, subSeed);
             List<MissionDefinition> candidatePool = isHardTier ? HARD_DEFINITIONS : EASY_DEFINITIONS;
@@ -702,7 +705,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                     regionX, regionZ,
                     subX, subZ,
                     faction,
-                    baseType,
+                    baseTier,
                     clampedRes,
                     biomeCategory,
                     subTerrain,

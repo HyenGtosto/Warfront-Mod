@@ -86,6 +86,9 @@ public final class PatrolNavigationHelper {
         if (y <= level.getMinBuildHeight() + 1 || y >= level.getMaxBuildHeight() - 2) {
             return false;
         }
+        if (rejectRoofs && com.warfront.mission.ActiveCampaignMissionManager.isInsideAnyMissionStructureFootprint(x, z)) {
+            return false;
+        }
         BlockPos floorPos = new BlockPos(x, y - 1, z);
         if (!level.hasChunkAt(floorPos)) {
             return false;

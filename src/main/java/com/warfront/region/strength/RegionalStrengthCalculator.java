@@ -1,6 +1,6 @@
 package com.warfront.region.strength;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.generator.ProceduralRegionGenerator;
@@ -25,15 +25,16 @@ public final class RegionalStrengthCalculator {
 
     /**
      * Centralized, deterministic calculation of initial Resistance and Stability for a region.
-     * Evaluates independent base-type baselines, weighted 64-chunk biome composition, neighboring region cohesion,
-     * and independent deterministic +-3.0F regional variations.
+     * Evaluates asymmetric base-type baselines (Outpost = high Resistance, HQ = high Stability),
+     * Stability-weighted cardinal neighbor cohesion, and independent deterministic +-3.0F variations.
+     * Biome/terrain modifiers remain excluded here (reserved exclusively for mission type & entity weights).
      */
     public static RegionalStrength calculateInitialStrength(
             ServerLevel level,
             int regionX,
             int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             long clusterId,
             long worldSeed
     ) {
@@ -41,15 +42,15 @@ public final class RegionalStrengthCalculator {
             return new RegionalStrength(0.0F, 0.0F);
         }
 
-        // 1. Base-Type Baselines (Independent starting values)
-        float baseResistance = getBaseTypeResistance(baseType);
-        float baseStability = getBaseTypeStability(baseType);
+        // 1. Base-Type Baselines (Asymmetric strategic roles)
+        float baseResistance = getBaseTypeResistance(baseTier);
+        float baseStability = getBaseTypeStability(baseTier);
 
-        // 2. Biome Terrain Composition (Disabled per user direction; deferred to post-playtesting)
+        // 2. Biome Terrain Composition (Exclusive to mission selection & entity spawn weights)
         float biomeResistanceMod = 0.0F;
         float biomeStabilityMod = 0.0F;
 
-        // 3. Neighbor Cohesion (Cardinal Neighbors)
+        // 3. Neighbor Cohesion (Cardinal Neighbors — weighted toward territorial Stability)
         float neighborResistanceMod = 0.0F;
         float neighborStabilityMod = 0.0F;
         int[][] cardinalOffsets = new int[][] { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
@@ -73,8 +74,8 @@ public final class RegionalStrengthCalculator {
             }
 
             if (neighborOwner == faction && faction != Faction.UNCLAIMED) {
-                neighborResistanceMod += 2.5F;
-                neighborStabilityMod += 2.5F;
+                neighborResistanceMod += 2.0F;
+                neighborStabilityMod += 5.0F;
             }
         }
 
@@ -92,21 +93,21 @@ public final class RegionalStrengthCalculator {
         return new RegionalStrength(finalResistance, finalStability);
     }
 
-    private static float getBaseTypeResistance(BaseType baseType) {
-        return switch (baseType) {
-            case MEGA_BASE -> 60.0F;
-            case HEADQUARTERS -> 55.0F;
-            case OUTPOST -> 35.0F;
-            case NONE -> 25.0F;
+    private static float getBaseTypeResistance(BaseTier baseTier) {
+        return switch (baseTier) {
+            case BASE_TIER_3 -> 75.0F;
+            case BASE_TIER_2 -> 65.0F;
+            case BASE_TIER_1 -> 50.0F;
+            case BASE_TIER_0 -> 20.0F;
         };
     }
 
-    private static float getBaseTypeStability(BaseType baseType) {
-        return switch (baseType) {
-            case MEGA_BASE -> 60.0F;
-            case HEADQUARTERS -> 55.0F;
-            case OUTPOST -> 35.0F;
-            case NONE -> 25.0F;
+    private static float getBaseTypeStability(BaseTier baseTier) {
+        return switch (baseTier) {
+            case BASE_TIER_3 -> 70.0F;
+            case BASE_TIER_2 -> 60.0F;
+            case BASE_TIER_1 -> 35.0F;
+            case BASE_TIER_0 -> 20.0F;
         };
     }
 

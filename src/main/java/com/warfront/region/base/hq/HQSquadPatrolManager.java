@@ -4,7 +4,7 @@ import com.warfront.Warfront;
 import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.entity.ai.goal.HQGroundPatrolGoal;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.base.HQGateAccessBuilder;
@@ -170,7 +170,7 @@ public final class HQSquadPatrolManager {
         // Collect placed, AI-owned Headquarters near players
         Set<BlockPos> activeHqAnchors = new HashSet<>();
         for (RegionData.Region reg : regions.getAllPlacedBaseRegions()) {
-            if (reg.baseType() != BaseType.HEADQUARTERS || reg.owner() != Faction.PILLAGER_CONQUERORS) {
+            if (reg.baseTier() != BaseTier.BASE_TIER_2 || reg.owner() != Faction.PILLAGER_CONQUERORS) {
                 continue;
             }
 
@@ -197,7 +197,7 @@ public final class HQSquadPatrolManager {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     RegionData.Region nearReg = regions.regionAt(prx + dx, prz + dz);
-                    if (nearReg.baseType() == BaseType.HEADQUARTERS && nearReg.owner() == Faction.PILLAGER_CONQUERORS) {
+                    if (nearReg.baseTier() == BaseTier.BASE_TIER_2 && nearReg.owner() == Faction.PILLAGER_CONQUERORS) {
                         BlockPos anchor = nearReg.baseAnchor();
                         if (anchor != null && nearReg.basePlaced()) {
                             activeHqAnchors.add(anchor.immutable());

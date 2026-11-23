@@ -5,7 +5,7 @@ import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.entity.ModEntities;
 import com.warfront.entity.PillagerScoutEntity;
 import com.warfront.mission.MissionProfile;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.generator.ProceduralRegionGenerator;
@@ -110,9 +110,9 @@ public final class RegionScoutManager {
             return false;
         }
         RegionData.Region parentReg = regions.regionAt(rx, rz);
-        if (parentReg.baseType() == BaseType.HEADQUARTERS || parentReg.baseType() == BaseType.MEGA_BASE) {
+        if (parentReg.baseTier() == BaseTier.BASE_TIER_2 || parentReg.baseTier() == BaseTier.BASE_TIER_3) {
             int occupiedMask = MissionProfile.getOccupiedBaseSubRegionsMask(
-                    rx, rz, parentReg.baseType(), parentReg.baseAnchor());
+                    rx, rz, parentReg.baseTier(), parentReg.baseAnchor());
             int subBit = (sz & 1) * 2 + (sx & 1);
             if (parentReg.baseAnchor() == null || (occupiedMask & (1 << subBit)) != 0) {
                 return false;
@@ -277,11 +277,11 @@ public final class RegionScoutManager {
             int sz = chosenSub[3];
 
             Long lastSpawn = LAST_SCOUT_SPAWN_TIME.get(regionKey);
-            long minCooldown = 3L * 60L * 20L;
+            long minCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, 3L * 60L * 20L);
             if (lastSpawn != null && (gameTime - lastSpawn) < minCooldown) {
                 continue;
             }
-            long scoutCooldown = SCOUT_SPAWN_COOLDOWN_TICKS;
+            long scoutCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, SCOUT_SPAWN_COOLDOWN_TICKS);
             TerrainClassifier.SubRegionTerrainData subTerrain = TerrainClassifier.getSubRegionTerrain(level, rx, rz, sx, sz);
             int subCenterCX = (rx * 8) + (sx * 4) + 2;
             int subCenterCZ = (rz * 8) + (sz * 4) + 2;
@@ -304,10 +304,11 @@ public final class RegionScoutManager {
         }
     }
 
-    public static boolean isReinforcementOnCooldown(long gameTime, int rx, int rz, int sx, int sz) {
+    public static boolean isReinforcementOnCooldown(ServerLevel level, long gameTime, int rx, int rz, int sx, int sz) {
         long subKey = SubregionPatrolManager.makeSubKey(rx, rz, sx, sz);
         long lastHorn = LAST_REINFORCEMENT_HORN_TIME.getOrDefault(subKey, 0L);
-        return gameTime < lastHorn + REINFORCEMENT_COOLDOWN_TICKS;
+        long reinforcementCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, REINFORCEMENT_COOLDOWN_TICKS);
+        return gameTime < lastHorn + reinforcementCooldown;
     }
 
     public static void triggerScoutReinforcements(ServerLevel level, int rx, int rz, int sx, int sz, Player player) {
@@ -323,9 +324,10 @@ public final class RegionScoutManager {
         long gameTime = level.getGameTime();
         long subKey = SubregionPatrolManager.makeSubKey(rx, rz, sx, sz);
         long lastHorn = LAST_REINFORCEMENT_HORN_TIME.getOrDefault(subKey, 0L);
-        if (gameTime < lastHorn + REINFORCEMENT_COOLDOWN_TICKS) {
+        long reinforcementCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, REINFORCEMENT_COOLDOWN_TICKS);
+        if (gameTime < lastHorn + reinforcementCooldown) {
             Warfront.LOGGER.info("[SCOUT REINFORCE] Horn ignored in Subregion ({}, {} - {}, {}): On cooldown ({}s remaining).",
-                    rx, rz, sx, sz, (lastHorn + REINFORCEMENT_COOLDOWN_TICKS - gameTime) / 20L);
+                    rx, rz, sx, sz, (lastHorn + reinforcementCooldown - gameTime) / 20L);
             return;
         }
         LAST_REINFORCEMENT_HORN_TIME.put(subKey, gameTime);

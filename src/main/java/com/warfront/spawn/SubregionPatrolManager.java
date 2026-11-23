@@ -7,7 +7,7 @@ import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionProfile;
 import com.warfront.mission.MissionType;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.nbt.CompoundTag;
@@ -484,9 +484,9 @@ public final class SubregionPatrolManager {
             }
 
             RegionData.Region parentReg = regions.regionAt(rx, rz);
-            if (parentReg.baseType() == BaseType.HEADQUARTERS || parentReg.baseType() == BaseType.MEGA_BASE) {
+            if (parentReg.baseTier() == BaseTier.BASE_TIER_2 || parentReg.baseTier() == BaseTier.BASE_TIER_3) {
                 int occupiedMask = MissionProfile.getOccupiedBaseSubRegionsMask(
-                        rx, rz, parentReg.baseType(), parentReg.baseAnchor());
+                        rx, rz, parentReg.baseTier(), parentReg.baseAnchor());
                 int subBit = (sz & 1) * 2 + (sx & 1);
                 if (parentReg.baseAnchor() == null || (occupiedMask & (1 << subBit)) != 0) {
                     continue;
@@ -533,6 +533,8 @@ public final class SubregionPatrolManager {
                 cooldownTicks = SPAWN_COOLDOWN_TICKS;
             }
 
+            cooldownTicks = com.warfront.region.WarfrontDifficultyHelper.scalePatrolCooldownTicks(level, cooldownTicks);
+
             List<PatrolSquad> squads = ACTIVE_PATROLS.computeIfAbsent(subKey, k -> new CopyOnWriteArrayList<>());
 
             if (squads.size() < maxSquads) {
@@ -574,8 +576,9 @@ public final class SubregionPatrolManager {
         float resistance = (regions != null) ? regions.calculateEffectiveResistance(rx, rz) : 0.0F;
         EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
 
-        // Size matches resistance tier (3 to 16 max)
-        int squadSize = Math.clamp(tier.minSpawn() + level.getRandom().nextInt(Math.max(1, tier.maxSpawn() - tier.minSpawn() + 1)), 3, 16);
+        // Size matches resistance tier scaled by Warfront difficulty modifier
+        int rawSize = tier.minSpawn() + level.getRandom().nextInt(Math.max(1, tier.maxSpawn() - tier.minSpawn() + 1));
+        int squadSize = com.warfront.region.WarfrontDifficultyHelper.scaleSquadSize(level, rawSize);
 
         com.warfront.region.terrain.TerrainClassifier.SubRegionTerrainData subTerrain =
                 com.warfront.region.terrain.TerrainClassifier.getSubRegionTerrain(level, rx, rz, sx, sz);
@@ -646,12 +649,26 @@ public final class SubregionPatrolManager {
                 role = PillagerEnemyRole.FIGHTER;
             }
 
-            int spawnX = spawnOrigin.getX() + (scatterRadius > 0 ? level.getRandom().nextInt(2 * scatterRadius + 1) - scatterRadius : 0);
-            int spawnZ = spawnOrigin.getZ() + (scatterRadius > 0 ? level.getRandom().nextInt(2 * scatterRadius + 1) - scatterRadius : 0);
-            int spawnY = EnemyEncounterSpawner.findDryLandSurfaceY(level, spawnX, spawnZ);
+            int spawnX = spawnOrigin.getX();
+            int spawnZ = spawnOrigin.getZ();
+            int spawnY = Integer.MIN_VALUE;
+            if (scatterRadius > 0) {
+                for (int attempt = 0; attempt < 8; attempt++) {
+                    int candidateX = spawnOrigin.getX() + level.getRandom().nextInt(2 * scatterRadius + 1) - scatterRadius;
+                    int candidateZ = spawnOrigin.getZ() + level.getRandom().nextInt(2 * scatterRadius + 1) - scatterRadius;
+                    int candidateY = EnemyEncounterSpawner.findDryLandSurfaceY(level, candidateX, candidateZ);
+                    if (candidateY != Integer.MIN_VALUE) {
+                        spawnX = candidateX;
+                        spawnZ = candidateZ;
+                        spawnY = candidateY;
+                        break;
+                    }
+                }
+            }
             if (spawnY == Integer.MIN_VALUE) {
-                spawnX = spawnOrigin.getX();
-                spawnZ = spawnOrigin.getZ();
+                spawnY = EnemyEncounterSpawner.findDryLandSurfaceY(level, spawnX, spawnZ);
+            }
+            if (spawnY == Integer.MIN_VALUE) {
                 spawnY = spawnOrigin.getY();
             }
 
@@ -758,8 +775,8 @@ public final class SubregionPatrolManager {
                     }
                 }
             }
-        } else if (faction == Faction.ZOMBIE_HORDE) {
-            for (ZombieEnemyRole role : ZombieEnemyRole.values()) {
+        } else if (faction == Faction.UNDEAD_HORDE) {
+            for (UndeadEnemyRole role : UndeadEnemyRole.values()) {
                 if (role.isAvailableAt(tier)) {
                     for (int w = 0; w < role.weight(); w++) {
                         pool.add(role);
@@ -774,8 +791,8 @@ public final class SubregionPatrolManager {
         if (faction == Faction.PILLAGER_CONQUERORS && role instanceof PillagerEnemyRole pr) {
             return EnemyEntityResolver.resolvePillagerRole(pr, level, resistance, tracker);
         }
-        if (faction == Faction.ZOMBIE_HORDE && role instanceof ZombieEnemyRole zr) {
-            return EnemyEntityResolver.resolveZombieRole(zr, level);
+        if (faction == Faction.UNDEAD_HORDE && role instanceof UndeadEnemyRole zr) {
+            return EnemyEntityResolver.resolveUndeadRole(zr, level);
         }
         return null;
     }

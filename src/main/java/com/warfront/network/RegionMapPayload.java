@@ -82,7 +82,7 @@ public record RegionMapPayload(
             ByteBufCodecs.VAR_INT, RegionMarkerData::regionX,
             ByteBufCodecs.VAR_INT, RegionMarkerData::regionZ,
             ByteBufCodecs.VAR_INT, RegionMarkerData::factionId,
-            ByteBufCodecs.VAR_INT, RegionMarkerData::baseTypeId,
+            ByteBufCodecs.VAR_INT, RegionMarkerData::baseTierId,
             ByteBufCodecs.BOOL, RegionMarkerData::hasArmy,
             RegionMarkerData::new);
 
@@ -241,7 +241,7 @@ public record RegionMapPayload(
         }
     }
 
-    public record RegionMarkerData(int regionX, int regionZ, int factionId, int baseTypeId, boolean hasArmy) {
+    public record RegionMarkerData(int regionX, int regionZ, int factionId, int baseTierId, boolean hasArmy) {
     }
 
     public record SiegeArrowData(int sourceRegionX, int sourceRegionZ, int targetRegionX, int targetRegionZ, boolean encircled) {

@@ -5,7 +5,7 @@ import com.warfront.mission.MissionProfile;
 import com.warfront.mission.SubRegionMission;
 import com.warfront.network.RegionDetailsPayload;
 import com.warfront.network.RegionMapPayload;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -46,7 +46,7 @@ public final class RegionMapState {
     private int[] chunkBiomeColors = new int[0];
     private final Map<Long, RegionMapPayload.RegionTileData> regionTiles = new HashMap<>();
     private final Set<Long> visitedRegions = new HashSet<>();
-    private final Map<Long, BaseType> regionBases = new HashMap<>();
+    private final Map<Long, BaseTier> regionBases = new HashMap<>();
     private final Map<Long, Faction> regionOwners = new HashMap<>();
     private final Set<Long> regionArmies = new HashSet<>();
     private final List<RegionMapPayload.RegionMarkerData> markers = new ArrayList<>();
@@ -72,7 +72,7 @@ public final class RegionMapState {
             net.minecraft.core.BlockPos baseAnchor,
             boolean isDefense,
             com.warfront.region.Faction faction,
-            com.warfront.region.BaseType baseType
+            com.warfront.region.BaseTier baseTier
     ) {}
 
     /**
@@ -149,7 +149,7 @@ public final class RegionMapState {
                     for (int i = 0; i < 4; i++) {
                         int fId = tile.subFactionId(i & 1, (i >> 1) & 1);
                         if (fId != Faction.UNCLAIMED.id()) {
-                            regionBases.putIfAbsent(regKey, BaseType.NONE);
+                            regionBases.putIfAbsent(regKey, BaseTier.BASE_TIER_0);
                             regionOwners.putIfAbsent(regKey, Faction.byId(fId));
                         }
                     }
@@ -161,7 +161,7 @@ public final class RegionMapState {
             markers.addAll(payload.markers());
             for (RegionMapPayload.RegionMarkerData marker : payload.markers()) {
                 long regKey = ChunkPos.asLong(marker.regionX(), marker.regionZ());
-                regionBases.put(regKey, BaseType.byId(marker.baseTypeId()));
+                regionBases.put(regKey, BaseTier.byId(marker.baseTierId()));
                 regionOwners.put(regKey, Faction.byId(marker.factionId()));
                 if (marker.hasArmy()) {
                     regionArmies.add(regKey);
@@ -405,11 +405,11 @@ public final class RegionMapState {
         return visitedRegions.contains(ChunkPos.asLong(regionX, regionZ));
     }
 
-    public BaseType getRegionBase(int regionX, int regionZ) {
+    public BaseTier getRegionBaseTier(int regionX, int regionZ) {
         return regionBases.get(ChunkPos.asLong(regionX, regionZ));
     }
 
-    public BaseType getRegionBase(long regionKey) {
+    public BaseTier getRegionBaseTier(long regionKey) {
         return regionBases.get(regionKey);
     }
 
@@ -494,9 +494,9 @@ public final class RegionMapState {
     public SubRegionMission[] getOrGenerateMissions(
             int regionX, int regionZ,
             com.warfront.region.Faction faction,
-            com.warfront.region.BaseType baseType,
+            com.warfront.region.BaseTier baseTier,
             float resistance, float stability) {
-        return getOrGenerateMissions(regionX, regionZ, faction, baseType, resistance, stability, 0L, null);
+        return getOrGenerateMissions(regionX, regionZ, faction, baseTier, resistance, stability, 0L, null);
     }
 
     /**
@@ -507,41 +507,41 @@ public final class RegionMapState {
     public SubRegionMission[] getOrGenerateMissions(
             int regionX, int regionZ,
             com.warfront.region.Faction faction,
-            com.warfront.region.BaseType baseType,
+            com.warfront.region.BaseTier baseTier,
             float resistance, float stability,
             long seed, net.minecraft.core.BlockPos baseAnchor) {
-        return getOrGenerateMissions(regionX, regionZ, faction, baseType, resistance, stability, seed, baseAnchor, false);
+        return getOrGenerateMissions(regionX, regionZ, faction, baseTier, resistance, stability, seed, baseAnchor, false);
     }
 
     public SubRegionMission[] getOrGenerateMissions(
             int regionX, int regionZ,
             com.warfront.region.Faction faction,
-            com.warfront.region.BaseType baseType,
+            com.warfront.region.BaseTier baseTier,
             float resistance, float stability,
             long seed, net.minecraft.core.BlockPos baseAnchor,
             boolean isDefense) {
-        return getOrGenerateMissionsInternal(regionX, regionZ, faction, baseType, resistance, stability, seed, null, baseAnchor, isDefense);
+        return getOrGenerateMissionsInternal(regionX, regionZ, faction, baseTier, resistance, stability, seed, null, baseAnchor, isDefense);
     }
 
     public SubRegionMission[] getOrGenerateMissions(
             int regionX, int regionZ,
             com.warfront.region.Faction faction,
-            com.warfront.region.BaseType baseType,
+            com.warfront.region.BaseTier baseTier,
             float resistance, float stability,
             long seed, long baseSeed, net.minecraft.core.BlockPos baseAnchor,
             boolean isDefense) {
-        return getOrGenerateMissionsInternal(regionX, regionZ, faction, baseType, resistance, stability, seed, Long.valueOf(baseSeed), baseAnchor, isDefense);
+        return getOrGenerateMissionsInternal(regionX, regionZ, faction, baseTier, resistance, stability, seed, Long.valueOf(baseSeed), baseAnchor, isDefense);
     }
 
     private SubRegionMission[] getOrGenerateMissionsInternal(
             int regionX, int regionZ,
             com.warfront.region.Faction faction,
-            com.warfront.region.BaseType baseType,
+            com.warfront.region.BaseTier baseTier,
             float resistance, float stability,
             long seed, Long explicitBaseSeed, net.minecraft.core.BlockPos baseAnchor,
             boolean isDefense) {
         long key = ChunkPos.asLong(regionX, regionZ);
-        MissionCacheKey cacheKey = new MissionCacheKey(seed, explicitBaseSeed, baseAnchor, isDefense, faction, baseType);
+        MissionCacheKey cacheKey = new MissionCacheKey(seed, explicitBaseSeed, baseAnchor, isDefense, faction, baseTier);
         SubRegionMission[] cached = missionCache.get(key);
         if (cached != null && cacheKey.equals(missionCacheKeys.get(key))) {
             return cached;
@@ -555,10 +555,10 @@ public final class RegionMapState {
         boolean hasArmy = hasRegionArmy(regionX, regionZ);
         SubRegionMission[] missions = (explicitBaseSeed != null)
                 ? MissionProfile.generateForRegion(
-                        regionX, regionZ, faction, baseType, resistance, stability,
+                        regionX, regionZ, faction, baseTier, resistance, stability,
                         com.warfront.region.BiomeCategory.STANDARD, subTerrains, subElevations, seed, explicitBaseSeed, baseAnchor, isDefense, hasArmy)
                 : MissionProfile.generateForRegion(
-                        regionX, regionZ, faction, baseType, resistance, stability,
+                        regionX, regionZ, faction, baseTier, resistance, stability,
                         com.warfront.region.BiomeCategory.STANDARD, subTerrains, subElevations, seed, baseAnchor, isDefense, hasArmy);
         missionCache.put(key, missions);
         missionCacheKeys.put(key, cacheKey);

@@ -24,10 +24,17 @@ public interface BaseBuildingGenerator {
     /**
      * Places the building into the world at the anchor location specified in context.
      *
-     * @param context the placement context including level, coords, faction, baseType, anchor, and seed
+     * @param context the placement context including level, coords, faction, baseTier, anchor, and seed
      * @return true if the structure was successfully placed
      */
     boolean place(BasePlacementContext context);
+
+    /**
+     * Extra horizontal perimeter margin (in blocks) around the generator footprint that should be loaded/cleared.
+     */
+    default int getPerimeterMargin() {
+        return 0;
+    }
 
     /**
      * Resolves the pristine blueprint map of world positions to expected BlockStates for a base anchored at anchor.

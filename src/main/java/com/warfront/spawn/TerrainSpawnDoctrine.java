@@ -45,8 +45,8 @@ public final class TerrainSpawnDoctrine {
                     pool.add(role);
                 }
             }
-        } else if (faction == Faction.ZOMBIE_HORDE) {
-            for (ZombieEnemyRole role : ZombieEnemyRole.values()) {
+        } else if (faction == Faction.UNDEAD_HORDE) {
+            for (UndeadEnemyRole role : UndeadEnemyRole.values()) {
                 if (role.isAvailableAt(tier)) {
                     for (int w = 0; w < role.weight(); w++) {
                         pool.add(role);
@@ -287,7 +287,7 @@ public final class TerrainSpawnDoctrine {
                 terrainMult = (terrain == TerrainType.MOUNTAIN || terrain == TerrainType.HILLS) ? 2.5 : 0.0;
                 if (terrainMult > 0 && elevation >= 95) terrainMult *= 1.2;
             }
-            case FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH, FOREST_CANOPY_BLINDS -> {
+            case FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH, FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER -> {
                 terrainMult = (terrain == TerrainType.FOREST || terrain == TerrainType.TAIGA) ? 2.5 : 0.0;
             }
             case SWAMP_STRANDED_BARGE, SWAMP_FUEL_STILL, SWAMP_STILT_REDOUBT, SWAMP_IRONCLAD_HOLD -> {

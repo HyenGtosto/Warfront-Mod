@@ -87,23 +87,30 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
         if (data == null) {
             if (!progress.temporaryStructuresBuilt()) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 28, 28);
-                if (anchor == null) return;
-                buildAndPopulateHuntingStash(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
+                List<BlockPos> shackSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
+                        level, regionX, regionZ, subX, subZ, siteSeed, 3, 8, 8, 14, 34);
+                if (shackSpots.isEmpty()) return;
+                buildAndPopulateHuntingStash(level, regionX, regionZ, subX, subZ, progress, shackSpots, false, player);
                 return;
             }
 
             BlockPos anchor = progress.missionSiteAnchor();
-            if (anchor == null) {
-                long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 28, 28);
-                if (anchor == null) return;
-                progress.setMissionSiteAnchor(anchor);
-            }
-
             if (progress.phaseIndex() == 0) {
-                buildAndPopulateHuntingStash(level, regionX, regionZ, subX, subZ, progress, anchor, true, player);
+                long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
+                List<BlockPos> shackSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
+                        level, regionX, regionZ, subX, subZ, siteSeed, 3, 8, 8, 14, 34);
+                if (shackSpots.isEmpty()) {
+                    if (anchor == null) return;
+                    shackSpots = List.of(anchor);
+                }
+                buildAndPopulateHuntingStash(level, regionX, regionZ, subX, subZ, progress, shackSpots, true, player);
             } else {
+                if (anchor == null) {
+                    long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
+                    anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 8, 8);
+                    if (anchor == null) return;
+                    progress.setMissionSiteAnchor(anchor);
+                }
                 data = rehydrateHuntingStashSiteData(level, anchor, progress);
                 huntingStashSiteMap.put(instanceId, data);
             }
@@ -137,16 +144,16 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             int regionX, int regionZ,
             int subX, int subZ,
             ActiveSubRegionProgress progress,
-            BlockPos anchor,
+            List<BlockPos> shackSpots,
             boolean isRetryRepair,
             ServerPlayer player
     ) {
         UUID instanceId = progress.missionInstanceId();
-        progress.setMissionSiteAnchor(anchor);
-
         MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
         ForestMissionStructures.ForestHuntingStashResult res =
-                ForestMissionStructures.buildForestHuntingStashDetailed(level, anchor, snapshot);
+                ForestMissionStructures.buildForestHuntingStashDetailed(level, shackSpots, snapshot);
+        BlockPos centroid = res.anchor();
+        progress.setMissionSiteAnchor(centroid);
 
         int chestCount = Math.max(1, res.chestPositions().size());
         progress.trackedBlockPositions().clear();
@@ -162,10 +169,10 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
         progress.setSecondaryCurrentProgress(0);
 
         progress.trackedEntityUuids().clear();
-        spawnHuntingStashGarrison(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, res);
+        spawnHuntingStashGarrison(level, instanceId, regionX, regionZ, subX, subZ, progress, centroid, res);
 
         huntingStashSiteMap.put(instanceId, new HuntingStashSiteData(
-                anchor,
+                centroid,
                 res.chestPositions(),
                 chestCount,
                 res.allStructureBlocks()
@@ -192,23 +199,7 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             }
         }
 
-        Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
-        int bx = anchor.getX();
-        int by = anchor.getY();
-        int bz = anchor.getZ();
-        for (int x = -15; x <= 15; x++) {
-            for (int z = -15; z <= 10; z++) {
-                for (int y = -2; y <= 8; y++) {
-                    BlockPos p = new BlockPos(bx + x, by + y, bz + z);
-                    if (level.hasChunkAt(p) && !level.getBlockState(p).isAir()) {
-                        mergedBlocks.add(p.immutable());
-                    }
-                }
-            }
-        }
-        progress.structureBlockPositions().clear();
-        progress.structureBlockPositions().addAll(mergedBlocks);
-
+        List<BlockPos> structureBlocks = new ArrayList<>(progress.structureBlockPositions());
         List<UUID> garrisonUuids = new ArrayList<>(progress.trackedEntityUuids());
         for (UUID uuid : garrisonUuids) {
             if (!(level.getEntity(uuid) instanceof Mob mob) || !mob.isAlive()) continue;
@@ -219,7 +210,7 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
                 if (!hasPatrolGoal) {
                     int startIdx = mob.getTags().contains("hunting_stash_west_patrol") ? 6 : 2;
                     mob.goalSelector.addGoal(1, new CampPerimeterPatrolGoal(
-                            mob, anchor, 14.0D, 28.0D, startIdx, garrisonUuids));
+                            mob, anchor, 16.0D, 32.0D, startIdx, garrisonUuids));
                 }
             } else {
                 boolean hasGuardGoal = mob.goalSelector.getAvailableGoals().stream()
@@ -231,7 +222,7 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
         }
 
         int totalChests = Math.max(24, progress.targetProgress());
-        return new HuntingStashSiteData(anchor, remainingChests, totalChests, new ArrayList<>(mergedBlocks));
+        return new HuntingStashSiteData(anchor, remainingChests, totalChests, structureBlocks);
     }
 
     private void spawnHuntingStashGarrison(
@@ -277,17 +268,19 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
 
         List<UUID> allGarrisonUuids = new ArrayList<>(progress.trackedEntityUuids());
         int[][] formationOffsets = new int[][] { {0, 0}, {-1, 1}, {1, -1}, {-1, -1}, {1, 1} };
+        double patrolRadius = res.perimeterRadius();
+        double maxLeash = Math.max(28.0D, patrolRadius + 14.0D);
         for (int i = 0; i < spawnedWestPatrol.size(); i++) {
             int[] off = formationOffsets[i % formationOffsets.length];
             Mob mob = spawnedWestPatrol.get(i);
             mob.goalSelector.addGoal(1, new CampPerimeterPatrolGoal(
-                    mob, anchor.offset(off[0], 0, off[1]), 14.0D, 28.0D, 6, allGarrisonUuids));
+                    mob, anchor.offset(off[0], 0, off[1]), patrolRadius, maxLeash, 6, allGarrisonUuids));
         }
         for (int i = 0; i < spawnedEastPatrol.size(); i++) {
             int[] off = formationOffsets[i % formationOffsets.length];
             Mob mob = spawnedEastPatrol.get(i);
             mob.goalSelector.addGoal(1, new CampPerimeterPatrolGoal(
-                    mob, anchor.offset(off[0], 0, off[1]), 14.0D, 28.0D, 2, allGarrisonUuids));
+                    mob, anchor.offset(off[0], 0, off[1]), patrolRadius, maxLeash, 2, allGarrisonUuids));
         }
     }
 
@@ -390,6 +383,7 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
         if (stashData != null && !stashData.victorious) {
             for (BlockPos chestPos : stashData.remainingChests) {
                 if (level.hasChunkAt(chestPos) && level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+                    chest.setLootTable(null, 0L);
                     chest.clearContent();
                 }
             }

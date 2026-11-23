@@ -9,6 +9,7 @@ import com.warfront.region.RegionData.SiegeCampaign;
 import com.warfront.region.RegionData.SourcePos;
 import com.warfront.region.army.ClusterArmy;
 import com.warfront.region.generator.ProceduralRegionGenerator;
+import com.warfront.region.strength.RegionalStrengthCalculator;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 
@@ -19,7 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 final class RegionBalanceCalculator {
     private RegionBalanceCalculator() {}
 
-    static float calculateArmyStatBoost(RegionData data, int regionX, int regionZ, Faction owner) {
+    static float calculateArmyStatBoost(RegionData data, int regionX, int regionZ, Faction owner, boolean resistance) {
         if (owner == null || !owner.isAI()) {
             return 0.0F;
         }
@@ -29,18 +30,18 @@ final class RegionBalanceCalculator {
         }
         if (!army.hqDestroyed()) {
             RegionState hqState = data.getRawOrSavedRegionState(army.parentHqX(), army.parentHqZ());
-            if (hqState.owner() != owner || hqState.baseType() != BaseType.HEADQUARTERS) {
+            if (hqState.owner() != owner || hqState.baseTier() != BaseTier.BASE_TIER_2) {
                 ClusterArmy updated = army.withHqDestroyed(true);
                 data.putClusterArmy(updated);
-                return updated.getStatBoost();
+                return resistance ? updated.getResistanceBoost() : updated.getStabilityBoost();
             }
         }
-        return army.getStatBoost();
+        return resistance ? army.getResistanceBoost() : army.getStabilityBoost();
     }
 
-    static BaseType determineBaseTypeForConqueredRegion(RegionData data, ServerLevel level, int regionX, int regionZ, Faction faction) {
+    static BaseTier determineBaseTierForConqueredRegion(RegionData data, ServerLevel level, int regionX, int regionZ, Faction faction) {
         if (faction == Faction.UNCLAIMED) {
-            return BaseType.NONE;
+            return BaseTier.BASE_TIER_0;
         }
 
         long startNano = System.nanoTime();
@@ -64,7 +65,7 @@ final class RegionBalanceCalculator {
                 if (neighbor.owner() == faction && (targetClusterId == 0L || neighbor.clusterId() == targetClusterId)) {
                     sameClusterRegionCount++;
                     if (dx != 0 || dz != 0) {
-                        if (neighbor.baseType() == BaseType.OUTPOST || neighbor.baseType() == BaseType.HEADQUARTERS || neighbor.baseType() == BaseType.MEGA_BASE) {
+                        if (neighbor.baseTier() == BaseTier.BASE_TIER_1 || neighbor.baseTier() == BaseTier.BASE_TIER_2 || neighbor.baseTier() == BaseTier.BASE_TIER_3) {
                             hasNearbyBaseInCluster = true;
                         }
                     }
@@ -79,12 +80,12 @@ final class RegionBalanceCalculator {
         if (sameClusterRegionCount >= 3 && !hasNearbyBaseInCluster) {
             long seed = (targetLevel != null) ? targetLevel.getSeed() : 0L;
             if (targetLevel == null || ProceduralRegionGenerator.getInstance()
-                    .resolveBasePlacement(targetLevel, seed, regionX, regionZ, BaseType.OUTPOST).baseType() == BaseType.OUTPOST) {
-                return BaseType.OUTPOST;
+                    .resolveBasePlacement(targetLevel, seed, regionX, regionZ, BaseTier.BASE_TIER_1).baseTier() == BaseTier.BASE_TIER_1) {
+                return BaseTier.BASE_TIER_1;
             }
         }
 
-        return BaseType.NONE;
+        return BaseTier.BASE_TIER_0;
     }
 
     static int calculateDominoThreshold(RegionData data, int regionX, int regionZ) {
@@ -130,46 +131,47 @@ final class RegionBalanceCalculator {
             }
         } else {
             float effectiveStability = calculateEffectiveStability(data, regionX, regionZ);
-            return (effectiveStability <= 35.0F) ? 1 :
-                   (effectiveStability <= 55.0F) ? 2 :
-                   (effectiveStability <= 78.0F) ? 3 : 4;
+            int threshold = (effectiveStability <= 30.0F) ? 1 :
+                            (effectiveStability <= 52.0F) ? 2 :
+                            (effectiveStability <= 75.0F) ? 3 : 4;
+            return switch (region.baseTier()) {
+                case BASE_TIER_3 -> 4;
+                case BASE_TIER_2, BASE_TIER_1 -> Math.max(2, threshold);
+                default -> threshold;
+            };
         }
     }
 
-    static long calculateAttackDurationTicks(int targetRX, int targetRZ) {
-        return 10L * 60L * 20L; // 10 minutes (12,000 ticks) flat
+    private static float calculateAttackerResistance(RegionData data, List<SourcePos> sources) {
+        if (sources == null || sources.isEmpty()) {
+            return 20.0F;
+        }
+        float maxRes = 0.0F;
+        for (SourcePos src : sources) {
+            maxRes = Math.max(maxRes, calculateEffectiveResistance(data, src.x(), src.z()));
+        }
+        float flankBonus = 5.0F * (sources.size() - 1);
+        return Math.clamp(maxRes + flankBonus, 0.0F, 100.0F);
+    }
+
+    static long calculateAttackDurationTicks(RegionData data, int targetRX, int targetRZ, List<SourcePos> sources) {
+        float attackerRes = calculateAttackerResistance(data, sources);
+        float defenderStab = calculateEffectiveStability(data, targetRX, targetRZ);
+        double minutes = WarfrontDifficultyHelper.getAttackDurationMinutes(data, attackerRes, defenderStab);
+        return Math.round(minutes * 60.0D * 20.0D);
     }
 
     static long calculateDefenseDurationTicks(RegionData data, int targetRX, int targetRZ, boolean encircled, List<SourcePos> sources) {
         if (AIAttackManager.isTurboMode()) {
             return 200L; // 10 seconds in turbo mode
         }
-        long baseDefenseTicks = 20L * 60L * 20L; // 20 minutes = 24,000 ticks
-
-        float totalRes = 0.0F;
-        int count = 0;
-        boolean hasAttackingArmy = false;
-        if (sources != null) {
-            for (SourcePos src : sources) {
-                totalRes += calculateEffectiveResistance(data, src.x(), src.z());
-                count++;
-                if (data.hasArmyAt(src.x(), src.z())) {
-                    hasAttackingArmy = true;
-                }
-            }
-        }
-        float avgAttackerRes = (count > 0) ? (totalRes / count) : 50.0F;
-
-        double resFactor = 1.0D - (0.25D * (avgAttackerRes / 100.0D));
-        boolean isFlank = (sources != null && sources.size() > 1) || encircled;
-        double flankFactor = isFlank ? 0.75D : 1.0D;
-        double armyOffenseFactor = hasAttackingArmy ? 0.80D : 1.0D;
-
-        long computedTicks = Math.round(baseDefenseTicks * resFactor * flankFactor * armyOffenseFactor);
-        return Math.max(12000L, computedTicks);
+        float attackerRes = calculateAttackerResistance(data, sources);
+        float defenderStab = calculateEffectiveStability(data, targetRX, targetRZ);
+        double minutes = WarfrontDifficultyHelper.getDefenseDurationMinutes(data, defenderStab, attackerRes);
+        return Math.round(minutes * 60.0D * 20.0D);
     }
 
-    static long calculateReinforcementDurationTicks(RegionData data, int regionX, int regionZ, Faction faction, BaseType baseType) {
+    static long calculateReinforcementDurationTicks(RegionData data, int regionX, int regionZ, Faction faction, BaseTier baseTier) {
         if (AIAttackManager.isTurboMode()) {
             return 400L; // 20 seconds in turbo mode
         }
@@ -177,22 +179,24 @@ final class RegionBalanceCalculator {
         int borderingAllies = RegionTopologyService.countBorderingAllies(data, regionX, regionZ, faction);
         long allyReduction = borderingAllies * (60L * 20L); // -1 minute per ally
 
-        long baseTypeReduction = switch (baseType) {
-            case MEGA_BASE -> 60L * 20L; // -1 minute for Mega Base
-            case HEADQUARTERS -> 30L * 20L; // -30 seconds for Headquarters
+        long baseTypeReduction = switch (baseTier) {
+            case BASE_TIER_3 -> 60L * 20L; // -1 minute for Mega Base
+            case BASE_TIER_2 -> 30L * 20L; // -30 seconds for Headquarters
             default -> 0L;
         };
 
         long finalTicks = baseTicks - allyReduction - baseTypeReduction;
-        return Math.max(20L * 30L, finalTicks); // Minimum floor: 30 seconds
+        return WarfrontDifficultyHelper.scaleReinforcementDurationTicks(data, finalTicks);
     }
 
-    static float calculateSurroundingBaseBoost(RegionData data, int centerRX, int centerRZ, Faction faction) {
+    static RegionalStrengthCalculator.RegionalStrength calculateSurroundingBaseBoosts(
+            RegionData data, int centerRX, int centerRZ, Faction faction) {
         if (faction == Faction.UNCLAIMED || faction == Faction.HUMANITY) {
-            return 0.0F;
+            return new RegionalStrengthCalculator.RegionalStrength(0.0F, 0.0F);
         }
 
-        float totalBoost = 0.0F;
+        float totalResBoost = 0.0F;
+        float totalStabBoost = 0.0F;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 if (dx == 0 && dz == 0) continue;
@@ -201,59 +205,60 @@ final class RegionBalanceCalculator {
                 RegionState neighbor = data.getRawOrSavedRegionState(centerRX + dx, centerRZ + dz);
 
                 if (neighbor.owner() == faction) {
-                    switch (neighbor.baseType()) {
-                        case MEGA_BASE -> {
+                    switch (neighbor.baseTier()) {
+                        case BASE_TIER_3 -> {
                             if (isCardinal) {
-                                totalBoost += 20.0F;
+                                totalResBoost += 20.0F;
+                                totalStabBoost += 25.0F;
                             }
                         }
-                        case HEADQUARTERS -> {
+                        case BASE_TIER_2 -> {
                             if (isCardinal) {
-                                totalBoost += 15.0F;
+                                totalResBoost += 10.0F;
+                                totalStabBoost += 25.0F;
                             }
                         }
-                        case OUTPOST -> totalBoost += 10.0F;
+                        case BASE_TIER_1 -> {
+                            totalResBoost += 20.0F;
+                            totalStabBoost += 5.0F;
+                        }
                         default -> {}
                     }
                 }
             }
         }
-        return totalBoost;
+        return new RegionalStrengthCalculator.RegionalStrength(totalResBoost, totalStabBoost);
+    }
+
+    static float calculateSurroundingBaseBoost(RegionData data, int centerRX, int centerRZ, Faction faction) {
+        return calculateSurroundingBaseBoosts(data, centerRX, centerRZ, faction).resistance();
+    }
+
+    private static float calculateEffectiveStat(RegionData data, int regionX, int regionZ, boolean resistance) {
+        Region region = data.regionAt(regionX, regionZ);
+        if (region.owner() == Faction.UNCLAIMED) {
+            return 0.0F;
+        }
+        float baseValue = resistance ? region.resistance() : region.stability();
+        RegionalStrengthCalculator.RegionalStrength boosts = calculateSurroundingBaseBoosts(
+                data, regionX, regionZ, region.owner());
+        float boost = resistance ? boosts.resistance() : boosts.stability();
+        float armyBoost = calculateArmyStatBoost(data, regionX, regionZ, region.owner(), resistance);
+        float fortificationBoost = 0.0F;
+        ServerLevel level = data.boundLevel();
+        if (region.owner() == Faction.HUMANITY && level != null) {
+            int operationalMortars = PlayerConstructionTracker.getInstance()
+                    .getOperationalFriendlyMortarCount(level, regionX, regionZ);
+            fortificationBoost = Math.min(4, operationalMortars) * 5.0F;
+        }
+        return Math.clamp(baseValue + boost + armyBoost + fortificationBoost, 0.0F, 100.0F);
     }
 
     static float calculateEffectiveResistance(RegionData data, int regionX, int regionZ) {
-        Region region = data.regionAt(regionX, regionZ);
-        if (region.owner() == Faction.UNCLAIMED) {
-            return 0.0F;
-        }
-        float baseValue = region.resistance();
-        float boost = calculateSurroundingBaseBoost(data, regionX, regionZ, region.owner());
-        float armyBoost = calculateArmyStatBoost(data, regionX, regionZ, region.owner());
-        float fortificationBoost = 0.0F;
-        ServerLevel level = data.boundLevel();
-        if (region.owner() == Faction.HUMANITY && level != null) {
-            int operationalMortars = PlayerConstructionTracker.getInstance()
-                    .getOperationalFriendlyMortarCount(level, regionX, regionZ);
-            fortificationBoost = Math.min(4, operationalMortars) * 5.0F;
-        }
-        return Math.clamp(baseValue + boost + armyBoost + fortificationBoost, 0.0F, 100.0F);
+        return calculateEffectiveStat(data, regionX, regionZ, true);
     }
 
     static float calculateEffectiveStability(RegionData data, int regionX, int regionZ) {
-        Region region = data.regionAt(regionX, regionZ);
-        if (region.owner() == Faction.UNCLAIMED) {
-            return 0.0F;
-        }
-        float baseValue = region.stability();
-        float boost = calculateSurroundingBaseBoost(data, regionX, regionZ, region.owner());
-        float armyBoost = calculateArmyStatBoost(data, regionX, regionZ, region.owner());
-        float fortificationBoost = 0.0F;
-        ServerLevel level = data.boundLevel();
-        if (region.owner() == Faction.HUMANITY && level != null) {
-            int operationalMortars = PlayerConstructionTracker.getInstance()
-                    .getOperationalFriendlyMortarCount(level, regionX, regionZ);
-            fortificationBoost = Math.min(4, operationalMortars) * 5.0F;
-        }
-        return Math.clamp(baseValue + boost + armyBoost + fortificationBoost, 0.0F, 100.0F);
+        return calculateEffectiveStat(data, regionX, regionZ, false);
     }
 }

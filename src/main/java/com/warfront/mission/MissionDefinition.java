@@ -1,6 +1,6 @@
 package com.warfront.mission;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 
@@ -18,7 +18,7 @@ public record MissionDefinition(
         MissionType type,
         ObjectiveType objectiveType,
         Faction faction,
-        Set<BaseType> allowedBaseTypes,
+        Set<BaseTier> allowedBaseTypes,
         float minResistance,
         float maxResistance,
         int baseWeight,
@@ -40,7 +40,7 @@ public record MissionDefinition(
             String id,
             MissionType type,
             Faction faction,
-            Set<BaseType> allowedBaseTypes,
+            Set<BaseTier> allowedBaseTypes,
             float minResistance,
             float maxResistance,
             int baseWeight,
@@ -74,12 +74,12 @@ public record MissionDefinition(
     /**
      * Checks if this mission definition is eligible for the specified region base type and resistance.
      *
-     * @param baseType   base structure present in the region
+     * @param baseTier   base structure present in the region
      * @param resistance effective region resistance value (0–100)
      * @return true if eligible for generation
      */
-    public boolean isEligible(BaseType baseType, float resistance) {
-        if (!allowedBaseTypes.contains(baseType)) {
+    public boolean isEligible(BaseTier baseTier, float resistance) {
+        if (!allowedBaseTypes.contains(baseTier)) {
             return false;
         }
         return resistance >= minResistance && resistance <= maxResistance;

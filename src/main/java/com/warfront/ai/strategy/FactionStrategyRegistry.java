@@ -13,10 +13,10 @@ import java.util.Optional;
 public final class FactionStrategyRegistry {
 
     private static final Map<Faction, FactionAttackStrategy> STRATEGIES = new EnumMap<>(Faction.class);
-    private static final FactionAttackStrategy FALLBACK_STRATEGY = new ZombieAttackStrategy();
+    private static final FactionAttackStrategy FALLBACK_STRATEGY = new UndeadAttackStrategy();
 
     static {
-        registerStrategy(Faction.ZOMBIE_HORDE, new ZombieAttackStrategy());
+        registerStrategy(Faction.UNDEAD_HORDE, new UndeadAttackStrategy());
         registerStrategy(Faction.PILLAGER_CONQUERORS, new PillagerAttackStrategy());
     }
 

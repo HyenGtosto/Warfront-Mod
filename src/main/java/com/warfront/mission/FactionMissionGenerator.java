@@ -1,6 +1,6 @@
 package com.warfront.mission;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
@@ -20,7 +20,7 @@ public interface FactionMissionGenerator {
     SubRegionMission[] generateMissions(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability
     );
@@ -31,12 +31,12 @@ public interface FactionMissionGenerator {
     default SubRegionMission[] generateMissionsWithBiome(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory
     ) {
-        return generateMissions(regionX, regionZ, faction, baseType, resistance, stability);
+        return generateMissions(regionX, regionZ, faction, baseTier, resistance, stability);
     }
 
     /**
@@ -46,7 +46,7 @@ public interface FactionMissionGenerator {
      * @param regionX       region X coordinate
      * @param regionZ       region Z coordinate
      * @param faction       owning faction
-     * @param baseType      base structure present in the region
+     * @param baseTier      base structure present in the region
      * @param resistance    effective Resistance value (0-100)
      * @param stability     effective Stability value (0-100)
      * @param biomeCategory biome category
@@ -57,14 +57,14 @@ public interface FactionMissionGenerator {
     default SubRegionMission[] generateMissionsWithSeedAndBase(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
             long seed,
             BlockPos baseAnchor
     ) {
-        return generateMissionsWithBiome(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory);
+        return generateMissionsWithBiome(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory);
     }
 
     /**
@@ -74,7 +74,7 @@ public interface FactionMissionGenerator {
     default SubRegionMission[] generateMissionsWithSeedAndBase(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -82,7 +82,7 @@ public interface FactionMissionGenerator {
             BlockPos baseAnchor,
             boolean isDefense
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, seed, baseAnchor);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, seed, baseAnchor);
     }
 
     /**
@@ -92,7 +92,7 @@ public interface FactionMissionGenerator {
     default SubRegionMission[] generateMissionsWithTerrainAndElevation(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -102,7 +102,7 @@ public interface FactionMissionGenerator {
             BlockPos baseAnchor,
             boolean isDefense
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, seed, baseAnchor, isDefense);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, seed, baseAnchor, isDefense);
     }
 
     /**
@@ -113,7 +113,7 @@ public interface FactionMissionGenerator {
     default SubRegionMission[] generateMissionsWithTerrainElevationAndBaseSeed(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -125,7 +125,7 @@ public interface FactionMissionGenerator {
             boolean isDefense
     ) {
         return generateMissionsWithTerrainAndElevation(
-                regionX, regionZ, faction, baseType, resistance, stability,
+                regionX, regionZ, faction, baseTier, resistance, stability,
                 biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense);
     }
 }

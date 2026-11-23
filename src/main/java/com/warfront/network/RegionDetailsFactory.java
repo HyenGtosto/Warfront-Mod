@@ -143,7 +143,7 @@ public final class RegionDetailsFactory {
                 new RegionDetailsPayload.RegionIdentity(
                         region.x(), region.z(), subX, subZ,
                         region.owner().id(), effectiveStability, effectiveResistance,
-                        region.baseType().id(), true, baseAnchor, missionSeed,
+                        region.baseTier().id(), true, baseAnchor, missionSeed,
                         MissionProfile.calculateBaseSeed(regions.getWorldSeed(), region.x(), region.z(), baseAnchor),
                         playerFactionName, playerInFactionRegion),
                 new RegionDetailsPayload.SiegeStatus(

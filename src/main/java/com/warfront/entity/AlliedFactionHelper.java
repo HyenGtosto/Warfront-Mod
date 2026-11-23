@@ -3,6 +3,7 @@ package com.warfront.entity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.AbstractIllager;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.raid.Raider;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
@@ -32,6 +33,18 @@ public final class AlliedFactionHelper {
     }
 
     /**
+     * Checks if an entity belongs to the Undead Horde faction (mindless Zombies and Skeletal Lords).
+     */
+    public static boolean isUndead(Entity entity) {
+        if (entity == null) return false;
+        if (entity instanceof Zombie || entity instanceof AbstractSkeleton) return true;
+        if (entity.getPersistentData().contains("faction")) {
+            return entity.getPersistentData().getInt("faction") == com.warfront.region.Faction.UNDEAD_HORDE.id();
+        }
+        return false;
+    }
+
+    /**
      * Determines whether two entities are allies and should never fight each other.
      */
     public static boolean isAllied(Entity a, Entity b) {
@@ -43,8 +56,8 @@ public final class AlliedFactionHelper {
                 return true;
             }
 
-            // 2. Both are Zombies (Zombie Horde faction)
-            if (livingA instanceof Zombie && livingB instanceof Zombie) {
+            // 2. Both are Undead (Undead Horde faction: Zombies & Skeletal Necromancer/Warlock Lords)
+            if (isUndead(livingA) && isUndead(livingB)) {
                 return true;
             }
 

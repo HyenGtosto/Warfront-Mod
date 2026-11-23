@@ -109,7 +109,7 @@ final class RegionCaptureService {
 
         long key = RegionData.subRegionKey(regionX, regionZ, subX, subZ);
         SubRegionState prevSubState = data.subRegionAt(regionX, regionZ, subX, subZ);
-        if (faction == Faction.HUMANITY && prevSubState.owner() == Faction.ZOMBIE_HORDE) {
+        if (faction == Faction.HUMANITY && prevSubState.owner() == Faction.UNDEAD_HORDE) {
             data.addZombieRetaliation(regionX, regionZ, 2);
         }
         long subClusterId = (faction == Faction.HUMANITY) ? 0L : prevSubState.clusterId();
@@ -152,7 +152,7 @@ final class RegionCaptureService {
                 }
 
                 if (targetRegion.owner() == Faction.UNCLAIMED && winningDefenderPfId != null) {
-                    claim(data, level, regionX, regionZ, Faction.HUMANITY, 20.0F, 20.0F, BaseType.NONE, winningDefenderPfId);
+                    claim(data, level, regionX, regionZ, Faction.HUMANITY, 20.0F, 20.0F, BaseTier.BASE_TIER_0, winningDefenderPfId);
                     data.addLog(level, Component.translatable("log.warfront.wilderness_repelled", regionX, regionZ, defNameComp));
                     RegionData.broadcastTitle(level, Component.translatable("title.warfront.wilderness_secured"), Component.translatable("subtitle.warfront.wilderness_secured", regionX, regionZ, defNameComp));
                     Warfront.LOGGER.info("Wilderness incursion repelled: Region ({}, {}) claimed by {}.", regionX, regionZ, defNameComp.getString());
@@ -178,7 +178,7 @@ final class RegionCaptureService {
             }
 
             boolean allMandatoryCompleted = RegionTopologyService.areAllMandatoryBaseMissionsCompleted(data, regionX, regionZ, faction);
-            boolean isArmyFieldRegion = (data.getArmyAt(regionX, regionZ) != null && targetRegion.baseType() == BaseType.NONE);
+            boolean isArmyFieldRegion = (data.getArmyAt(regionX, regionZ) != null && targetRegion.baseTier() == BaseTier.BASE_TIER_0);
             boolean deferToPlayerCollapse = (faction == Faction.HUMANITY)
                     && (activeCampaign != null)
                     && (activeCampaign.attacker() == Faction.HUMANITY)
@@ -203,16 +203,16 @@ final class RegionCaptureService {
                                 new SubRegionState(faction, subStab, false, clusterId, effectivePfId));
                     }
                 }
-                BaseType baseType = RegionBalanceCalculator.determineBaseTypeForConqueredRegion(data, level, regionX, regionZ, faction);
+                BaseTier baseTier = RegionBalanceCalculator.determineBaseTierForConqueredRegion(data, level, regionX, regionZ, faction);
                 float initialStab = 20.0F;
                 float initialRes = 20.0F;
                 if (faction != Faction.HUMANITY) {
                     RegionalStrengthCalculator.RegionalStrength strength =
-                            RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, baseType, clusterId, data.rawWorldSeedField());
+                            RegionalStrengthCalculator.calculateInitialStrength(level, regionX, regionZ, faction, baseTier, clusterId, data.rawWorldSeedField());
                     initialStab = strength.stability();
                     initialRes = strength.resistance();
                 }
-                setRegion(data, level, regionX, regionZ, faction, initialStab, initialRes, baseType, clusterId, effectivePfId);
+                setRegion(data, level, regionX, regionZ, faction, initialStab, initialRes, baseTier, clusterId, effectivePfId);
                 data.activeSiegeMap().remove(regionKey);
                 ActiveCampaignMissionManager.clearCampaign(level, regionX, regionZ);
                 if (faction == Faction.HUMANITY) {
@@ -224,12 +224,12 @@ final class RegionCaptureService {
                         PlayerFaction pf = PlayerFactionData.get(level).getFactionById(effectivePfId);
                         if (pf != null) attNameComp = Component.literal(pf.getName());
                     }
-                    if (targetRegion.baseType() == BaseType.MEGA_BASE) {
-                        data.addLog(level, Component.translatable("log.warfront.intel_citadel_breached", regionX, regionZ, attNameComp));
-                    } else if (targetRegion.baseType() == BaseType.HEADQUARTERS) {
-                        data.addLog(level, Component.translatable("log.warfront.intel_hq_neutralized", regionX, regionZ, attNameComp));
-                    } else if (targetRegion.baseType() == BaseType.OUTPOST) {
-                        data.addLog(level, Component.translatable("log.warfront.intel_outpost_demolished", regionX, regionZ, attNameComp));
+                    if (targetRegion.baseTier() == BaseTier.BASE_TIER_3) {
+                        data.addLog(level, Component.translatable("log.warfront.intel_base_tier_3_breached", regionX, regionZ, attNameComp));
+                    } else if (targetRegion.baseTier() == BaseTier.BASE_TIER_2) {
+                        data.addLog(level, Component.translatable("log.warfront.intel_base_tier_2_neutralized", regionX, regionZ, attNameComp));
+                    } else if (targetRegion.baseTier() == BaseTier.BASE_TIER_1) {
+                        data.addLog(level, Component.translatable("log.warfront.intel_base_tier_1_demolished", regionX, regionZ, attNameComp));
                     }
                     data.addLog(level, Component.translatable("log.warfront.region_conquered", regionX, regionZ, attNameComp));
                     RegionData.broadcastTitle(level, Component.translatable("title.warfront.attack_successful"), Component.translatable("subtitle.warfront.attack_successful", regionX, regionZ, attNameComp));
@@ -273,7 +273,7 @@ final class RegionCaptureService {
             return false;
         }
         ClusterArmy army = data.getArmyAt(regionX, regionZ);
-        if (army != null && army.faction() == targetRegion.owner() && targetRegion.baseType() == BaseType.NONE) {
+        if (army != null && army.faction() == targetRegion.owner() && targetRegion.baseTier() == BaseTier.BASE_TIER_0) {
             return false;
         }
         int dominoThreshold = RegionBalanceCalculator.calculateDominoThreshold(data, regionX, regionZ);
@@ -291,12 +291,12 @@ final class RegionCaptureService {
     static void collapseRegionForHumanity(RegionData data, ServerLevel level, int regionX, int regionZ, UUID winningPfId, boolean viaTimeout) {
         long regionKey = ChunkPos.asLong(regionX, regionZ);
         Region targetRegion = data.regionAt(regionX, regionZ);
-        BaseType prevBaseType = targetRegion.baseType();
+        BaseTier prevBaseType = targetRegion.baseTier();
         int dominoThreshold = RegionBalanceCalculator.calculateDominoThreshold(data, regionX, regionZ);
         int heldSectors = Math.max(dominoThreshold, Integer.bitCount(RegionTopologyService.computeSecuredMask(data, regionX, regionZ, winningPfId)));
 
         data.activeSiegeMap().remove(regionKey);
-        setRegion(data, level, regionX, regionZ, Faction.HUMANITY, 20.0F, 20.0F, BaseType.NONE, 0L, winningPfId);
+        setRegion(data, level, regionX, regionZ, Faction.HUMANITY, 20.0F, 20.0F, BaseTier.BASE_TIER_0, 0L, winningPfId);
         ActiveCampaignMissionManager.endCampaignWithScenario(level, regionX, regionZ, heldSectors, dominoThreshold, true);
 
         if (level != null) {
@@ -311,12 +311,12 @@ final class RegionCaptureService {
             }
         }
 
-        if (prevBaseType == BaseType.MEGA_BASE) {
-            data.addLog(level, Component.translatable("log.warfront.intel_citadel_breached", regionX, regionZ, attNameComp));
-        } else if (prevBaseType == BaseType.HEADQUARTERS) {
-            data.addLog(level, Component.translatable("log.warfront.intel_hq_neutralized", regionX, regionZ, attNameComp));
-        } else if (prevBaseType == BaseType.OUTPOST) {
-            data.addLog(level, Component.translatable("log.warfront.intel_outpost_demolished", regionX, regionZ, attNameComp));
+        if (prevBaseType == BaseTier.BASE_TIER_3) {
+            data.addLog(level, Component.translatable("log.warfront.intel_base_tier_3_breached", regionX, regionZ, attNameComp));
+        } else if (prevBaseType == BaseTier.BASE_TIER_2) {
+            data.addLog(level, Component.translatable("log.warfront.intel_base_tier_2_neutralized", regionX, regionZ, attNameComp));
+        } else if (prevBaseType == BaseTier.BASE_TIER_1) {
+            data.addLog(level, Component.translatable("log.warfront.intel_base_tier_1_demolished", regionX, regionZ, attNameComp));
         }
 
         if (viaTimeout) {
@@ -347,14 +347,14 @@ final class RegionCaptureService {
         float resistance = 20.0F;
         if (faction != Faction.HUMANITY) {
             RegionalStrengthCalculator.RegionalStrength strength =
-                    RegionalStrengthCalculator.calculateInitialStrength(effectiveLevel, regionX, regionZ, faction, BaseType.NONE, clusterId, data.rawWorldSeedField());
+                    RegionalStrengthCalculator.calculateInitialStrength(effectiveLevel, regionX, regionZ, faction, BaseTier.BASE_TIER_0, clusterId, data.rawWorldSeedField());
             stability = strength.stability();
             resistance = strength.resistance();
         }
-        setRegion(data, effectiveLevel, regionX, regionZ, faction, stability, resistance, BaseType.NONE, clusterId, (UUID) null);
+        setRegion(data, effectiveLevel, regionX, regionZ, faction, stability, resistance, BaseTier.BASE_TIER_0, clusterId, (UUID) null);
     }
 
-    static void claim(RegionData data, ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType, UUID playerFactionId) {
+    static void claim(RegionData data, ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier, UUID playerFactionId) {
         long clusterId = 0L;
         long regionId = ChunkPos.asLong(regionX, regionZ);
         SiegeCampaign campaign = data.activeSiegeMap().get(regionId);
@@ -368,14 +368,14 @@ final class RegionCaptureService {
         }
         if (stability <= 0.0F && resistance <= 0.0F) {
             RegionalStrengthCalculator.RegionalStrength strength =
-                    RegionalStrengthCalculator.calculateInitialStrength(level != null ? level : data.boundLevel(), regionX, regionZ, faction, baseType, clusterId, data.rawWorldSeedField());
+                    RegionalStrengthCalculator.calculateInitialStrength(level != null ? level : data.boundLevel(), regionX, regionZ, faction, baseTier, clusterId, data.rawWorldSeedField());
             stability = strength.stability();
             resistance = strength.resistance();
         }
-        setRegion(data, level, regionX, regionZ, faction, stability, resistance, baseType, clusterId, playerFactionId);
+        setRegion(data, level, regionX, regionZ, faction, stability, resistance, baseTier, clusterId, playerFactionId);
     }
 
-    static void setRegion(RegionData data, ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType, long clusterId, BlockPos baseAnchor, UUID playerFactionId) {
+    static void setRegion(RegionData data, ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier, long clusterId, BlockPos baseAnchor, UUID playerFactionId) {
         long regionId = ChunkPos.asLong(regionX, regionZ);
         RegionData.failedHqUpgradeAnchors().remove(regionId);
         ServerLevel effectiveLevel = (level != null) ? level : data.boundLevel();
@@ -392,14 +392,14 @@ final class RegionCaptureService {
         RegionState existing = data.regionMap().get(regionId);
         Faction oldFaction = (existing != null) ? existing.owner() : Faction.UNCLAIMED;
         UUID oldPlayerFactionId = (existing != null) ? existing.playerFactionId() : null;
-        boolean basePlaced = (existing != null && existing.baseType() == baseType) && existing.basePlaced();
+        boolean basePlaced = (existing != null && existing.baseTier() == baseTier) && existing.basePlaced();
         float finalStability = (faction == Faction.HUMANITY) ? 20.0F : Math.clamp(stability, 0.0F, 100.0F);
         float finalResistance = (faction == Faction.HUMANITY) ? 20.0F : Math.clamp(resistance, 0.0F, 100.0F);
         data.regionMap().put(regionId, new RegionState(
                 faction,
                 finalStability,
                 finalResistance,
-                baseType,
+                baseTier,
                 finalClusterId,
                 baseAnchor,
                 basePlaced,
@@ -413,7 +413,7 @@ final class RegionCaptureService {
         }
 
         ClusterArmy linkedArmy = data.getArmyByHq(regionId);
-        if (linkedArmy != null && (faction != linkedArmy.faction() || baseType != BaseType.HEADQUARTERS)) {
+        if (linkedArmy != null && (faction != linkedArmy.faction() || baseTier != BaseTier.BASE_TIER_2)) {
             if (!linkedArmy.hqDestroyed()) {
                 ClusterArmy decapitated = linkedArmy.withHqDestroyed(true);
                 data.putClusterArmy(decapitated);
@@ -424,14 +424,14 @@ final class RegionCaptureService {
         if (stationedArmy != null) {
             if (faction != stationedArmy.faction()) {
                 data.removeClusterArmy(stationedArmy.parentHqKey());
-            } else if (baseType != BaseType.NONE && effectiveLevel != null) {
+            } else if (baseTier != BaseTier.BASE_TIER_0 && effectiveLevel != null) {
                 ClusterArmyManager.tickClusterArmies(effectiveLevel, data, new Random());
             }
         }
 
         refreshCardinalNeighborCohesion(data, effectiveLevel, regionX, regionZ);
         if (faction != null && faction.isAI()) {
-            evaluateAndUpgradeSurroundingOutposts(data, effectiveLevel, regionX, regionZ, faction);
+            evaluateAndUpgradeSurroundingBaseTier1s(data, effectiveLevel, regionX, regionZ, faction);
         }
 
         if (effectiveLevel != null) {
@@ -444,7 +444,7 @@ final class RegionCaptureService {
             SubregionPatrolManager.onRegionCaptured(effectiveLevel, regionX, regionZ);
 
             if (existing != null && existing.baseAnchor() != null) {
-                Region regView = new Region(regionX, regionZ, existing.owner(), existing.stability(), existing.resistance(), existing.baseType(), existing.clusterId(), existing.baseAnchor(), existing.basePlaced(), existing.playerFactionId());
+                Region regView = new Region(regionX, regionZ, existing.owner(), existing.stability(), existing.resistance(), existing.baseTier(), existing.clusterId(), existing.baseAnchor(), existing.basePlaced(), existing.playerFactionId());
                 PersistentBaseProtectionManager.decayBaseRemainsIfPresent(effectiveLevel, regionX, regionZ, regView, existing.baseAnchor(), data);
             }
         }
@@ -457,22 +457,22 @@ final class RegionCaptureService {
         data.setDirty();
     }
 
-    static void setRegion(RegionData data, ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseType baseType, long clusterId, UUID playerFactionId) {
+    static void setRegion(RegionData data, ServerLevel level, int regionX, int regionZ, Faction faction, float stability, float resistance, BaseTier baseTier, long clusterId, UUID playerFactionId) {
         BlockPos anchor = null;
-        if (baseType != BaseType.NONE) {
+        if (baseTier != BaseTier.BASE_TIER_0) {
             Region existing = data.regionAt(regionX, regionZ);
-            if (existing != null && existing.baseAnchor() != null && existing.baseType() == baseType) {
+            if (existing != null && existing.baseAnchor() != null && existing.baseTier() == baseTier) {
                 anchor = existing.baseAnchor();
             } else {
                 long seed = (level != null) ? level.getSeed() : (data.boundLevel() != null ? data.boundLevel().getSeed() : data.rawWorldSeedField());
                 ServerLevel targetLevel = (level != null) ? level : data.boundLevel();
-                anchor = ProceduralRegionGenerator.getInstance().findPhysicalBaseAnchor(targetLevel, seed, regionX, regionZ, baseType).orElse(null);
+                anchor = ProceduralRegionGenerator.getInstance().findPhysicalBaseAnchor(targetLevel, seed, regionX, regionZ, baseTier).orElse(null);
             }
         }
-        setRegion(data, level, regionX, regionZ, faction, stability, resistance, baseType, clusterId, anchor, playerFactionId);
+        setRegion(data, level, regionX, regionZ, faction, stability, resistance, baseTier, clusterId, anchor, playerFactionId);
     }
 
-    static int forceApplyEnemyCluster(RegionData data, ServerLevel level, int centerRX, int centerRZ, Faction faction, Map<ChunkPos, BaseType> layout) {
+    static int forceApplyEnemyCluster(RegionData data, ServerLevel level, int centerRX, int centerRZ, Faction faction, Map<ChunkPos, BaseTier> layout) {
         ServerLevel effectiveLevel = (level != null) ? level : data.boundLevel();
         if (effectiveLevel == null || faction == null || !faction.isAI() || layout == null || layout.isEmpty()) {
             return 0;
@@ -481,17 +481,17 @@ final class RegionCaptureService {
         long seed = effectiveLevel.getSeed();
         long clusterId = RegionData.encodeClusterId(centerRX, centerRZ);
 
-        for (Map.Entry<ChunkPos, BaseType> entry : layout.entrySet()) {
+        for (Map.Entry<ChunkPos, BaseTier> entry : layout.entrySet()) {
             int rx = entry.getKey().x;
             int rz = entry.getKey().z;
-            BaseType baseType = entry.getValue();
+            BaseTier baseTier = entry.getValue();
             long regionId = ChunkPos.asLong(rx, rz);
 
             RegionState existing = data.regionMap().get(regionId);
             if (existing != null) {
                 BaseGarrisonManager.cleanupGarrisonOnConquest(effectiveLevel, rx, rz);
-                if (existing.basePlaced() && existing.baseType() == BaseType.OUTPOST && existing.baseAnchor() != null) {
-                    PersistentBaseProtectionManager.instantDemolishOutpostForUpgrade(
+                if (existing.basePlaced() && existing.baseTier() == BaseTier.BASE_TIER_1 && existing.baseAnchor() != null) {
+                    PersistentBaseProtectionManager.instantDemolishBaseTier1ForUpgrade(
                             effectiveLevel, rx, rz, existing.owner(), existing.baseAnchor());
                 } else {
                     PersistentBaseProtectionManager.invalidateBaseCache(rx, rz);
@@ -504,17 +504,17 @@ final class RegionCaptureService {
             data.removeClusterArmy(regionId);
 
             BlockPos anchor = null;
-            if (baseType != BaseType.NONE) {
+            if (baseTier != BaseTier.BASE_TIER_0) {
                 anchor = ProceduralRegionGenerator.getInstance()
-                        .findPhysicalBaseAnchor(effectiveLevel, seed, rx, rz, baseType)
-                        .orElseGet(() -> resolveForcedFallbackAnchor(effectiveLevel, rx, rz, baseType));
+                        .findPhysicalBaseAnchor(effectiveLevel, seed, rx, rz, baseTier)
+                        .orElseGet(() -> resolveForcedFallbackAnchor(effectiveLevel, rx, rz, baseTier));
             }
 
-            setRegion(data, effectiveLevel, rx, rz, faction, 20.0F, 20.0F, baseType, clusterId, anchor, null);
+            setRegion(data, effectiveLevel, rx, rz, faction, 20.0F, 20.0F, baseTier, clusterId, anchor, null);
             data.setBasePlaced(rx, rz, false, anchor);
         }
 
-        for (Map.Entry<ChunkPos, BaseType> entry : layout.entrySet()) {
+        for (Map.Entry<ChunkPos, BaseTier> entry : layout.entrySet()) {
             int rx = entry.getKey().x;
             int rz = entry.getKey().z;
             long regionId = ChunkPos.asLong(rx, rz);
@@ -525,12 +525,12 @@ final class RegionCaptureService {
 
             RegionalStrengthCalculator.RegionalStrength recalculated =
                     RegionalStrengthCalculator.calculateInitialStrength(
-                            effectiveLevel, rx, rz, faction, current.baseType(), current.clusterId(), seed);
+                            effectiveLevel, rx, rz, faction, current.baseTier(), current.clusterId(), seed);
             float stab = Math.clamp(recalculated.stability(), 0.0F, 100.0F);
             float res = Math.clamp(recalculated.resistance(), 0.0F, 100.0F);
 
             RegionState updated = new RegionState(
-                    current.owner(), stab, res, current.baseType(), current.clusterId(),
+                    current.owner(), stab, res, current.baseTier(), current.clusterId(),
                     current.baseAnchor(), current.basePlaced(), current.playerFactionId());
             data.regionMap().put(regionId, updated);
             for (int sx = 0; sx <= 1; sx++) {
@@ -542,13 +542,13 @@ final class RegionCaptureService {
             ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(rx, rz);
         }
 
-        for (Map.Entry<ChunkPos, BaseType> entry : layout.entrySet()) {
+        for (Map.Entry<ChunkPos, BaseTier> entry : layout.entrySet()) {
             int rx = entry.getKey().x;
             int rz = entry.getKey().z;
             long regionId = ChunkPos.asLong(rx, rz);
             RegionState current = data.regionMap().get(regionId);
-            if (current != null && current.owner() == faction && current.baseType() == BaseType.HEADQUARTERS) {
-                ClusterArmyManager.ensureHqArmyInitialized(effectiveLevel, data, rx, rz, current);
+            if (current != null && current.owner() == faction && current.baseTier() == BaseTier.BASE_TIER_2) {
+                ClusterArmyManager.ensureBaseTier2ArmyInitialized(effectiveLevel, data, rx, rz, current);
             }
         }
 
@@ -557,17 +557,17 @@ final class RegionCaptureService {
         return layout.size();
     }
 
-    private static BlockPos resolveForcedFallbackAnchor(ServerLevel level, int rx, int rz, BaseType baseType) {
+    private static BlockPos resolveForcedFallbackAnchor(ServerLevel level, int rx, int rz, BaseTier baseTier) {
         int startX = rx * RegionData.REGION_SIZE_BLOCKS;
         int startZ = rz * RegionData.REGION_SIZE_BLOCKS;
         int ox;
         int oz;
-        switch (baseType) {
-            case OUTPOST -> {
+        switch (baseTier) {
+            case BASE_TIER_1 -> {
                 ox = 32;
                 oz = 32;
             }
-            case HEADQUARTERS -> {
+            case BASE_TIER_2 -> {
                 ox = 96;
                 oz = 64;
             }
@@ -601,7 +601,7 @@ final class RegionCaptureService {
 
             RegionalStrengthCalculator.RegionalStrength recalculated =
                     RegionalStrengthCalculator.calculateInitialStrength(
-                            effectiveLevel, nx, nz, nState.owner(), nState.baseType(), nState.clusterId(), seed);
+                            effectiveLevel, nx, nz, nState.owner(), nState.baseTier(), nState.clusterId(), seed);
 
             float newStab = Math.clamp(Math.max(nState.stability(), recalculated.stability()), 0.0F, 100.0F);
             float newRes = Math.clamp(Math.max(nState.resistance(), recalculated.resistance()), 0.0F, 100.0F);
@@ -611,7 +611,7 @@ final class RegionCaptureService {
                         nState.owner(),
                         newStab,
                         newRes,
-                        nState.baseType(),
+                        nState.baseTier(),
                         nState.clusterId(),
                         nState.baseAnchor(),
                         nState.basePlaced(),
@@ -634,21 +634,21 @@ final class RegionCaptureService {
         }
     }
 
-    private static void evaluateAndUpgradeSurroundingOutposts(RegionData data, ServerLevel level, int centerRX, int centerRZ, Faction faction) {
+    private static void evaluateAndUpgradeSurroundingBaseTier1s(RegionData data, ServerLevel level, int centerRX, int centerRZ, Faction faction) {
         if (faction == null || !faction.isAI()) {
             return;
         }
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                tryUpgradeOutpostToHeadquarters(data, level, centerRX + dx, centerRZ + dz);
+                tryUpgradeBaseTier1ToTier2(data, level, centerRX + dx, centerRZ + dz);
             }
         }
     }
 
-    static boolean tryUpgradeOutpostToHeadquarters(RegionData data, ServerLevel level, int ux, int uz) {
+    static boolean tryUpgradeBaseTier1ToTier2(RegionData data, ServerLevel level, int ux, int uz) {
         ServerLevel effectiveLevel = (level != null) ? level : data.boundLevel();
         RegionState state = data.rawOrSavedRegionStateForBaseDet(effectiveLevel, ux, uz);
-        if (state == null || state.owner() == null || !state.owner().isAI() || state.baseType() != BaseType.OUTPOST) {
+        if (state == null || state.owner() == null || !state.owner().isAI() || state.baseTier() != BaseTier.BASE_TIER_1) {
             return false;
         }
 
@@ -686,7 +686,7 @@ final class RegionCaptureService {
 
         long seed = (effectiveLevel != null) ? effectiveLevel.getSeed() : data.rawWorldSeedField();
         Optional<BlockPos> hqAnchorOpt = ProceduralRegionGenerator.getInstance()
-                .findPhysicalBaseAnchor(effectiveLevel, seed, ux, uz, BaseType.HEADQUARTERS);
+                .findPhysicalBaseAnchor(effectiveLevel, seed, ux, uz, BaseTier.BASE_TIER_2);
         if (hqAnchorOpt.isEmpty()) {
             RegionData.failedHqUpgradeAnchors().add(uKey);
             return false;
@@ -694,7 +694,7 @@ final class RegionCaptureService {
         BlockPos hqAnchor = hqAnchorOpt.get();
 
         if (state.basePlaced() && effectiveLevel != null) {
-            PersistentBaseProtectionManager.instantDemolishOutpostForUpgrade(
+            PersistentBaseProtectionManager.instantDemolishBaseTier1ForUpgrade(
                     effectiveLevel, ux, uz, owner, state.baseAnchor());
         } else {
             PersistentBaseProtectionManager.invalidateBaseCache(ux, uz);
@@ -710,7 +710,7 @@ final class RegionCaptureService {
 
         RegionalStrengthCalculator.RegionalStrength hqStrength =
                 RegionalStrengthCalculator.calculateInitialStrength(
-                        effectiveLevel, ux, uz, owner, BaseType.HEADQUARTERS, clusterId, seed);
+                        effectiveLevel, ux, uz, owner, BaseTier.BASE_TIER_2, clusterId, seed);
 
         float finalStab = Math.clamp(Math.max(state.stability(), hqStrength.stability()), 0.0F, 100.0F);
         float finalRes = Math.clamp(Math.max(state.resistance(), hqStrength.resistance()), 0.0F, 100.0F);
@@ -719,7 +719,7 @@ final class RegionCaptureService {
                 owner,
                 finalStab,
                 finalRes,
-                BaseType.HEADQUARTERS,
+                BaseTier.BASE_TIER_2,
                 clusterId,
                 hqAnchor,
                 false,
@@ -732,12 +732,12 @@ final class RegionCaptureService {
             }
         }
         data.initializedHqArmyKeySet().remove(uKey);
-        ClusterArmyManager.ensureHqArmyInitialized(effectiveLevel, data, ux, uz, newHqState);
+        ClusterArmyManager.ensureBaseTier2ArmyInitialized(effectiveLevel, data, ux, uz, newHqState);
 
         ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(ux, uz);
         data.setDirty();
 
-        data.addLog(effectiveLevel, Component.translatable("log.warfront.intel_outpost_fortified", ux, uz));
+        data.addLog(effectiveLevel, Component.translatable("log.warfront.intel_base_tier_1_fortified", ux, uz));
         Warfront.LOGGER.info("[Warfront] Upgraded fully surrounded {} Outpost at Region ({}, {}) to HEADQUARTERS (anchor: {}, Res: {}, Stab: {}).",
                 owner.displayName().getString(), ux, uz, hqAnchor, finalRes, finalStab);
         return true;
@@ -747,7 +747,7 @@ final class RegionCaptureService {
         long regionId = ChunkPos.asLong(regionX, regionZ);
         RegionData.failedHqUpgradeAnchors().remove(regionId);
         data.activeSiegeMap().remove(regionId);
-        data.regionMap().put(regionId, new RegionState(Faction.UNCLAIMED, 0.0F, 0.0F, BaseType.NONE, 0L, null, false, null));
+        data.regionMap().put(regionId, new RegionState(Faction.UNCLAIMED, 0.0F, 0.0F, BaseTier.BASE_TIER_0, 0L, null, false, null));
         ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(regionX, regionZ);
         for (int sx = 0; sx <= 1; sx++) {
             for (int sz = 0; sz <= 1; sz++) {

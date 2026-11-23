@@ -37,6 +37,79 @@ public class ActiveSubRegionProgress {
     private final List<UUID> trackedEntityUuids;
     private final List<BlockPos> trackedBlockPositions;
     private final List<BlockPos> structureBlockPositions;
+    private transient HorizontalFootprintCache cachedFootprint = null;
+
+    public static final int STRUCTURE_FOOTPRINT_PADDING = 2;
+
+    /**
+     * Lightweight O(1) horizontal footprint index (coarse AABB + padded (x, z) column set)
+     * preventing patrol and roamer squads from spawning atop mission structures without
+     * blocking open ground between separate multi-structure buildings.
+     */
+    public static final class HorizontalFootprintCache {
+        private final int blockCount;
+        private final int minX;
+        private final int maxX;
+        private final int minZ;
+        private final int maxZ;
+        private final java.util.Set<Long> paddedColumns;
+
+        private HorizontalFootprintCache(int blockCount, int minX, int maxX, int minZ, int maxZ, java.util.Set<Long> paddedColumns) {
+            this.blockCount = blockCount;
+            this.minX = minX;
+            this.maxX = maxX;
+            this.minZ = minZ;
+            this.maxZ = maxZ;
+            this.paddedColumns = paddedColumns;
+        }
+
+        public static HorizontalFootprintCache build(List<BlockPos> blocks, int padding) {
+            int minX = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int minZ = Integer.MAX_VALUE;
+            int maxZ = Integer.MIN_VALUE;
+            java.util.Set<Long> rawColumns = new java.util.HashSet<>(blocks.size());
+            for (BlockPos p : blocks) {
+                if (p == null) continue;
+                int px = p.getX();
+                int pz = p.getZ();
+                if (px < minX) minX = px;
+                if (px > maxX) maxX = px;
+                if (pz < minZ) minZ = pz;
+                if (pz > maxZ) maxZ = pz;
+                rawColumns.add(packColumnKey(px, pz));
+            }
+            if (rawColumns.isEmpty()) {
+                return new HorizontalFootprintCache(blocks.size(), 1, -1, 1, -1, java.util.Set.of());
+            }
+            java.util.Set<Long> padded = new java.util.HashSet<>(rawColumns.size() * 4);
+            for (long colKey : rawColumns) {
+                int cx = (int) (colKey >> 32);
+                int cz = (int) colKey;
+                for (int dx = -padding; dx <= padding; dx++) {
+                    for (int dz = -padding; dz <= padding; dz++) {
+                        padded.add(packColumnKey(cx + dx, cz + dz));
+                    }
+                }
+            }
+            return new HorizontalFootprintCache(blocks.size(), minX - padding, maxX + padding, minZ - padding, maxZ + padding, padded);
+        }
+
+        public boolean matchesCount(int count) {
+            return this.blockCount == count;
+        }
+
+        public boolean contains(int blockX, int blockZ) {
+            if (blockX < minX || blockX > maxX || blockZ < minZ || blockZ > maxZ) {
+                return false;
+            }
+            return paddedColumns.contains(packColumnKey(blockX, blockZ));
+        }
+
+        private static long packColumnKey(int x, int z) {
+            return (((long) x) << 32) | (z & 0xFFFFFFFFL);
+        }
+    }
 
     public ActiveSubRegionProgress(
             int regionX, int regionZ,
@@ -125,6 +198,28 @@ public class ActiveSubRegionProgress {
         return !structureBlockPositions.isEmpty() ? structureBlockPositions : trackedBlockPositions;
     }
 
+    /**
+     * Checks whether the horizontal column (blockX, blockZ) falls within this mission's
+     * placed structure footprint (with a 2-block safety margin).
+     */
+    public boolean containsHorizontalFootprint(int blockX, int blockZ) {
+        if (!temporaryStructuresBuilt) {
+            return false;
+        }
+        List<BlockPos> blocks = effectiveStructureBlocks();
+        if (blocks.isEmpty()) {
+            return missionSiteAnchor != null
+                    && Math.abs(blockX - missionSiteAnchor.getX()) <= 10
+                    && Math.abs(blockZ - missionSiteAnchor.getZ()) <= 10;
+        }
+        HorizontalFootprintCache cache = this.cachedFootprint;
+        if (cache == null || !cache.matchesCount(blocks.size())) {
+            cache = HorizontalFootprintCache.build(blocks, STRUCTURE_FOOTPRINT_PADDING);
+            this.cachedFootprint = cache;
+        }
+        return cache.contains(blockX, blockZ);
+    }
+
     public void setMissionSiteAnchor(BlockPos anchor) { this.missionSiteAnchor = anchor; }
     public void setPhaseIndex(int phaseIndex) { this.phaseIndex = phaseIndex; }
     public void setTargetProgress(int targetProgress) { this.targetProgress = targetProgress; }
@@ -155,6 +250,12 @@ public class ActiveSubRegionProgress {
         }
         if (missionType == MissionType.FOREST_HUNTING_STASH) {
             return Component.translatable("hud.warfront.mission.stash_chests_destroyed", currentProgress, targetProgress);
+        }
+        if (missionType == MissionType.FOREST_CANOPY_BLINDS) {
+            return Component.translatable("hud.warfront.mission.riflemen_eliminated", currentProgress, targetProgress);
+        }
+        if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER) {
+            return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.OUTPOST_DESTROY_BUILDING || objectiveType == ObjectiveType.DESTROY_STRUCTURE) {
             int totalBlocks = trackedBlockPositions.size() + currentProgress;
@@ -210,6 +311,9 @@ public class ActiveSubRegionProgress {
         }
         if (missionType == MissionType.FOREST_LOGGING_DEPOT) {
             return Component.translatable("hud.warfront.mission.woodworkers_eliminated", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER) {
+            return Component.translatable("hud.warfront.mission.bunker_storage_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
         }
         return Component.translatable("hud.warfront.mission.progress_ratio", secondaryCurrentProgress, secondaryTargetProgress);
     }

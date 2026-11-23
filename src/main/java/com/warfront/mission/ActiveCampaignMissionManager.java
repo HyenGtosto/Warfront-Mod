@@ -1,11 +1,10 @@
 package com.warfront.mission;
 
 import com.warfront.Warfront;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
-import com.warfront.network.ActiveMissionHudPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -95,6 +94,25 @@ public final class ActiveCampaignMissionManager {
     }
 
     /**
+     * Returns true if the horizontal column (blockX, blockZ) lies inside any active mission
+     * temporary structure footprint or post-war persisting salvage structure footprint (with 2-block margin).
+     */
+    public static boolean isInsideAnyMissionStructureFootprint(int blockX, int blockZ) {
+        int rx = Math.floorDiv(blockX, RegionData.REGION_SIZE_BLOCKS);
+        int rz = Math.floorDiv(blockZ, RegionData.REGION_SIZE_BLOCKS);
+        long regionKey = ChunkPos.asLong(rx, rz);
+        Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.get(regionKey);
+        if (subMissions != null && !subMissions.isEmpty()) {
+            for (ActiveSubRegionProgress progress : subMissions.values()) {
+                if (progress != null && progress.containsHorizontalFootprint(blockX, blockZ)) {
+                    return true;
+                }
+            }
+        }
+        return com.warfront.mission.site.PendingSalvageManager.isInsideAnyPendingSalvageFootprint(blockX, blockZ);
+    }
+
+    /**
      * Returns an unmodifiable view of all active campaigns for persistence.
      */
     public static Map<Long, Map<Integer, ActiveSubRegionProgress>> getAllActiveMissions() {
@@ -125,7 +143,7 @@ public final class ActiveCampaignMissionManager {
             ServerLevel level,
             int regionX, int regionZ,
             Faction targetFaction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance, float stability,
             int activeSubRegionsMask) {
 
@@ -159,7 +177,7 @@ public final class ActiveCampaignMissionManager {
         long worldSeed = (regions != null) ? regions.getWorldSeed() : ((level != null) ? level.getSeed() : 0L);
         long baseSeed = MissionProfile.calculateBaseSeed(worldSeed, regionX, regionZ, baseAnchor);
         SubRegionMission[] generatedMissions = MissionProfile.generateForRegion(
-                regionX, regionZ, targetFaction, baseType, resistance, stability,
+                regionX, regionZ, targetFaction, baseTier, resistance, stability,
                 BiomeCategory.STANDARD, subTerrains, subElevations, missionSeed, baseSeed, baseAnchor, isDefense, hasArmy);
 
         Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.computeIfAbsent(regionKey, k -> new HashMap<>());
@@ -288,16 +306,15 @@ public final class ActiveCampaignMissionManager {
             }
         }
 
-        // Clear any lingering active mission HUD overlays for players inside/near the ended campaign region
+        // Re-evaluate active mission HUD for players inside/near the ended campaign region
         double regCenterX = (regionX * 128.0D) + 64.0D;
         double regCenterZ = (regionZ * 128.0D) + 64.0D;
         double hudClearDistSq = 256.0D * 256.0D;
-        ActiveMissionHudPayload emptyHud = ActiveMissionHudPayload.empty();
         for (ServerPlayer player : level.players()) {
             double dx = player.getX() - regCenterX;
             double dz = player.getZ() - regCenterZ;
             if (dx * dx + dz * dz <= hudClearDistSq) {
-                player.connection.send(emptyHud);
+                com.warfront.event.RegionTriggerEvents.syncPlayerHud(level, player, false);
             }
         }
         com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(level);
@@ -674,7 +691,8 @@ public final class ActiveCampaignMissionManager {
     }
 
     /**
-     * Broadcasts an authoritative HUD progress update packet to all players in the level.
+     * Broadcasts an authoritative HUD progress update to players within range by resolving
+     * each player's current authoritative mission via {@link com.warfront.event.RegionTriggerEvents#syncPlayerHud}.
      */
     public static void broadcastHudUpdate(
             ServerLevel level,
@@ -685,17 +703,6 @@ public final class ActiveCampaignMissionManager {
         if (level == null || progress == null) {
             return;
         }
-
-        RegionData regions = RegionData.get(level);
-        RegionData.SiegeCampaign siege = (regions != null) ? regions.getSiege(regionX, regionZ) : null;
-        long remainingTicks = 0L;
-        if (siege != null) {
-            long elapsed = level.getGameTime() - siege.startTick();
-            remainingTicks = Math.max(0L, siege.durationTicks() - elapsed);
-        }
-        boolean isDefense = (siege != null && siege.attacker() != Faction.HUMANITY);
-
-        ActiveMissionHudPayload hudUpdate = ActiveMissionHudPayload.fromProgress(progress, remainingTicks, isDefense);
 
         int subCenterBlockX;
         int subCenterBlockZ;
@@ -711,8 +718,10 @@ public final class ActiveCampaignMissionManager {
         }
 
         for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(subCenterBlockX, player.getY(), subCenterBlockZ) <= maxDistSq) {
-                player.connection.send(hudUpdate);
+            double dx = player.getX() - subCenterBlockX;
+            double dz = player.getZ() - subCenterBlockZ;
+            if (dx * dx + dz * dz <= maxDistSq) {
+                com.warfront.event.RegionTriggerEvents.syncPlayerHud(level, player, false);
             }
         }
     }

@@ -7,8 +7,8 @@ import net.minecraft.world.level.ChunkPos;
 
 /**
  * Represents a mobile Field Army (Pillager Imperial Legion or Zombie Horde Strain)
- * housed in a non-base (BaseType.NONE) region and linked strictly to a parent
- * BaseType.HEADQUARTERS within its cluster.
+ * housed in a non-base (BaseTier.BASE_TIER_0) region and linked strictly to a parent
+ * BaseTier.BASE_TIER_2 within its cluster.
  */
 public record ClusterArmy(
         long parentHqKey,
@@ -45,8 +45,12 @@ public record ClusterArmy(
         return new ClusterArmy(parentHqKey, clusterId, faction, currentRegionX, currentRegionZ, ordinalIndex, epithetIndex, destroyed);
     }
 
-    public float getStatBoost() {
-        return hqDestroyed ? 10.0F : 40.0F;
+    public float getResistanceBoost() {
+        return hqDestroyed ? 15.0F : 45.0F;
+    }
+
+    public float getStabilityBoost() {
+        return hqDestroyed ? 5.0F : 10.0F;
     }
 
     public Component getDisplayName() {
@@ -54,7 +58,7 @@ public record ClusterArmy(
     }
 
     public static Component formatArmyDisplayName(Faction faction, int ordinalIndex, int epithetIndex) {
-        if (faction == Faction.ZOMBIE_HORDE) {
+        if (faction == Faction.UNDEAD_HORDE) {
             int strainIdx = Math.floorMod(epithetIndex, ZOMBIE_STRAIN_COUNT);
             Component strainComp = Component.translatable("army.warfront.zombie.strain." + strainIdx);
             return Component.translatable("army.warfront.zombie.format", strainComp);

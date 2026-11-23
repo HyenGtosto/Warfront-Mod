@@ -10,7 +10,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 
 /**
  * Deterministic bounded search algorithm for resolving dry-land temporary mission site anchor coordinates.
@@ -141,6 +144,114 @@ public final class MissionSiteAnchorResolver {
             int footprintWidth, int footprintLength
     ) {
         return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true);
+    }
+
+    public static List<BlockPos> resolveMultipleDryLandAnchors(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int count,
+            int footprintWidth, int footprintLength,
+            int minSeparationBlocks,
+            int maxSeparationBlocks
+    ) {
+        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE;
+        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE;
+
+        int halfW = Math.max(1, footprintWidth / 2);
+        int halfL = Math.max(1, footprintLength / 2);
+        int marginX = Math.clamp(halfW + 3, 6, 26);
+        int marginZ = Math.clamp(halfL + 3, 6, 26);
+        int maxLX = SUBREGION_SIZE - marginX;
+        int maxLZ = SUBREGION_SIZE - marginZ;
+
+        long siteSeed = missionSeed ^ (subX * 104729L) ^ (subZ * 224737L);
+        record Candidate(BlockPos pos, int penalty, long tieHash) {}
+        List<Candidate> candidates = new ArrayList<>();
+
+        for (int lx = marginX; lx <= maxLX; lx += 4) {
+            for (int lz = marginZ; lz <= maxLZ; lz += 4) {
+                int worldX = subMinX + lx;
+                int worldZ = subMinZ + lz;
+                if (isCollidingWithBase(level, regionX, regionZ, worldX, worldZ, halfW, halfL)) {
+                    continue;
+                }
+                FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL);
+                if (!eval.valid()) {
+                    continue;
+                }
+                long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (worldX * 7919L) ^ (worldZ * 104729L));
+                int penalty = eval.variance() * 100 + eval.roughness() * 10 + eval.maxLocalStep() * 40;
+                candidates.add(new Candidate(new BlockPos(worldX, eval.medianY(), worldZ), penalty, tieHash));
+            }
+        }
+
+        if (candidates.isEmpty()) {
+            BlockPos fallback = resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength);
+            return fallback != null ? List.of(fallback) : List.of();
+        }
+
+        candidates.sort(Comparator.comparingInt(Candidate::penalty)
+                .thenComparing(Comparator.comparingLong(Candidate::tieHash).reversed()));
+
+        List<BlockPos> selected = new ArrayList<>();
+        long minSepSq = (long) minSeparationBlocks * minSeparationBlocks;
+        long maxSepSq = (long) maxSeparationBlocks * maxSeparationBlocks;
+
+        for (Candidate cand : candidates) {
+            if (selected.size() >= count) {
+                break;
+            }
+            if (selected.isEmpty()) {
+                selected.add(cand.pos());
+                continue;
+            }
+            boolean farEnoughFromAll = true;
+            boolean nearAtLeastOne = false;
+            for (BlockPos prev : selected) {
+                long dSq = horizDistSq(cand.pos(), prev);
+                if (dSq < minSepSq) {
+                    farEnoughFromAll = false;
+                    break;
+                }
+                if (dSq <= maxSepSq) {
+                    nearAtLeastOne = true;
+                }
+            }
+            if (farEnoughFromAll && nearAtLeastOne) {
+                selected.add(cand.pos());
+            }
+        }
+
+        int relaxedMinSep = Math.max(footprintWidth + 2, 10);
+        long relaxedMinSepSq = (long) relaxedMinSep * relaxedMinSep;
+        if (selected.size() < count) {
+            for (Candidate cand : candidates) {
+                if (selected.size() >= count) {
+                    break;
+                }
+                boolean farEnough = true;
+                for (BlockPos prev : selected) {
+                    long dSq = horizDistSq(cand.pos(), prev);
+                    if (dSq < relaxedMinSepSq) {
+                        farEnough = false;
+                        break;
+                    }
+                }
+                if (farEnough) {
+                    selected.add(cand.pos());
+                }
+            }
+        }
+
+        return selected;
+    }
+
+    private static long horizDistSq(BlockPos a, BlockPos b) {
+        long dx = a.getX() - b.getX();
+        long dz = a.getZ() - b.getZ();
+        return dx * dx + dz * dz;
     }
 
     private static BlockPos resolveAnchorInternal(
@@ -310,12 +421,12 @@ public final class MissionSiteAnchorResolver {
         RegionData regions = RegionData.get(level);
         if (regions == null) return false;
         RegionData.Region reg = regions.regionAt(regionX, regionZ);
-        if (reg == null || reg.baseType() == com.warfront.region.BaseType.NONE || reg.baseAnchor() == null) {
+        if (reg == null || reg.baseTier() == com.warfront.region.BaseTier.BASE_TIER_0 || reg.baseAnchor() == null) {
             return false;
         }
-        int baseHalf = switch (reg.baseType()) {
-            case MEGA_BASE -> 52;
-            case HEADQUARTERS -> 48;
+        int baseHalf = switch (reg.baseTier()) {
+            case BASE_TIER_3 -> 52;
+            case BASE_TIER_2 -> 48;
             default -> 18;
         };
         int dx = Math.abs(worldX - reg.baseAnchor().getX());

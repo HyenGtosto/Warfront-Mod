@@ -3,7 +3,7 @@ package com.warfront.region.base.garrison;
 import com.warfront.Warfront;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.base.PersistentBaseProtectionManager;
@@ -38,8 +38,8 @@ public final class BaseGarrisonManager {
     /**
      * Initializes and spawns the full garrison for a newly placed base.
      */
-    public static void ensureGarrisonSpawned(ServerLevel level, int rx, int rz, BaseType baseType, Faction faction, BlockPos anchor) {
-        if (level == null || baseType == BaseType.NONE || faction == Faction.HUMANITY || anchor == null) {
+    public static void ensureGarrisonSpawned(ServerLevel level, int rx, int rz, BaseTier baseTier, Faction faction, BlockPos anchor) {
+        if (level == null || baseTier == BaseTier.BASE_TIER_0 || faction == Faction.HUMANITY || anchor == null) {
             return;
         }
 
@@ -53,12 +53,12 @@ public final class BaseGarrisonManager {
             return;
         }
 
-        BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(faction, baseType);
+        BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(faction, baseTier);
         if (def == null) {
             return;
         }
 
-        BaseGarrisonState state = new BaseGarrisonState(rx, rz, baseType, faction, anchor);
+        BaseGarrisonState state = new BaseGarrisonState(rx, rz, baseTier, faction, anchor);
         int slotCount = def.getSlotCount();
         data.putGarrison(state);
 
@@ -79,7 +79,7 @@ public final class BaseGarrisonManager {
 
         data.setDirty();
         Warfront.LOGGER.info("[Warfront] Initialized and spawned {} persistent garrison slots for {} ({}) in Region ({}, {}) at {}",
-                state.getSlots().size(), baseType, faction.displayName().getString(), rx, rz, anchor);
+                state.getSlots().size(), baseTier, faction.displayName().getString(), rx, rz, anchor);
     }
 
     /**
@@ -95,11 +95,11 @@ public final class BaseGarrisonManager {
         // 1. Proactively ensure placed bases with loaded chunks have their persistent garrisons spawned
         if (regions != null) {
             for (RegionData.Region placed : regions.getAllPlacedBaseRegions()) {
-                if (placed.owner().isAI() && placed.baseType() != BaseType.NONE) {
+                if (placed.owner().isAI() && placed.baseTier() != BaseTier.BASE_TIER_0) {
                     if (!data.hasGarrison(placed.x(), placed.z())) {
                         BlockPos anchor = placed.baseAnchor();
                         if (anchor != null && level.hasChunkAt(anchor)) {
-                            ensureGarrisonSpawned(level, placed.x(), placed.z(), placed.baseType(), placed.owner(), anchor);
+                            ensureGarrisonSpawned(level, placed.x(), placed.z(), placed.baseTier(), placed.owner(), anchor);
                         }
                     }
                 }
@@ -123,7 +123,7 @@ public final class BaseGarrisonManager {
                 continue;
             }
 
-            BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(state.faction(), state.baseType());
+            BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(state.faction(), state.baseTier());
             if (def == null) {
                 continue;
             }
@@ -208,14 +208,14 @@ public final class BaseGarrisonManager {
         if (state == null) {
             // Lazy initialization if base was placed before garrison tracking
             RegionData regions = RegionData.get(level);
-            BaseType baseType = BaseType.OUTPOST;
+            BaseTier baseTier = BaseTier.BASE_TIER_1;
             if (regions != null) {
                 RegionData.RegionState regState = regions.getSavedRegionState(rx, rz);
-                if (regState != null && regState.baseType() != BaseType.NONE) {
-                    baseType = regState.baseType();
+                if (regState != null && regState.baseTier() != BaseTier.BASE_TIER_0) {
+                    baseTier = regState.baseTier();
                 }
             }
-            ensureGarrisonSpawned(level, rx, rz, baseType, progress.targetFaction(), anchor);
+            ensureGarrisonSpawned(level, rx, rz, baseTier, progress.targetFaction(), anchor);
             state = data.getGarrison(rx, rz);
         }
 
@@ -223,7 +223,7 @@ public final class BaseGarrisonManager {
             return;
         }
 
-        BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(state.faction(), state.baseType());
+        BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(state.faction(), state.baseTier());
         if (def == null) {
             return;
         }
@@ -386,7 +386,7 @@ public final class BaseGarrisonManager {
         if (!garrisonData.hasGarrison(rx, rz)) {
             if (regions != null) {
                 RegionData.Region reg = regions.regionAt(rx, rz);
-                if (reg.owner() == Faction.HUMANITY || reg.baseType() == BaseType.NONE) {
+                if (reg.owner() == Faction.HUMANITY || reg.baseTier() == BaseTier.BASE_TIER_0) {
                     mob.discard();
                     return true;
                 }
@@ -397,7 +397,7 @@ public final class BaseGarrisonManager {
         int slotIndex = data.getInt("garrisonSlotIndex");
         BaseGarrisonState state = garrisonData.getGarrison(rx, rz);
         if (state != null) {
-            BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(state.faction(), state.baseType());
+            BaseGarrisonDefinition def = BaseGarrisonRegistry.getDefinition(state.faction(), state.baseTier());
             if (def != null) {
                 if (!def.isSlotApplicable(serverLevel, state.baseAnchor(), slotIndex)) {
                     mob.discard();

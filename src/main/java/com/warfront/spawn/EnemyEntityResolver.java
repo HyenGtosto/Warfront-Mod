@@ -21,7 +21,7 @@ public final class EnemyEntityResolver {
      * @param level the server level to create the entity in
      * @return a new Entity instance, or null on failure
      */
-    public static Entity resolveZombieRole(ZombieEnemyRole role, ServerLevel level) {
+    public static Entity resolveUndeadRole(UndeadEnemyRole role, ServerLevel level) {
         return switch (role) {
             case FODDER, FAST_CHASER, RANGED, TANK, HIVEMIND_CONTROLLER ->
                     EntityType.ZOMBIE.create(level);

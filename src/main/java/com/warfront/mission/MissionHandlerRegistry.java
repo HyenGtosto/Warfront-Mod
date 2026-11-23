@@ -4,6 +4,7 @@ import com.warfront.mission.biome.DesertMissionsHandler;
 import com.warfront.mission.biome.ForestCanopyBlindsMissionHandler;
 import com.warfront.mission.biome.ForestHuntingStashMissionHandler;
 import com.warfront.mission.biome.ForestLoggingDepotMissionHandler;
+import com.warfront.mission.biome.ForestUndergroundBunkerMissionHandler;
 import com.warfront.mission.biome.MountainBeaconBastionMissionHandler;
 import com.warfront.mission.biome.MountainLookoutPostMissionHandler;
 import com.warfront.mission.biome.MountainRidgeBatteryMissionHandler;
@@ -62,6 +63,7 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.FOREST_LOGGING_DEPOT, ForestLoggingDepotMissionHandler.getInstance());
         HANDLERS.put(MissionType.FOREST_HUNTING_STASH, ForestHuntingStashMissionHandler.getInstance());
         HANDLERS.put(MissionType.FOREST_CANOPY_BLINDS, ForestCanopyBlindsMissionHandler.getInstance());
+        HANDLERS.put(MissionType.FOREST_UNDERGROUND_BUNKER, ForestUndergroundBunkerMissionHandler.getInstance());
 
         HANDLERS.put(MissionType.SWAMP_STRANDED_BARGE, SwampMissionsHandler.getInstance());
         HANDLERS.put(MissionType.SWAMP_FUEL_STILL, SwampMissionsHandler.getInstance());

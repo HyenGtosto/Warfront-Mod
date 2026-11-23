@@ -1,6 +1,6 @@
 package com.warfront.region.base;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -13,7 +13,7 @@ public record BasePlacementContext(
         int regionX,
         int regionZ,
         Faction faction,
-        BaseType baseType,
+        BaseTier baseTier,
         BlockPos anchor,
         long worldSeed
 ) {

@@ -1,7 +1,7 @@
 package com.warfront.client.map;
 
 import com.warfront.client.faction.FactionClientState;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.army.ClusterArmy;
 import com.warfront.region.terrain.BiomeElevation;
@@ -107,13 +107,13 @@ public final class MapHudPanelRenderer {
         Component ownerDisplayName = selectedRegion.owner().displayName();
         if (selectedRegion.playerFactionName() != null && !selectedRegion.playerFactionName().isEmpty()) {
             ownerDisplayName = Component.literal(selectedRegion.playerFactionName());
-        } else if (selectedRegion.hasArmy() && selectedRegion.baseType() == BaseType.NONE) {
+        } else if (selectedRegion.hasArmy() && selectedRegion.baseTier() == BaseTier.BASE_TIER_0) {
             ownerDisplayName = ClusterArmy.formatArmyDisplayName(
                     selectedRegion.owner(),
                     selectedRegion.armyOrdinalIndex(),
                     selectedRegion.armyEpithetIndex());
-        } else if (selectedRegion.baseType() != BaseType.NONE) {
-            ownerDisplayName = selectedRegion.baseType().getDisplayName(selectedRegion.owner());
+        } else if (selectedRegion.baseTier() != BaseTier.BASE_TIER_0) {
+            ownerDisplayName = MapBaseDisplayNames.getDisplayName(selectedRegion.owner(), selectedRegion.baseTier());
         }
 
         renderInfoBox(graphics, font, left, top, width, boxHeight,
@@ -171,7 +171,7 @@ public final class MapHudPanelRenderer {
                 Component.translatable("screen.warfront.metric_resistance", formatMetric(selectedRegion.resistance())),
                 Component.translatable("screen.warfront.metric_stability", formatMetric(selectedRegion.stability())));
 
-        if (selectedRegion.isFieldBattle() || (selectedRegion.hasArmy() && selectedRegion.baseType() == BaseType.NONE && selectedRegion.underSiege())) {
+        if (selectedRegion.isFieldBattle() || (selectedRegion.hasArmy() && selectedRegion.baseTier() == BaseTier.BASE_TIER_0 && selectedRegion.underSiege())) {
             long totalSeconds = selectedRegion.remainingSiegeTicks() / 20L;
             long mins = totalSeconds / 60L;
             long secs = totalSeconds % 60L;
@@ -211,13 +211,13 @@ public final class MapHudPanelRenderer {
                                 String.format(Locale.ROOT, "%02d:%02d", mins, secs)));
             }
         } else if (selectedRegion.owner() != Faction.HUMANITY && selectedRegion.owner() != Faction.UNCLAIMED) {
-            if (selectedRegion.hasArmy() && selectedRegion.baseType() == BaseType.NONE) {
+            if (selectedRegion.hasArmy() && selectedRegion.baseTier() == BaseTier.BASE_TIER_0) {
                 renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
                         Component.translatable("screen.warfront.infobox.attack_target"),
                         Component.translatable("screen.warfront.army_field_battle"),
                         Component.translatable("screen.warfront.infobox.field_battle_target"));
             } else {
-                Component reqComp = (selectedRegion.baseType() != BaseType.NONE)
+                Component reqComp = (selectedRegion.baseTier() != BaseTier.BASE_TIER_0)
                         ? Component.translatable("screen.warfront.infobox.req_base", selectedRegion.dominoThreshold())
                         : Component.translatable("screen.warfront.infobox.req_sectors", selectedRegion.dominoThreshold());
                 renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,

@@ -11,7 +11,7 @@ import com.warfront.loot.OutpostLootManager;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.base.BasePlacementManager;
@@ -122,7 +122,7 @@ public final class OutpostDestructionMissionHandler implements MissionObjectiveH
 
         if (anchor == null) {
             anchor = ProceduralRegionGenerator.getInstance()
-                    .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, BaseType.OUTPOST)
+                    .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, BaseTier.BASE_TIER_1)
                     .orElse(null);
         }
 
@@ -144,7 +144,7 @@ public final class OutpostDestructionMissionHandler implements MissionObjectiveH
         progress.trackedBlockPositions().clear();
 
         RegionData.RegionState regState = (state != null) ? state : new RegionData.RegionState(
-                progress.targetFaction(), 100.0F, 100.0F, BaseType.OUTPOST, 0L, anchor, true);
+                progress.targetFaction(), 100.0F, 100.0F, BaseTier.BASE_TIER_1, 0L, anchor, true);
 
         // Instantly repair any missing/damaged structure blocks before combat
         com.warfront.region.base.PersistentBaseProtectionManager.instantRepairBase(level, regionX, regionZ, anchor, regState);

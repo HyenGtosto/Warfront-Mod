@@ -1,7 +1,7 @@
 package com.warfront.network;
 
 import com.warfront.Warfront;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -22,7 +22,7 @@ public record RegionDetailsPayload(
     public static RegionDetailsPayload unvisited(int regionX, int regionZ, int subX, int subZ) {
         return new RegionDetailsPayload(
                 new RegionIdentity(regionX, regionZ, subX, subZ,
-                        Faction.UNCLAIMED.id(), 0.0F, 0.0F, BaseType.NONE.id(),
+                        Faction.UNCLAIMED.id(), 0.0F, 0.0F, BaseTier.BASE_TIER_0.id(),
                         false, null, 0L, 0L, "", false),
                 new SiegeStatus(false, 0L, 3, 0xF, true, 0, 0,
                         Faction.UNCLAIMED.id(), "", false, 0L, false, false),
@@ -45,7 +45,7 @@ public record RegionDetailsPayload(
             int factionId = ByteBufCodecs.VAR_INT.decode(buf);
             float stability = ByteBufCodecs.FLOAT.decode(buf);
             float resistance = ByteBufCodecs.FLOAT.decode(buf);
-            int baseTypeId = ByteBufCodecs.VAR_INT.decode(buf);
+            int baseTierId = ByteBufCodecs.VAR_INT.decode(buf);
             boolean isVisited = ByteBufCodecs.BOOL.decode(buf);
             boolean hasAnchor = buf.readBoolean();
             BlockPos baseAnchor = hasAnchor ? buf.readBlockPos() : null;
@@ -81,7 +81,7 @@ public record RegionDetailsPayload(
             int subElevationsPacked = ByteBufCodecs.VAR_INT.decode(buf);
 
             return new RegionDetailsPayload(
-                    new RegionIdentity(rx, rz, sx, sz, factionId, stability, resistance, baseTypeId,
+                    new RegionIdentity(rx, rz, sx, sz, factionId, stability, resistance, baseTierId,
                             isVisited, baseAnchor, missionSeed, baseSeed, playerFactionName, playerInFactionRegion),
                     new SiegeStatus(underSiege, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable,
                             existingSiegeMask, conqueredMask, attackerFactionId, attackerFactionName,
@@ -102,7 +102,7 @@ public record RegionDetailsPayload(
             ByteBufCodecs.VAR_INT.encode(buf, id.factionId());
             ByteBufCodecs.FLOAT.encode(buf, id.stability());
             ByteBufCodecs.FLOAT.encode(buf, id.resistance());
-            ByteBufCodecs.VAR_INT.encode(buf, id.baseTypeId());
+            ByteBufCodecs.VAR_INT.encode(buf, id.baseTierId());
             ByteBufCodecs.BOOL.encode(buf, id.isVisited());
             buf.writeBoolean(id.baseAnchor() != null);
             if (id.baseAnchor() != null) {
@@ -158,7 +158,7 @@ public record RegionDetailsPayload(
             int factionId,
             float stability,
             float resistance,
-            int baseTypeId,
+            int baseTierId,
             boolean isVisited,
             @Nullable BlockPos baseAnchor,
             long missionSeed,

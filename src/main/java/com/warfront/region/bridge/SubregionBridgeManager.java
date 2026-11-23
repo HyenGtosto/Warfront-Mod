@@ -1,7 +1,7 @@
 package com.warfront.region.bridge;
 
 import com.warfront.Warfront;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.generator.ProceduralRegionGenerator;
@@ -165,14 +165,14 @@ public final class SubregionBridgeManager {
 
         // Base collision parameters for moat bridging
         BlockPos baseAnchor = regState.baseAnchor();
-        BaseType baseType = regState.baseType();
+        BaseTier baseTier = regState.baseTier();
 
         // 3. Multi-candidate crossing evaluation with dense transects (step 4) across both cardinal axes
         BridgeCandidate bestCandidate = null;
 
         // Evaluate Along-X Bridge Candidates (East <-> West across North-South river channels)
         for (int testZ = subMinZ + 6; testZ <= subMaxZ - 6; testZ += 4) {
-            BridgeCandidate cand = evaluateCandidateAlongX(level, subMinX, subMaxX, testZ, baseAnchor, baseType);
+            BridgeCandidate cand = evaluateCandidateAlongX(level, subMinX, subMaxX, testZ, baseAnchor, baseTier);
             if (cand != null && (bestCandidate == null || cand.fitness > bestCandidate.fitness)) {
                 bestCandidate = cand;
             }
@@ -180,7 +180,7 @@ public final class SubregionBridgeManager {
 
         // Evaluate Along-Z Bridge Candidates (North <-> South across East-West river channels)
         for (int testX = subMinX + 6; testX <= subMaxX - 6; testX += 4) {
-            BridgeCandidate cand = evaluateCandidateAlongZ(level, testX, subMinZ, subMaxZ, baseAnchor, baseType);
+            BridgeCandidate cand = evaluateCandidateAlongZ(level, testX, subMinZ, subMaxZ, baseAnchor, baseTier);
             if (cand != null && (bestCandidate == null || cand.fitness > bestCandidate.fitness)) {
                 bestCandidate = cand;
             }
@@ -226,7 +226,7 @@ public final class SubregionBridgeManager {
             int subMaxX,
             int testZ,
             BlockPos baseAnchor,
-            BaseType baseType) {
+            BaseTier baseTier) {
 
         int waterStart = Integer.MIN_VALUE;
         int waterEnd = Integer.MIN_VALUE;
@@ -262,9 +262,8 @@ public final class SubregionBridgeManager {
 
         int midX = (waterStart + waterEnd) / 2;
 
-        int waterSurfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE, midX, testZ);
-        if (waterSurfaceY <= level.getMinBuildHeight()) return null;
-        int waterY = waterSurfaceY - 1;
+        int waterY = findWaterSurfaceY(level, midX, testZ);
+        if (waterY == Integer.MIN_VALUE) return null;
         int bedY = getRiverBedY(level, midX, testZ, waterY);
         int waterDepth = waterY - bedY;
 
@@ -286,7 +285,7 @@ public final class SubregionBridgeManager {
         int bankB_Y = landingB.y();
 
         // Reject base fortress collisions (permitting moat bridges outside fortress walls)
-        if (collidesWithBaseStructure(baseAnchor, baseType, bankA_X - 2, bankB_X + 2, testZ - 3, testZ + 3)) {
+        if (collidesWithBaseStructure(baseAnchor, baseTier, bankA_X - 2, bankB_X + 2, testZ - 3, testZ + 3)) {
             return null;
         }
 
@@ -314,7 +313,7 @@ public final class SubregionBridgeManager {
             int subMinZ,
             int subMaxZ,
             BlockPos baseAnchor,
-            BaseType baseType) {
+            BaseTier baseTier) {
 
         int waterStart = Integer.MIN_VALUE;
         int waterEnd = Integer.MIN_VALUE;
@@ -350,9 +349,8 @@ public final class SubregionBridgeManager {
 
         int midZ = (waterStart + waterEnd) / 2;
 
-        int waterSurfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE, testX, midZ);
-        if (waterSurfaceY <= level.getMinBuildHeight()) return null;
-        int waterY = waterSurfaceY - 1;
+        int waterY = findWaterSurfaceY(level, testX, midZ);
+        if (waterY == Integer.MIN_VALUE) return null;
         int bedY = getRiverBedY(level, testX, midZ, waterY);
         int waterDepth = waterY - bedY;
 
@@ -373,7 +371,7 @@ public final class SubregionBridgeManager {
         int bankA_Y = landingA.y();
         int bankB_Y = landingB.y();
 
-        if (collidesWithBaseStructure(baseAnchor, baseType, testX - 3, testX + 3, bankA_Z - 2, bankB_Z + 2)) {
+        if (collidesWithBaseStructure(baseAnchor, baseTier, testX - 3, testX + 3, bankA_Z - 2, bankB_Z + 2)) {
             return null;
         }
 
@@ -424,7 +422,7 @@ public final class SubregionBridgeManager {
      * flat aprons, and sudden hills.
      */
     private static BankLanding profileBankAlongX(ServerLevel level, int waterEdgeX, int testZ, int dir, int waterY) {
-        // 1. Find the first distance inland where all 5 width positions are completely dry
+        // 1. Find the first distance inland where all 5 width positions are completely dry and valid
         int dDry = -1;
         for (int d = 1; d <= 4; d++) {
             int x = waterEdgeX + (dir * d);
@@ -435,17 +433,14 @@ public final class SubregionBridgeManager {
                     break;
                 }
             }
-            if (allDry) {
+            if (allDry && isValidBridgeBank(level, x, testZ, Direction.Axis.X, waterY)) {
                 dDry = d;
                 break;
             }
         }
-        if (dDry == -1) return null; // Fully submerged or irregular shoreline
+        if (dDry == -1) return null; // Fully submerged or invalid shoreline
 
         int xDry = waterEdgeX + (dir * dDry);
-        if (!isValidBridgeBank(level, xDry, testZ, Direction.Axis.X, waterY)) {
-            return null;
-        }
         int yDry = findTrueGroundSurfaceY(level, xDry, testZ);
 
         // 2. Profile the next distance inland for sudden hills vs flat terrain aprons
@@ -495,7 +490,7 @@ public final class SubregionBridgeManager {
                     break;
                 }
             }
-            if (allDry) {
+            if (allDry && isValidBridgeBank(level, testX, z, Direction.Axis.Z, waterY)) {
                 dDry = d;
                 break;
             }
@@ -503,9 +498,6 @@ public final class SubregionBridgeManager {
         if (dDry == -1) return null;
 
         int zDry = waterEdgeZ + (dir * dDry);
-        if (!isValidBridgeBank(level, testX, zDry, Direction.Axis.Z, waterY)) {
-            return null;
-        }
         int yDry = findTrueGroundSurfaceY(level, testX, zDry);
 
         int dNext = dDry + 1;
@@ -555,7 +547,7 @@ public final class SubregionBridgeManager {
             int groundY = findTrueGroundSurfaceY(level, x, z);
 
             // 3. Bank elevation ceiling: must be near water level (anti-floating island)
-            if (groundY > waterY + 12 || groundY < waterY + 1) {
+            if (groundY > waterY + 12 || groundY < waterY) {
                 return false;
             }
 
@@ -583,17 +575,17 @@ public final class SubregionBridgeManager {
     /**
      * Checks if candidate bridge coordinates overlap the physical fortress building footprint.
      */
-    private static boolean collidesWithBaseStructure(BlockPos baseAnchor, BaseType baseType, int minX, int maxX, int minZ, int maxZ) {
-        if (baseAnchor == null || baseType == null || baseType == BaseType.NONE) {
+    private static boolean collidesWithBaseStructure(BlockPos baseAnchor, BaseTier baseTier, int minX, int maxX, int minZ, int maxZ) {
+        if (baseAnchor == null || baseTier == null || baseTier == BaseTier.BASE_TIER_0) {
             return false;
         }
 
         int halfX = 16;
         int halfZ = 16;
-        if (baseType == BaseType.HEADQUARTERS) {
+        if (baseTier == BaseTier.BASE_TIER_2) {
             halfX = 45;
             halfZ = 45;
-        } else if (baseType == BaseType.MEGA_BASE) {
+        } else if (baseTier == BaseTier.BASE_TIER_3) {
             halfX = 50;
             halfZ = 50;
         }
@@ -606,12 +598,27 @@ public final class SubregionBridgeManager {
         return minX <= baseMaxX && maxX >= baseMinX && minZ <= baseMaxZ && maxZ >= baseMinZ;
     }
 
+    private static int findWaterSurfaceY(ServerLevel level, int x, int z) {
+        int startY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        if (startY <= level.getMinBuildHeight()) return Integer.MIN_VALUE;
+        for (int y = startY; y > level.getMinBuildHeight(); y--) {
+            BlockPos pos = new BlockPos(x, y, z);
+            if (!level.getFluidState(pos).isEmpty()) {
+                return y;
+            }
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir() || isTreeOrPlantBlock(state)) {
+                continue;
+            }
+            if (state.blocksMotion()) {
+                return Integer.MIN_VALUE;
+            }
+        }
+        return Integer.MIN_VALUE;
+    }
+
     private static boolean isWater(ServerLevel level, int x, int z) {
-        int surfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
-        if (surfaceY <= level.getMinBuildHeight()) return false;
-        if (!level.getFluidState(new BlockPos(x, surfaceY - 1, z)).isEmpty()) return true;
-        if (!level.getFluidState(new BlockPos(x, surfaceY, z)).isEmpty()) return true;
-        return false;
+        return findWaterSurfaceY(level, x, z) != Integer.MIN_VALUE;
     }
 
     private static int getRiverBedY(ServerLevel level, int x, int z, int waterY) {

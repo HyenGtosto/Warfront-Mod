@@ -5,7 +5,7 @@ import com.warfront.entity.PillagerCommanderEntity;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.base.BasePlacementManager;
@@ -93,7 +93,7 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
 
         if (anchor == null) {
             anchor = ProceduralRegionGenerator.getInstance()
-                    .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, BaseType.HEADQUARTERS)
+                    .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, BaseTier.BASE_TIER_2)
                     .orElse(null);
         }
 
@@ -111,7 +111,7 @@ public final class HQKillCommanderMissionHandler implements MissionObjectiveHand
         UUID instanceId = progress.missionInstanceId();
 
         RegionData.RegionState regState = (state != null) ? state : new RegionData.RegionState(
-                progress.targetFaction(), 100.0F, 100.0F, BaseType.HEADQUARTERS, 0L, anchor, true);
+                progress.targetFaction(), 100.0F, 100.0F, BaseTier.BASE_TIER_2, 0L, anchor, true);
 
         // Instantly repair base structure blocks prior to combat
         PersistentBaseProtectionManager.instantRepairBase(level, regionX, regionZ, anchor, regState);

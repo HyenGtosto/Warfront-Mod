@@ -42,6 +42,9 @@ public final class EnemyEncounterSpawner {
         if (y <= level.getMinBuildHeight() || y >= level.getMaxBuildHeight() - 1) {
             return false;
         }
+        if (com.warfront.mission.ActiveCampaignMissionManager.isInsideAnyMissionStructureFootprint(x, z)) {
+            return false;
+        }
 
         BlockPos spawnPos = new BlockPos(x, y, z);
         BlockPos groundPos = spawnPos.below();
@@ -111,7 +114,7 @@ public final class EnemyEncounterSpawner {
             int originBlockZ) {
 
         EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
-        int encounterSize = determineEncounterSize(tier, level.getRandom());
+        int encounterSize = determineEncounterSize(level, tier, level.getRandom());
 
         List<Object> rolePool = buildRolePool(faction, tier);
         if (rolePool.isEmpty()) {
@@ -257,7 +260,7 @@ public final class EnemyEncounterSpawner {
         }
 
         EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
-        int rawSize = determineEncounterSize(tier, level.getRandom());
+        int rawSize = determineEncounterSize(level, tier, level.getRandom());
         int encounterSize = maxEncounterSize > 0 ? Math.min(rawSize, maxEncounterSize) : rawSize;
 
         List<Object> rolePool = buildRolePool(faction, tier);
@@ -407,7 +410,7 @@ public final class EnemyEncounterSpawner {
         }
 
         EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
-        int squadSize = Math.clamp(determineEncounterSize(tier, level.getRandom()), 3, 16);
+        int squadSize = determineEncounterSize(level, tier, level.getRandom());
 
         List<Object> rolePool = buildPillagerPool(tier);
         if (rolePool.isEmpty()) {
@@ -546,7 +549,7 @@ public final class EnemyEncounterSpawner {
     }
 
     private static List<Object> buildRolePool(Faction faction, EnemyResistanceTier tier) {
-        if (faction == Faction.ZOMBIE_HORDE) {
+        if (faction == Faction.UNDEAD_HORDE) {
             return buildZombiePool(tier);
         } else if (faction == Faction.PILLAGER_CONQUERORS) {
             return buildPillagerPool(tier);
@@ -554,16 +557,16 @@ public final class EnemyEncounterSpawner {
         return List.of();
     }
 
-    private static int determineEncounterSize(EnemyResistanceTier tier, RandomSource random) {
+    private static int determineEncounterSize(ServerLevel level, EnemyResistanceTier tier, RandomSource random) {
         int min = tier.minSpawn();
         int max = tier.maxSpawn();
-        if (min >= max) return min;
-        return min + random.nextInt(max - min + 1);
+        int raw = (min >= max) ? min : (min + random.nextInt(max - min + 1));
+        return com.warfront.region.WarfrontDifficultyHelper.scaleSquadSize(level, raw);
     }
 
     private static List<Object> buildZombiePool(EnemyResistanceTier tier) {
         List<Object> pool = new ArrayList<>();
-        for (ZombieEnemyRole role : ZombieEnemyRole.values()) {
+        for (UndeadEnemyRole role : UndeadEnemyRole.values()) {
             if (role.isAvailableAt(tier)) {
                 for (int w = 0; w < role.weight(); w++) {
                     pool.add(role);
@@ -595,8 +598,8 @@ public final class EnemyEncounterSpawner {
     }
 
     private static Entity resolveEntity(Faction faction, Object role, ServerLevel level, float resistance, SquadUpgradeTracker tracker) {
-        if (faction == Faction.ZOMBIE_HORDE && role instanceof ZombieEnemyRole zr) {
-            return EnemyEntityResolver.resolveZombieRole(zr, level);
+        if (faction == Faction.UNDEAD_HORDE && role instanceof UndeadEnemyRole zr) {
+            return EnemyEntityResolver.resolveUndeadRole(zr, level);
         }
         if (faction == Faction.PILLAGER_CONQUERORS && role instanceof PillagerEnemyRole pr) {
             return EnemyEntityResolver.resolvePillagerRole(pr, level, resistance, tracker);

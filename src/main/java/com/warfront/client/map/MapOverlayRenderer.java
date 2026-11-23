@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.warfront.mission.MissionType;
 import com.warfront.mission.SubRegionMission;
 import com.warfront.network.RegionMapPayload;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
@@ -58,27 +58,27 @@ public final class MapOverlayRenderer {
         renderPlayerMarker(graphics, viewport, state, camera);
     }
 
-    private static ResourceLocation getBaseTexture(Faction owner, BaseType baseType, boolean hasArmy) {
+    private static ResourceLocation getBaseTexture(Faction owner, BaseTier baseTier, boolean hasArmy) {
         if (owner == null || !owner.isAI()) {
             return null;
         }
         ensureBaseTexturesLoaded();
-        boolean isZombie = (owner == Faction.ZOMBIE_HORDE);
-        if (hasArmy && baseType == BaseType.NONE) {
+        boolean isZombie = (owner == Faction.UNDEAD_HORDE);
+        if (hasArmy && baseTier == BaseTier.BASE_TIER_0) {
             return isZombie ? zombieArmyLoc : pillagerArmyLoc;
         }
         if (isZombie) {
-            return switch (baseType) {
-                case OUTPOST -> zombieBase1Loc;
-                case HEADQUARTERS -> zombieBase2Loc;
-                case MEGA_BASE -> zombieBase3Loc;
+            return switch (baseTier) {
+                case BASE_TIER_1 -> zombieBase1Loc;
+                case BASE_TIER_2 -> zombieBase2Loc;
+                case BASE_TIER_3 -> zombieBase3Loc;
                 default -> zombieNobaseLoc;
             };
         }
-        return switch (baseType) {
-            case OUTPOST -> base1Loc;
-            case HEADQUARTERS -> base2Loc;
-            case MEGA_BASE -> base3Loc;
+        return switch (baseTier) {
+            case BASE_TIER_1 -> base1Loc;
+            case BASE_TIER_2 -> base2Loc;
+            case BASE_TIER_3 -> base3Loc;
             default -> nobaseLoc;
         };
     }
@@ -249,20 +249,20 @@ public final class MapOverlayRenderer {
                 if (!state.isRegionVisible(rx, rz)) {
                     continue;
                 }
-                BaseType baseType = state.getRegionBase(rx, rz);
-                if (baseType != null) {
+                BaseTier baseTier = state.getRegionBaseTier(rx, rz);
+                if (baseTier != null) {
                     Faction owner = state.getRegionOwner(rx, rz);
                     if (owner != null && owner.isAI()) {
                         boolean hasArmy = state.hasRegionArmy(rx, rz);
-                        renderBaseIcon(graphics, viewport, camera, rx, rz, owner, baseType, hasArmy);
+                        renderBaseIcon(graphics, viewport, camera, rx, rz, owner, baseTier, hasArmy);
                     }
                 }
             }
         }
     }
 
-    private void renderBaseIcon(GuiGraphics graphics, MapViewport viewport, RegionMapCamera camera, int regionX, int regionZ, Faction owner, BaseType baseType, boolean hasArmy) {
-        ResourceLocation texture = getBaseTexture(owner, baseType, hasArmy);
+    private void renderBaseIcon(GuiGraphics graphics, MapViewport viewport, RegionMapCamera camera, int regionX, int regionZ, Faction owner, BaseTier baseTier, boolean hasArmy) {
+        ResourceLocation texture = getBaseTexture(owner, baseTier, hasArmy);
         if (texture == null) {
             return;
         }
@@ -270,23 +270,23 @@ public final class MapOverlayRenderer {
         int minPixels;
         int maxPixels;
 
-        if (hasArmy && baseType == BaseType.NONE) {
+        if (hasArmy && baseTier == BaseTier.BASE_TIER_0) {
             chunkSize = 4.0D; // Army emblem fills 50% of region width
             minPixels = 9;
             maxPixels = 54;
         } else {
-            switch (baseType) {
-                case OUTPOST -> {
+            switch (baseTier) {
+                case BASE_TIER_1 -> {
                     chunkSize = 3.6D; // ~45% of region width
                     minPixels = 8;
                     maxPixels = 48;
                 }
-                case HEADQUARTERS -> {
+                case BASE_TIER_2 -> {
                     chunkSize = 4.4D; // ~55% of region width
                     minPixels = 10;
                     maxPixels = 58;
                 }
-                case MEGA_BASE -> {
+                case BASE_TIER_3 -> {
                     chunkSize = 5.2D; // ~65% of region width
                     minPixels = 12;
                     maxPixels = 68;
@@ -523,7 +523,7 @@ public final class MapOverlayRenderer {
         boolean isActivated = state.isRegionLocallyStaged(sel.regionX(), sel.regionZ()) || sel.underSiege();
         if (!isActivated) return;
 
-        if (sel.hasArmy() && sel.baseType() == BaseType.NONE) {
+        if (sel.hasArmy() && sel.baseTier() == BaseTier.BASE_TIER_0) {
             boolean isSelectedOrActive = state.isSubRegionMissionToggled(0) || state.isSubRegionConfirmed(sel.regionX(), sel.regionZ(), 0) || sel.underSiege();
             if (isSelectedOrActive) {
                 int minCX = sel.regionX() * 8;
@@ -573,8 +573,8 @@ public final class MapOverlayRenderer {
         if (missions == null) return;
 
         // If region houses an active Army, render the army icon as a whole centered on the region
-        if (sel.hasArmy() && sel.baseType() == BaseType.NONE) {
-            ResourceLocation armyLoc = getBaseTexture(sel.owner(), BaseType.NONE, true);
+        if (sel.hasArmy() && sel.baseTier() == BaseTier.BASE_TIER_0) {
+            ResourceLocation armyLoc = getBaseTexture(sel.owner(), BaseTier.BASE_TIER_0, true);
             if (armyLoc == null) return;
             double centerCX = sel.regionX() * 8 + 4.0D;
             double centerCZ = sel.regionZ() * 8 + 4.0D;

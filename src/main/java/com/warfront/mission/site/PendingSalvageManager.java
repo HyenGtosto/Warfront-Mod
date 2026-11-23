@@ -110,6 +110,7 @@ public final class PendingSalvageManager {
     }
 
     private static final Map<UUID, PendingSalvageSite> PENDING_SITES = new ConcurrentHashMap<>();
+    private static final Map<UUID, ActiveSubRegionProgress.HorizontalFootprintCache> PENDING_FOOTPRINTS = new ConcurrentHashMap<>();
 
     private PendingSalvageManager() {
     }
@@ -120,6 +121,42 @@ public final class PendingSalvageManager {
 
     public static void clearAll() {
         PENDING_SITES.clear();
+        PENDING_FOOTPRINTS.clear();
+    }
+
+    /**
+     * Checks whether (blockX, blockZ) lies inside any persisted post-war salvage structure footprint.
+     */
+    public static boolean isInsideAnyPendingSalvageFootprint(int blockX, int blockZ) {
+        if (PENDING_SITES.isEmpty()) {
+            return false;
+        }
+        int rx = Math.floorDiv(blockX, com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
+        int rz = Math.floorDiv(blockZ, com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
+        for (PendingSalvageSite site : PENDING_SITES.values()) {
+            if (site.regionX() != rx || site.regionZ() != rz) {
+                continue;
+            }
+            List<BlockPos> blocks = site.trackedStructureBlocks();
+            if (blocks == null || blocks.isEmpty()) {
+                if (site.anchor() != null
+                        && Math.abs(blockX - site.anchor().getX()) <= 10
+                        && Math.abs(blockZ - site.anchor().getZ()) <= 10) {
+                    return true;
+                }
+                continue;
+            }
+            ActiveSubRegionProgress.HorizontalFootprintCache cache = PENDING_FOOTPRINTS.compute(
+                    site.missionInstanceId(),
+                    (id, existing) -> (existing != null && existing.matchesCount(blocks.size()))
+                            ? existing
+                            : ActiveSubRegionProgress.HorizontalFootprintCache.build(blocks, ActiveSubRegionProgress.STRUCTURE_FOOTPRINT_PADDING)
+            );
+            if (cache.contains(blockX, blockZ)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -168,7 +205,12 @@ public final class PendingSalvageManager {
             return true;
         }
         if (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)) {
-            if (level.getBlockEntity(pos) instanceof Container container && container.isEmpty()) {
+            net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity rbe
+                    && rbe.getLootTable() != null) {
+                return true;
+            }
+            if (be instanceof Container container && container.isEmpty()) {
                 return false;
             }
             return true;
@@ -274,6 +316,7 @@ public final class PendingSalvageManager {
     }
 
     private static void triggerSiteDecay(ServerLevel level, UUID siteId, ServerPlayer player) {
+        PENDING_FOOTPRINTS.remove(siteId);
         PendingSalvageSite site = PENDING_SITES.remove(siteId);
         if (site == null) return;
 
@@ -307,6 +350,7 @@ public final class PendingSalvageManager {
      */
     public static void load(ListTag tag) {
         PENDING_SITES.clear();
+        PENDING_FOOTPRINTS.clear();
         if (tag == null) return;
         for (int i = 0; i < tag.size(); i++) {
             PendingSalvageSite site = PendingSalvageSite.fromTag(tag.getCompound(i));

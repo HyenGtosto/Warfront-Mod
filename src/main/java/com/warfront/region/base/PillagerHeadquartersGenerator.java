@@ -50,6 +50,11 @@ public class PillagerHeadquartersGenerator implements BaseBuildingGenerator {
     }
 
     @Override
+    public int getPerimeterMargin() {
+        return 8;
+    }
+
+    @Override
     public boolean place(BasePlacementContext context) {
         ServerLevel level = context.level();
         BlockPos anchor = context.anchor();

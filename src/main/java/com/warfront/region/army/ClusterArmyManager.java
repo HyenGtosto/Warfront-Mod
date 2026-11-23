@@ -1,7 +1,7 @@
 package com.warfront.region.army;
 
 import com.warfront.Warfront;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.generator.ProceduralRegionGenerator;
@@ -29,7 +29,7 @@ public final class ClusterArmyManager {
      * surrounding a procedural Mega Base.
      * Cardinal indices: 0 = North (0, -1), 1 = South (0, 1), 2 = West (-1, 0), 3 = East (1, 0).
      */
-    private static final int[][] MEGA_BASE_HQ_PAIRS = new int[][] {
+    private static final int[][] TIER_3_TIER_2_PAIRS = new int[][] {
             { 0, 1 }, // North & South
             { 0, 2 }, // North & West
             { 0, 3 }, // North & East
@@ -42,17 +42,17 @@ public final class ClusterArmyManager {
     }
 
     /**
-     * Checks if the specified region is a BaseType.HEADQUARTERS belonging to an AI faction
-     * and, if not yet initialized, spawns a linked mobile army on a connected BaseType.NONE
+     * Checks if the specified region is a BaseTier.BASE_TIER_2 belonging to an AI faction
+     * and, if not yet initialized, spawns a linked mobile army on a connected BaseTier.BASE_TIER_0
      * region within the same cluster.
      * Strictly linked ONLY to HEADQUARTERS (never OUTPOST, never MEGA_BASE).
      */
-    public static boolean ensureHqArmyInitialized(ServerLevel level, RegionData regions, int hqRX, int hqRZ, RegionData.RegionState hqState) {
+    public static boolean ensureBaseTier2ArmyInitialized(ServerLevel level, RegionData regions, int hqRX, int hqRZ, RegionData.RegionState hqState) {
         if (hqState == null || hqState.owner() == null || !hqState.owner().isAI()) {
             return false;
         }
         // Strictly linked ONLY to HEADQUARTERS (not OUTPOST, not MEGA_BASE)
-        if (hqState.baseType() != BaseType.HEADQUARTERS) {
+        if (hqState.baseTier() != BaseTier.BASE_TIER_2) {
             return false;
         }
 
@@ -114,7 +114,7 @@ public final class ClusterArmyManager {
         Set<Integer> usedPillagerEpithets = new HashSet<>();
         for (ClusterArmy existingArmy : regions.getAllClusterArmies()) {
             if (existingArmy.clusterId() == clusterId && existingArmy.faction() == faction) {
-                if (faction == Faction.ZOMBIE_HORDE) {
+                if (faction == Faction.UNDEAD_HORDE) {
                     usedZombieStrains.add(Math.floorMod(existingArmy.epithetIndex(), ClusterArmy.ZOMBIE_STRAIN_COUNT));
                 } else {
                     usedPillagerOrdinals.add(existingArmy.ordinalIndex());
@@ -126,7 +126,7 @@ public final class ClusterArmyManager {
         int ordinalIndex;
         int epithetIndex;
 
-        if (faction == Faction.ZOMBIE_HORDE) {
+        if (faction == Faction.UNDEAD_HORDE) {
             int baseStrain = Math.floorMod((int) (mix >>> 32), ClusterArmy.ZOMBIE_STRAIN_COUNT);
             int chosenStrain = baseStrain;
             for (int i = 0; i < ClusterArmy.ZOMBIE_STRAIN_COUNT; i++) {
@@ -209,7 +209,7 @@ public final class ClusterArmyManager {
             int nz = hqRZ + offset[1];
             RegionData.RegionState saved = (regions != null) ? regions.getSavedRegionState(nx, nz) : null;
             RegionData.RegionState rawState = (saved != null) ? saved : generator.generateRawRegionState(level, seed, nx, nz);
-            if (rawState.owner() == faction && rawState.baseType() == BaseType.MEGA_BASE) {
+            if (rawState.owner() == faction && rawState.baseTier() == BaseTier.BASE_TIER_3) {
                 megaX = nx;
                 megaZ = nz;
                 break;
@@ -225,7 +225,7 @@ public final class ClusterArmyManager {
         // Deterministically select 2 out of the 4 surrounding HQs based on world seed + Mega Base coordinates
         long megaHash = splitMix64(seed ^ (megaX * 73856093L) ^ (megaZ * 19349663L) ^ 0x517CC1B727220A95L);
         int pairIndex = Math.floorMod((int) megaHash, 6);
-        int[] chosenPair = MEGA_BASE_HQ_PAIRS[pairIndex];
+        int[] chosenPair = TIER_3_TIER_2_PAIRS[pairIndex];
 
         // Determine this HQ's index among the 4 cardinal directions relative to the Mega Base:
         // 0 = North (0, -1), 1 = South (0, 1), 2 = West (-1, 0), 3 = East (1, 0)
@@ -248,7 +248,7 @@ public final class ClusterArmyManager {
     /**
      * Evaluates and moves all active Cluster Mobile Field Armies one step along their
      * contiguous friendly cluster territory.
-     * Respects siege locks, base-tile avoidance (armies can only rest on BaseType.NONE),
+     * Respects siege locks, base-tile avoidance (armies can only rest on BaseTier.BASE_TIER_0),
      * and pocket immobilization when severed from friendly territory.
      */
     public static boolean tickClusterArmies(ServerLevel level, RegionData regions, Random random) {
@@ -263,7 +263,7 @@ public final class ClusterArmyManager {
             int curZ = army.currentRegionZ();
             long curKey = army.currentRegionKey();
 
-            // Verify current region is still owned by the army's faction and is BaseType.NONE
+            // Verify current region is still owned by the army's faction and is BaseTier.BASE_TIER_0
             RegionData.RegionState curState = regions.getRawOrSavedRegionState(curX, curZ);
             if (curState.owner() != army.faction()) {
                 // Region was lost -> army destroyed
@@ -277,7 +277,7 @@ public final class ClusterArmyManager {
             int hqX = army.parentHqX();
             int hqZ = army.parentHqZ();
             RegionData.RegionState hqState = regions.getRawOrSavedRegionState(hqX, hqZ);
-            boolean hqLost = (hqState.owner() != army.faction() || hqState.baseType() != BaseType.HEADQUARTERS);
+            boolean hqLost = (hqState.owner() != army.faction() || hqState.baseTier() != BaseTier.BASE_TIER_2);
             if (hqLost && !army.hqDestroyed()) {
                 army = army.withHqDestroyed(true);
                 regions.putClusterArmy(army);
@@ -296,17 +296,17 @@ public final class ClusterArmyManager {
             }
 
             // If current region somehow upgraded to a base (e.g. Outpost/HQ), immediately relocate to a connected NONE region if possible
-            boolean mustEvacuateBase = (curState.baseType() != BaseType.NONE);
+            boolean mustEvacuateBase = (curState.baseTier() != BaseTier.BASE_TIER_0);
 
             // Siege Lock: Do not move if the army's current region is under siege or actively staging an attack
             if (!mustEvacuateBase && isRegionLockedBySiege(regions, curX, curZ)) {
                 continue;
             }
 
-            // Determine valid adjacent (or base-bridged) BaseType.NONE steps within the connected cluster component
+            // Determine valid adjacent (or base-bridged) BaseTier.BASE_TIER_0 steps within the connected cluster component
             List<Long> stepCandidates = findValidNextStepRegions(level, regions, army);
             if (stepCandidates.isEmpty()) {
-                // Pocketed / immobilized: no valid connected BaseType.NONE region to move into
+                // Pocketed / immobilized: no valid connected BaseTier.BASE_TIER_0 region to move into
                 continue;
             }
 
@@ -363,8 +363,8 @@ public final class ClusterArmyManager {
     }
 
     /**
-     * Finds valid next-step BaseType.NONE regions for an army.
-     * An army can step directly to a 4-cardinal neighbor (dist 1) if it is BaseType.NONE,
+     * Finds valid next-step BaseTier.BASE_TIER_0 regions for an army.
+     * An army can step directly to a 4-cardinal neighbor (dist 1) if it is BaseTier.BASE_TIER_0,
      * OR traverse across an adjacent friendly base tile (dist 2 where intermediate tile is a friendly base)
      * so armies are never trapped behind HQ/Outpost/Mega Base walls inside their own cluster.
      * If the parent HQ is intact, the destination must remain connected to the parent HQ.
@@ -402,7 +402,7 @@ public final class ClusterArmyManager {
                 continue;
             }
 
-            if (n1State.baseType() == BaseType.NONE) {
+            if (n1State.baseTier() == BaseTier.BASE_TIER_0) {
                 if (!regions.hasArmyAt(n1x, n1z) && !regions.getActiveSieges().containsKey(n1Key)) {
                     candidateKeys.add(n1Key);
                 }
@@ -417,7 +417,7 @@ public final class ClusterArmyManager {
 
                     RegionData.RegionState n2State = regions.getRawOrSavedRegionState(n2x, n2z);
                     if (n2State.owner() == faction
-                            && n2State.baseType() == BaseType.NONE
+                            && n2State.baseTier() == BaseTier.BASE_TIER_0
                             && !regions.hasArmyAt(n2x, n2z)
                             && !regions.getActiveSieges().containsKey(n2Key)) {
                         candidateKeys.add(n2Key);
@@ -438,7 +438,7 @@ public final class ClusterArmyManager {
             if (rx == hqRX && rz == hqRZ) continue;
             RegionData.RegionState state = regions.getRawOrSavedRegionState(rx, rz);
             if (state.owner() == faction
-                    && state.baseType() == BaseType.NONE
+                    && state.baseTier() == BaseTier.BASE_TIER_0
                     && !regions.hasArmyAt(rx, rz)
                     && !regions.getActiveSieges().containsKey(key)) {
                 noneRegions.add(key);

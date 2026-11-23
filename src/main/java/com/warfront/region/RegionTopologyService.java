@@ -130,7 +130,7 @@ final class RegionTopologyService {
 
     static Optional<BlockPos> getPhysicalBaseAnchor(RegionData data, int regionX, int regionZ) {
         Region region = data.regionAt(regionX, regionZ);
-        if (region == null || region.baseType() == BaseType.NONE) {
+        if (region == null || region.baseTier() == BaseTier.BASE_TIER_0) {
             return Optional.empty();
         }
         BlockPos anchor = region.baseAnchor();
@@ -139,7 +139,7 @@ final class RegionTopologyService {
         }
 
         Warfront.LOGGER.error("[BASE ANCHOR INVARIANT FAILURE] Region ({}, {}) has base type {} but no valid physical base anchor is stored in RegionState!",
-                regionX, regionZ, region.baseType());
+                regionX, regionZ, region.baseTier());
         return Optional.empty();
     }
 
@@ -156,20 +156,20 @@ final class RegionTopologyService {
         return (sz << 1) | sx;
     }
 
-    static int getMandatoryBaseSubRegionsMask(int regionX, int regionZ, BaseType baseType, BlockPos baseAnchor) {
-        return MissionProfile.getOccupiedBaseSubRegionsMask(regionX, regionZ, baseType, baseAnchor);
+    static int getMandatoryBaseSubRegionsMask(int regionX, int regionZ, BaseTier baseTier, BlockPos baseAnchor) {
+        return MissionProfile.getOccupiedBaseSubRegionsMask(regionX, regionZ, baseTier, baseAnchor);
     }
 
     static boolean areAllMandatoryBaseMissionsCompleted(RegionData data, int regionX, int regionZ, Faction faction) {
         Region targetRegion = data.regionAt(regionX, regionZ);
-        if (targetRegion.baseType() == BaseType.NONE) {
+        if (targetRegion.baseTier() == BaseTier.BASE_TIER_0) {
             return true;
         }
         BlockPos anchor = targetRegion.baseAnchor();
         if (anchor == null) {
             return true;
         }
-        int mandatoryMask = getMandatoryBaseSubRegionsMask(regionX, regionZ, targetRegion.baseType(), anchor);
+        int mandatoryMask = getMandatoryBaseSubRegionsMask(regionX, regionZ, targetRegion.baseTier(), anchor);
         if (mandatoryMask == 0) {
             return true;
         }
@@ -187,14 +187,14 @@ final class RegionTopologyService {
     }
 
     static boolean areAllMandatoryBaseMissionsSecured(RegionData data, int regionX, int regionZ, Region targetRegion) {
-        if (targetRegion.baseType() == BaseType.NONE) {
+        if (targetRegion.baseTier() == BaseTier.BASE_TIER_0) {
             return true;
         }
         BlockPos anchor = targetRegion.baseAnchor();
         if (anchor == null) {
             return true;
         }
-        int mandatoryMask = getMandatoryBaseSubRegionsMask(regionX, regionZ, targetRegion.baseType(), anchor);
+        int mandatoryMask = getMandatoryBaseSubRegionsMask(regionX, regionZ, targetRegion.baseTier(), anchor);
         if (mandatoryMask == 0) {
             return true;
         }
@@ -254,10 +254,10 @@ final class RegionTopologyService {
             RegionState state = entry.getValue();
             if (state.owner() == faction && state.clusterId() != 0L) {
                 set.add(state.clusterId());
-                if (state.baseType() == BaseType.HEADQUARTERS) {
+                if (state.baseTier() == BaseTier.BASE_TIER_2) {
                     int rx = ChunkPos.getX(entry.getKey());
                     int rz = ChunkPos.getZ(entry.getKey());
-                    ClusterArmyManager.ensureHqArmyInitialized(targetLevel, data, rx, rz, state);
+                    ClusterArmyManager.ensureBaseTier2ArmyInitialized(targetLevel, data, rx, rz, state);
                 }
             }
         }
@@ -306,8 +306,8 @@ final class RegionTopologyService {
                         RegionState reg = data.rawOrSavedRegionStateForBaseDet(targetLevel, rx, rz);
                         if (reg.owner() == faction && reg.clusterId() != 0L) {
                             set.add(reg.clusterId());
-                            if (reg.baseType() == BaseType.HEADQUARTERS) {
-                                ClusterArmyManager.ensureHqArmyInitialized(targetLevel, data, rx, rz, reg);
+                            if (reg.baseTier() == BaseTier.BASE_TIER_2) {
+                                ClusterArmyManager.ensureBaseTier2ArmyInitialized(targetLevel, data, rx, rz, reg);
                             }
                         }
                     }

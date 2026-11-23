@@ -1,18 +1,18 @@
 package com.warfront.spawn;
 
 /**
- * Zombie Horde enemy roles used for encounter composition.
+ * Undead Horde enemy roles used for encounter composition (mindless Zombies + Skeletal Lords).
  *
  * Roles are ordered from least dangerous (common) to most dangerous (rare).
  * Each role carries a minimum Resistance tier at which it becomes available
  * and a relative weight used for encounter composition within the tier.
  *
- * Current vanilla mapping (all roles temporarily map to vanilla Zombie):
+ * Current vanilla mapping (all roles temporarily map to vanilla Zombie pending custom entities):
  *   FODDER, FAST_CHASER, RANGED, TANK, HIVEMIND_CONTROLLER → Minecraft Zombie
  *
  * When custom entities are implemented, only EnemyEntityResolver needs updating.
  */
-public enum ZombieEnemyRole {
+public enum UndeadEnemyRole {
 
     /**
      * Basic zombie. Common at all tiers.
@@ -59,7 +59,7 @@ public enum ZombieEnemyRole {
      */
     private final int weight;
 
-    ZombieEnemyRole(EnemyResistanceTier minimumTier, int weight) {
+    UndeadEnemyRole(EnemyResistanceTier minimumTier, int weight) {
         this.minimumTier = minimumTier;
         this.weight = weight;
     }

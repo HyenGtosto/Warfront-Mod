@@ -1,6 +1,6 @@
 package com.warfront.mission;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
 import net.minecraft.core.BlockPos;
@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Faction-specific mission generator for the Zombie Horde.
+ * Faction-specific mission generator for the Undead Horde.
  *
  * Implements:
  * - 4 Easy missions (Resistance < 50%)
@@ -23,7 +23,7 @@ import java.util.Random;
  * - Mandatory base missions for Outpost, Medium Base (HQ), and Mega Base
  * - Always preserves signature base mission on the anchor subregion
  */
-public final class ZombieMissionGenerator implements FactionMissionGenerator {
+public final class UndeadMissionGenerator implements FactionMissionGenerator {
 
     private static final List<MissionDefinition> EASY_DEFINITIONS = new ArrayList<>();
     private static final List<MissionDefinition> HARD_DEFINITIONS = new ArrayList<>();
@@ -60,8 +60,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MissionDefinition patrolSweep = new MissionDefinition(
                 "zombie_patrol_sweep",
                 MissionType.FORWARD_PATROL,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.allOf(BaseType.class),
+                Faction.UNDEAD_HORDE,
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -77,8 +77,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MissionDefinition scoutIntercept = new MissionDefinition(
                 "zombie_scout_interception",
                 MissionType.SUPPLY_CONVOY,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.allOf(BaseType.class),
+                Faction.UNDEAD_HORDE,
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -96,8 +96,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MissionDefinition heavySiege = new MissionDefinition(
                 "zombie_heavy_siege",
                 MissionType.STRONGPOINT_ASSAULT,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.allOf(BaseType.class),
+                Faction.UNDEAD_HORDE,
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -113,8 +113,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MissionDefinition championHunt = new MissionDefinition(
                 "zombie_champion_hunt",
                 MissionType.OFFICER_HUNT,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.allOf(BaseType.class),
+                Faction.UNDEAD_HORDE,
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -129,8 +129,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MissionDefinition sporeBattery = new MissionDefinition(
                 "zombie_spore_battery",
                 MissionType.ARTILLERY_BATTERY,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.allOf(BaseType.class),
+                Faction.UNDEAD_HORDE,
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -145,8 +145,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MissionDefinition attritionStand = new MissionDefinition(
                 "zombie_attrition_stand",
                 MissionType.CUT_THE_SUPPLY_LINE,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.allOf(BaseType.class),
+                Faction.UNDEAD_HORDE,
+                EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -165,8 +165,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         OUTPOST_BASE_DEF = new MissionDefinition(
                 "zombie_outpost_destroy",
                 MissionType.OUTPOST_DESTROY_BUILDING,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.OUTPOST),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_1),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -181,8 +181,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         HQ_COMMANDER_DEF = new MissionDefinition(
                 "zombie_base_commander",
                 MissionType.BASE_KILL_COMMANDER,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.HEADQUARTERS),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_2),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -196,8 +196,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         HQ_INTEL_DEF = new MissionDefinition(
                 "zombie_base_intel",
                 MissionType.BASE_DESTROY_INTEL,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.HEADQUARTERS),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_2),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -211,8 +211,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         HQ_SUPPLY_DEF = new MissionDefinition(
                 "zombie_base_supplies",
                 MissionType.BASE_DESTROY_SUPPLIES,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.HEADQUARTERS),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_2),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -227,8 +227,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MEGA_COMMAND_DEF = new MissionDefinition(
                 "zombie_mega_command",
                 MissionType.COMMAND_BUNKER,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.MEGA_BASE),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -242,8 +242,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MEGA_POWER_DEF = new MissionDefinition(
                 "zombie_mega_power",
                 MissionType.BREAK_THE_WAR_ROOM,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.MEGA_BASE),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -257,8 +257,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MEGA_MUNITIONS_DEF = new MissionDefinition(
                 "zombie_mega_munitions",
                 MissionType.MUNITIONS_DEPOT,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.MEGA_BASE),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -272,8 +272,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MEGA_GATE_DEF = new MissionDefinition(
                 "zombie_mega_gate",
                 MissionType.BREAK_THE_GATES,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.MEGA_BASE),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -287,8 +287,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MEGA_AIR_DEF = new MissionDefinition(
                 "zombie_mega_air",
                 MissionType.SILENCE_THE_GUNS,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.MEGA_BASE),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -302,8 +302,8 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         MEGA_COMMS_DEF = new MissionDefinition(
                 "zombie_mega_comms",
                 MissionType.SEVER_COMMUNICATIONS,
-                Faction.ZOMBIE_HORDE,
-                EnumSet.of(BaseType.MEGA_BASE),
+                Faction.UNDEAD_HORDE,
+                EnumSet.of(BaseTier.BASE_TIER_3),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
@@ -319,30 +319,30 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
     public SubRegionMission[] generateMissions(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, BiomeCategory.STANDARD, 0L, null);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, BiomeCategory.STANDARD, 0L, null);
     }
 
     @Override
     public SubRegionMission[] generateMissionsWithBiome(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory
     ) {
-        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseType, resistance, stability, biomeCategory, 0L, null);
+        return generateMissionsWithSeedAndBase(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, 0L, null);
     }
 
     @Override
     public SubRegionMission[] generateMissionsWithSeedAndBase(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -350,7 +350,7 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
             BlockPos baseAnchor
     ) {
         return generateMissionsInternal(
-                regionX, regionZ, faction, baseType, resistance, stability,
+                regionX, regionZ, faction, baseTier, resistance, stability,
                 biomeCategory, seed, null, baseAnchor);
     }
 
@@ -358,7 +358,7 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
     public SubRegionMission[] generateMissionsWithTerrainElevationAndBaseSeed(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -370,14 +370,14 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
             boolean isDefense
     ) {
         return generateMissionsInternal(
-                regionX, regionZ, faction, baseType, resistance, stability,
+                regionX, regionZ, faction, baseTier, resistance, stability,
                 biomeCategory, seed, Long.valueOf(baseSeed), baseAnchor);
     }
 
     private SubRegionMission[] generateMissionsInternal(
             int regionX, int regionZ,
             Faction faction,
-            BaseType baseType,
+            BaseTier baseTier,
             float resistance,
             float stability,
             BiomeCategory biomeCategory,
@@ -392,7 +392,7 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
         long effectiveSeed = seed != 0L ? seed : ((regionX * 31213L) ^ (regionZ * 65537L));
 
         // Determine occupied base subregions & anchor subregion
-        int occupiedBaseMask = MissionProfile.getOccupiedBaseSubRegionsMask(regionX, regionZ, baseType, baseAnchor);
+        int occupiedBaseMask = MissionProfile.getOccupiedBaseSubRegionsMask(regionX, regionZ, baseTier, baseAnchor);
         int anchorSubBit = MissionProfile.getAnchorSubRegionBit(regionX, regionZ, baseAnchor);
 
         // Track regional mission type occurrences (max 2 of any type per region)
@@ -404,13 +404,13 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                 : MissionProfile.calculateBaseSeed(effectiveSeed, regionX, regionZ, baseAnchor);
 
         MissionProfile.HQWingContract hqContract = null;
-        if (baseType == BaseType.HEADQUARTERS && Integer.bitCount(occupiedBaseMask) == 2) {
+        if (baseTier == BaseTier.BASE_TIER_2 && Integer.bitCount(occupiedBaseMask) == 2) {
             hqContract = MissionProfile.getHQWingContractFromBaseSeed(baseSeed, regionX, regionZ, baseAnchor);
         }
 
         // Prepare Mega Base 3 secondary variants (if Mega Base)
         List<MissionDefinition> megaSecondaryDefs = null;
-        if (baseType == BaseType.MEGA_BASE) {
+        if (baseTier == BaseTier.BASE_TIER_3) {
             List<MissionDefinition> candidates = new ArrayList<>(List.of(
                     MEGA_POWER_DEF, MEGA_MUNITIONS_DEF, MEGA_GATE_DEF, MEGA_AIR_DEF, MEGA_COMMS_DEF
             ));
@@ -432,10 +432,10 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
             }
 
             long subSeed = baseSeed ^ (subX * 104729L) ^ (subZ * 224737L)
-                    ^ faction.id() ^ ((long) baseType.id() << 32);
+                    ^ faction.id() ^ ((long) baseTier.id() << 32);
 
             MissionDefinition baseDef;
-            if (baseType == BaseType.HEADQUARTERS) {
+            if (baseTier == BaseTier.BASE_TIER_2) {
                 baseDef = (hqContract != null)
                         ? hqContract.getDefinitionForBit(faction, bit)
                         : HQ_INTEL_DEF;
@@ -443,12 +443,12 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                     baseDef = HQ_INTEL_DEF;
                 }
             } else if (bit == anchorSubBit) {
-                baseDef = switch (baseType) {
-                    case OUTPOST -> OUTPOST_BASE_DEF;
-                    case MEGA_BASE -> MEGA_COMMAND_DEF;
+                baseDef = switch (baseTier) {
+                    case BASE_TIER_1 -> OUTPOST_BASE_DEF;
+                    case BASE_TIER_3 -> MEGA_COMMAND_DEF;
                     default -> FALLBACK_HARD_DEF;
                 };
-            } else if (baseType == BaseType.MEGA_BASE) {
+            } else if (baseTier == BaseTier.BASE_TIER_3) {
                 baseDef = (megaSecondaryDefs != null && megaSecondaryIdx < megaSecondaryDefs.size())
                         ? megaSecondaryDefs.get(megaSecondaryIdx++)
                         : MEGA_POWER_DEF;
@@ -462,7 +462,7 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                     regionX, regionZ,
                     subX, subZ,
                     faction,
-                    baseType,
+                    baseTier,
                     clampedRes,
                     biomeCategory,
                     subSeed,
@@ -480,7 +480,7 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
             int subZ = i / 2;
 
             long subSeed = effectiveSeed ^ (subX * 104729L) ^ (subZ * 224737L)
-                    ^ faction.id() ^ ((long) baseType.id() << 32);
+                    ^ faction.id() ^ ((long) baseTier.id() << 32);
 
             boolean isHardTier = WeightedMissionSelector.rollHardTier(clampedRes, subSeed);
             List<MissionDefinition> candidatePool = isHardTier ? HARD_DEFINITIONS : EASY_DEFINITIONS;
@@ -492,7 +492,7 @@ public final class ZombieMissionGenerator implements FactionMissionGenerator {
                     regionX, regionZ,
                     subX, subZ,
                     faction,
-                    baseType,
+                    baseTier,
                     clampedRes,
                     biomeCategory,
                     subSeed,

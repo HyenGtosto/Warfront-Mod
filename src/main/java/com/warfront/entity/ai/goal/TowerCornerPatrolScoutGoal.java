@@ -293,7 +293,7 @@ public class TowerCornerPatrolScoutGoal extends Goal {
 
         boolean canCallReinforcements = scout.level() instanceof ServerLevel sl
                 && RegionData.get(sl).subRegionAt(rx, rz, sx, sz).owner() == Faction.PILLAGER_CONQUERORS
-                && !RegionScoutManager.isReinforcementOnCooldown(scout.level().getGameTime(), rx, rz, sx, sz);
+                && !RegionScoutManager.isReinforcementOnCooldown(sl, scout.level().getGameTime(), rx, rz, sx, sz);
 
         if (!canCallReinforcements) {
             scout.getNavigation().stop();

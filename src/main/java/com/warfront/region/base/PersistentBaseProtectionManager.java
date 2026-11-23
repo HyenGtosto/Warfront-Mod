@@ -73,8 +73,8 @@ public final class PersistentBaseProtectionManager {
         }
 
         RegionData.RegionState state = regions.getSavedRegionState(rx, rz);
-        com.warfront.region.BaseType baseType = (state != null) ? state.baseType() : com.warfront.region.BaseType.OUTPOST;
-        int occupiedMask = com.warfront.mission.MissionProfile.getOccupiedBaseSubRegionsMask(rx, rz, baseType, anchor);
+        com.warfront.region.BaseTier baseTier = (state != null) ? state.baseTier() : com.warfront.region.BaseTier.BASE_TIER_1;
+        int occupiedMask = com.warfront.mission.MissionProfile.getOccupiedBaseSubRegionsMask(rx, rz, baseTier, anchor);
         if (occupiedMask == 0) {
             return false;
         }
@@ -127,14 +127,14 @@ public final class PersistentBaseProtectionManager {
             int rx = reg.x();
             int rz = reg.z();
 
-            if (reg.baseType() == com.warfront.region.BaseType.NONE || !reg.basePlaced()) {
+            if (reg.baseTier() == com.warfront.region.BaseTier.BASE_TIER_0 || !reg.basePlaced()) {
                 continue;
             }
 
             BlockPos anchor = reg.baseAnchor();
             if (anchor == null) {
                 anchor = com.warfront.region.generator.ProceduralRegionGenerator.getInstance()
-                        .findPhysicalBaseAnchor(level, level.getSeed(), rx, rz, reg.baseType())
+                        .findPhysicalBaseAnchor(level, level.getSeed(), rx, rz, reg.baseTier())
                         .orElse(null);
             }
             if (anchor == null) {
@@ -166,7 +166,7 @@ public final class PersistentBaseProtectionManager {
 
             // For AI-owned regions:
             if (reg.owner().isAI()) {
-                com.warfront.region.base.garrison.BaseGarrisonManager.ensureGarrisonSpawned(level, rx, rz, reg.baseType(), reg.owner(), anchor);
+                com.warfront.region.base.garrison.BaseGarrisonManager.ensureGarrisonSpawned(level, rx, rz, reg.baseTier(), reg.owner(), anchor);
 
                 // Scenario 2 & Scenario 3: If base is actively at war, skip both decay and repair
                 if (isBaseAtWar(level, rx, rz, anchor, regions)) {
@@ -190,7 +190,7 @@ public final class PersistentBaseProtectionManager {
         com.warfront.region.Faction owner = (reg != null && reg.owner() != null && reg.owner().isAI())
                 ? reg.owner()
                 : com.warfront.region.Faction.PILLAGER_CONQUERORS;
-        BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(owner, reg.baseType());
+        BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(owner, reg.baseTier());
         Map<BlockPos, BlockState> blueprint = (generator != null) ? generator.getPristineBlocks(level, anchor) : Map.of();
 
         List<BlockPos> remainingBlocks = new ArrayList<>();
@@ -275,10 +275,10 @@ public final class PersistentBaseProtectionManager {
 
     /**
      * Synchronously removes an existing placed Outpost structure and its stepped foundations
-     * when the region upgrades from BaseType.OUTPOST to BaseType.HEADQUARTERS.
+     * when the region upgrades from BaseTier.BASE_TIER_1 to BaseTier.BASE_TIER_2.
      * Clears container inventories prior to block removal and backfills foundations flush to natural ground.
      */
-    public static void instantDemolishOutpostForUpgrade(ServerLevel level, int rx, int rz, com.warfront.region.Faction owner, BlockPos anchor) {
+    public static void instantDemolishBaseTier1ForUpgrade(ServerLevel level, int rx, int rz, com.warfront.region.Faction owner, BlockPos anchor) {
         invalidateBaseCache(rx, rz);
         if (level == null) return;
 
@@ -288,7 +288,7 @@ public final class PersistentBaseProtectionManager {
         com.warfront.region.Faction effectiveOwner = (owner != null && owner.isAI())
                 ? owner
                 : com.warfront.region.Faction.PILLAGER_CONQUERORS;
-        BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(effectiveOwner, com.warfront.region.BaseType.OUTPOST);
+        BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(effectiveOwner, com.warfront.region.BaseTier.BASE_TIER_1);
         Map<BlockPos, BlockState> blueprint = (generator != null) ? generator.getPristineBlocks(level, anchor) : Map.of();
 
         List<BlockPos> blocksToClear = new ArrayList<>();
@@ -374,16 +374,17 @@ public final class PersistentBaseProtectionManager {
         }
 
         RegionData.RegionState state = new RegionData.RegionState(
-                reg.owner(), reg.stability(), reg.resistance(), reg.baseType(), reg.clusterId(), anchor, reg.basePlaced());
+                reg.owner(), reg.stability(), reg.resistance(), reg.baseTier(), reg.clusterId(), anchor, reg.basePlaced());
 
-        if (reg.baseType() == com.warfront.region.BaseType.HEADQUARTERS) {
+        if (reg.owner() == com.warfront.region.Faction.PILLAGER_CONQUERORS
+                && reg.baseTier() == com.warfront.region.BaseTier.BASE_TIER_2) {
             com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor);
         }
 
         Map<BlockPos, BlockState> blueprint = getOrComputePristineBlocks(level, rx, rz, state);
         if (blueprint.isEmpty()) {
-            Warfront.LOGGER.warn("[Warfront] evaluateAndRepairBase: Blueprint is empty for Region ({}, {}) with baseType {} and anchor {}. Skipping repair.",
-                    rx, rz, state.baseType(), anchor);
+            Warfront.LOGGER.warn("[Warfront] evaluateAndRepairBase: Blueprint is empty for Region ({}, {}) with baseTier {} and anchor {}. Skipping repair.",
+                    rx, rz, state.baseTier(), anchor);
             return;
         }
 
@@ -468,14 +469,16 @@ public final class PersistentBaseProtectionManager {
                         anchor, rx, rz, (int)(integrity * 100), repaired);
             }
             if (repaired >= damagedEntries.size() && allChunksLoaded && !anySubregionAtWar) {
-                if (reg.baseType() == com.warfront.region.BaseType.HEADQUARTERS) {
+                if (reg.owner() == com.warfront.region.Faction.PILLAGER_CONQUERORS
+                        && reg.baseTier() == com.warfront.region.BaseTier.BASE_TIER_2) {
                     com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor)
                             .resetBreachesAndRepairClosedGates(level);
                 }
                 PRISTINE_PLACED_BASES.add(regKey);
             }
         } else if (allChunksLoaded && !anySubregionAtWar) {
-            if (reg.baseType() == com.warfront.region.BaseType.HEADQUARTERS) {
+            if (reg.owner() == com.warfront.region.Faction.PILLAGER_CONQUERORS
+                    && reg.baseTier() == com.warfront.region.BaseTier.BASE_TIER_2) {
                 com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor)
                         .resetBreachesAndRepairClosedGates(level);
             }
@@ -494,12 +497,14 @@ public final class PersistentBaseProtectionManager {
 
         Map<BlockPos, BlockState> blueprint = getOrComputePristineBlocks(level, rx, rz, state);
         if (blueprint == null || blueprint.isEmpty()) {
-            Warfront.LOGGER.warn("[Warfront] instantRepairBase: Blueprint is empty for Region ({}, {}) with baseType {} and anchor {}.",
-                    rx, rz, state != null ? state.baseType() : "null", anchor);
+            Warfront.LOGGER.warn("[Warfront] instantRepairBase: Blueprint is empty for Region ({}, {}) with baseTier {} and anchor {}.",
+                    rx, rz, state != null ? state.baseTier() : "null", anchor);
             return 0;
         }
 
-        if (state != null && state.baseType() == com.warfront.region.BaseType.HEADQUARTERS) {
+        if (state != null
+                && state.owner() == com.warfront.region.Faction.PILLAGER_CONQUERORS
+                && state.baseTier() == com.warfront.region.BaseTier.BASE_TIER_2) {
             com.warfront.region.base.hq.HQGatePortcullisController.getOrCreate(level, anchor)
                     .resetBreachesAndRepairClosedGates(level);
         }
@@ -562,7 +567,7 @@ public final class PersistentBaseProtectionManager {
         if (cached != null && !cached.isEmpty()) {
             return cached;
         }
-        BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(state.owner(), state.baseType());
+        BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(state.owner(), state.baseTier());
         if (generator != null && state.baseAnchor() != null) {
             Map<BlockPos, BlockState> computed = generator.getPristineBlocks(level, state.baseAnchor());
             if (computed != null && !computed.isEmpty()) {

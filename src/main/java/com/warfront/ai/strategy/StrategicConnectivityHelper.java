@@ -1,6 +1,6 @@
 package com.warfront.ai.strategy;
 
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import net.minecraft.server.level.ServerLevel;
@@ -62,7 +62,7 @@ public final class StrategicConnectivityHelper {
             RegionData.RegionState reg = getRawOrSavedRegionState(regions, rx, rz);
 
             if (reg.owner() == faction && (targetClusterId == 0L || reg.clusterId() == targetClusterId)) {
-                if (foundHQ.isEmpty() && (reg.baseType() == BaseType.HEADQUARTERS || reg.baseType() == BaseType.MEGA_BASE)) {
+                if (foundHQ.isEmpty() && (reg.baseTier() == BaseTier.BASE_TIER_2 || reg.baseTier() == BaseTier.BASE_TIER_3)) {
                     foundHQ = Optional.of(new HQPos(rx, rz));
                 }
 

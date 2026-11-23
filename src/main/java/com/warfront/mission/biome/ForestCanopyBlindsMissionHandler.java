@@ -1,6 +1,5 @@
 package com.warfront.mission.biome;
 
-import com.warfront.block.WarfrontBlocks;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
@@ -9,32 +8,35 @@ import com.warfront.mission.site.ForestMissionStructures;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
-import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
-import com.warfront.spawn.MissionEntityTracker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobSpawnType;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.event.EventHooks;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Objective handler for FOREST_CANOPY_BLINDS (Hard).
+ * Objective handler for FOREST_CANOPY_BLINDS (Forest Sniping Blinds - Hard).
+ * Places 3 independent tall wooden sniping towers (7x22x7) across the subregion
+ * and stations 3 Pillager Riflemen atop each tower platform (9 Riflemen total).
+ * Primary objective: Eliminate all 9 Pillager Riflemen (0/9).
  */
 public final class ForestCanopyBlindsMissionHandler implements MissionObjectiveHandler {
 
     private static final ForestCanopyBlindsMissionHandler INSTANCE = new ForestCanopyBlindsMissionHandler();
+    private static final int TOTAL_TOWER_RIFLEMEN = 9;
+    private static final double TOWER_SNIPER_FOLLOW_RANGE = 64.0D;
 
     private ForestCanopyBlindsMissionHandler() {}
 
@@ -53,50 +55,101 @@ public final class ForestCanopyBlindsMissionHandler implements MissionObjectiveH
         if (progress == null || progress.isCompleted()) return;
 
         UUID instanceId = progress.missionInstanceId();
-        if (progress.temporaryStructuresBuilt()) return;
+        boolean isFirstBuild = !progress.temporaryStructuresBuilt();
+        boolean needsRetryRebuild = progress.temporaryStructuresBuilt() && progress.phaseIndex() == 0;
 
-        long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-        BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed);
-        if (anchor == null) return;
+        if (!isFirstBuild && !needsRetryRebuild) {
+            rehydrateTowerSnipers(level, progress);
+            return;
+        }
 
-        progress.setMissionSiteAnchor(anchor);
-        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
-        MissionTemplatePlacer.GenericStructureResult result = ForestMissionStructures.buildForestCanopyBlinds(level, anchor, snapshot);
+        if (isFirstBuild) {
+            long siteSeed = level.getSeed()
+                    ^ ((long) regionX * 187236128L)
+                    ^ ((long) regionZ * 492817231L)
+                    ^ ((long) subX * 8191L)
+                    ^ (subZ * 381721L);
+            List<BlockPos> towerSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
+                    level, regionX, regionZ, subX, subZ, siteSeed, 3, 7, 7, 16, 36
+            );
+            if (towerSpots == null || towerSpots.isEmpty()) return;
 
-        spawnSquad(level, instanceId, regionX, regionZ, subX, subZ, progress, anchor, 3, 3, 0, 0, 1);
-        progress.setTargetProgress(1);
+            MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
+            ForestMissionStructures.ForestCanopyBlindsResult res = ForestMissionStructures.buildForestCanopyBlindsDetailed(level, towerSpots, snapshot);
+            progress.setMissionSiteAnchor(res.anchor());
 
-        progress.trackedBlockPositions().addAll(result.targetPositions());
-        progress.setTemporaryStructuresBuilt(true);
+            progress.structureBlockPositions().clear();
+            progress.structureBlockPositions().addAll(res.allStructureBlocks());
+            progress.trackedBlockPositions().clear();
+            progress.setTemporaryStructuresBuilt(true);
+
+            spawnTowerRiflemen(level, instanceId, regionX, regionZ, subX, subZ, progress, res.riflemanSpawnPositions());
+        } else {
+            // Player retreated and re-entered: rebuild any damaged tower blocks and reset full 9-Rifleman garrison
+            ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
+            long siteSeed = level.getSeed()
+                    ^ ((long) regionX * 187236128L)
+                    ^ ((long) regionZ * 492817231L)
+                    ^ ((long) subX * 8191L)
+                    ^ (subZ * 381721L);
+            List<BlockPos> towerSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
+                    level, regionX, regionZ, subX, subZ, siteSeed, 3, 7, 7, 16, 36
+            );
+            if (towerSpots != null && !towerSpots.isEmpty()) {
+                ForestMissionStructures.ForestCanopyBlindsResult res = ForestMissionStructures.buildForestCanopyBlindsDetailed(level, towerSpots, null);
+                progress.setMissionSiteAnchor(res.anchor());
+                progress.structureBlockPositions().clear();
+                progress.structureBlockPositions().addAll(res.allStructureBlocks());
+                spawnTowerRiflemen(level, instanceId, regionX, regionZ, subX, subZ, progress, res.riflemanSpawnPositions());
+            }
+        }
+
+        int targetCount = progress.trackedEntityUuids().isEmpty() ? TOTAL_TOWER_RIFLEMEN : progress.trackedEntityUuids().size();
+        progress.setTargetProgress(targetCount);
+        progress.setCurrentProgress(0);
+        progress.setSecondaryTargetProgress(0);
+        progress.setSecondaryCurrentProgress(0);
+        progress.setPhaseIndex(1);
+
         RegionData regions = RegionData.get(level);
         if (regions != null) regions.setDirty();
         ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
     }
 
-    private void spawnSquad(ServerLevel level, UUID instanceId, int rx, int rz, int sx, int sz,
-                            ActiveSubRegionProgress progress, BlockPos anchor,
-                            int marksmen, int warriors, int ironclads, int commanders, int elites) {
-        for (int i = 0; i < marksmen; i++) spawnMob(level, ModEntities.PILLAGER_MARKSMAN.get().create(level), instanceId, rx, rz, sx, sz, progress, anchor);
-        for (int i = 0; i < warriors; i++) spawnMob(level, ModEntities.PILLAGER_WARRIOR.get().create(level), instanceId, rx, rz, sx, sz, progress, anchor);
-        for (int i = 0; i < ironclads; i++) spawnMob(level, ModEntities.PILLAGER_IRONCLAD.get().create(level), instanceId, rx, rz, sx, sz, progress, anchor);
-        for (int i = 0; i < commanders; i++) spawnMob(level, ModEntities.PILLAGER_COMMANDER.get().create(level), instanceId, rx, rz, sx, sz, progress, anchor);
-        for (int i = 0; i < elites; i++) spawnMob(level, ModEntities.PILLAGER_ELITE.get().create(level), instanceId, rx, rz, sx, sz, progress, anchor);
+    private void spawnTowerRiflemen(
+            ServerLevel level,
+            UUID instanceId,
+            int rx, int rz,
+            int sx, int sz,
+            ActiveSubRegionProgress progress,
+            List<BlockPos> spawnPositions
+    ) {
+        progress.trackedEntityUuids().clear();
+        for (BlockPos pos : spawnPositions) {
+            Mob rifleman = ModEntities.PILLAGER_RIFLEMAN.get().create(level);
+            if (rifleman != null && BiomeMissionSiteHelper.placeMissionMobAtExactPos(
+                    level, rifleman, instanceId, rx, rz, sx, sz, progress, pos)) {
+                configureTowerSniper(rifleman);
+            }
+        }
     }
 
-    private void spawnMob(ServerLevel level, Mob mob, UUID instanceId, int rx, int rz, int sx, int sz,
-                          ActiveSubRegionProgress progress, BlockPos anchor) {
-        if (mob == null) return;
-        mob.moveTo(anchor.getX() + 0.5D + (level.random.nextDouble() - 0.5D) * 4.0D,
-                anchor.getY() + 1.0D,
-                anchor.getZ() + 0.5D + (level.random.nextDouble() - 0.5D) * 4.0D,
-                level.random.nextFloat() * 360.0F, 0.0F);
-        EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(anchor), MobSpawnType.EVENT, null);
-        if (level.addFreshEntity(mob)) {
-            mob.addTag("warfront_mission");
-            mob.getPersistentData().putBoolean("isMissionMob", true);
-            mob.getPersistentData().putUUID("missionInstanceId", instanceId);
-            MissionEntityTracker.registerMissionMob(mob, instanceId, rx, rz, sx, sz, progress.targetFaction());
-            progress.trackedEntityUuids().add(mob.getUUID());
+    private void configureTowerSniper(Mob rifleman) {
+        rifleman.addTag("warfront_tower_sniper");
+        rifleman.getPersistentData().putBoolean("warfront_stationary_sniper", true);
+        BiomeMissionSiteHelper.stripWanderGoals(rifleman);
+        AttributeInstance followAttr = rifleman.getAttribute(Attributes.FOLLOW_RANGE);
+        if (followAttr != null && followAttr.getBaseValue() < TOWER_SNIPER_FOLLOW_RANGE) {
+            followAttr.setBaseValue(TOWER_SNIPER_FOLLOW_RANGE);
+        }
+    }
+
+    private void rehydrateTowerSnipers(ServerLevel level, ActiveSubRegionProgress progress) {
+        for (UUID uuid : progress.trackedEntityUuids()) {
+            Entity entity = level.getEntity(uuid);
+            if (entity instanceof Mob mob && mob.isAlive()) {
+                configureTowerSniper(mob);
+            }
         }
     }
 
@@ -110,10 +163,25 @@ public final class ForestCanopyBlindsMissionHandler implements MissionObjectiveH
             String mobRoleName,
             Mob mob
     ) {
-        if (progress == null || progress.isCompleted()) return false;
-        if (mob != null && progress.trackedEntityUuids().remove(mob.getUUID())) {
+        if (progress == null || progress.isCompleted() || mob == null) return false;
+
+        if (progress.trackedEntityUuids().remove(mob.getUUID())) {
+            progress.incrementProgress();
+            level.playSound(null, mob.blockPosition(), SoundEvents.CROSSBOW_HIT, SoundSource.HOSTILE, 1.0F, 0.9F);
+            level.sendParticles(ParticleTypes.CRIT, mob.getX(), mob.getY() + 1.0D, mob.getZ(), 10, 0.25D, 0.25D, 0.25D, 0.05D);
+
             RegionData regions = RegionData.get(level);
             if (regions != null) regions.setDirty();
+
+            if (progress.currentProgress() >= progress.targetProgress() || progress.trackedEntityUuids().isEmpty()) {
+                ActiveCampaignMissionManager.notifyAttackingPlayers(
+                        level, regionX, regionZ,
+                        Component.translatable("chat.warfront.mission.canopy_blinds_neutralized")
+                );
+                ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
+            } else {
+                ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
+            }
             return true;
         }
         return false;
@@ -129,36 +197,7 @@ public final class ForestCanopyBlindsMissionHandler implements MissionObjectiveH
             BlockState state,
             ServerPlayer player
     ) {
-        if (progress == null || progress.isCompleted()) return false;
-
-        if (progress.trackedBlockPositions().remove(pos)) {
-            level.playSound(null, pos, SoundEvents.ANVIL_DESTROY, SoundSource.BLOCKS, 1.2F, 1.1F);
-            level.sendParticles(ParticleTypes.EXPLOSION, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 3, 0.2D, 0.2D, 0.2D, 0.05D);
-
-            progress.incrementProgress();
-            RegionData regions = RegionData.get(level);
-            if (regions != null) regions.setDirty();
-
-            if (progress.currentProgress() >= progress.targetProgress() || progress.trackedBlockPositions().isEmpty()) {
-                dropRewards(level, progress.missionSiteAnchor());
-                ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
-            } else {
-                ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
-            }
-            return true;
-        }
         return false;
-    }
-
-    private void dropRewards(ServerLevel level, BlockPos anchor) {
-        if (anchor == null) return;
-        double x = anchor.getX() + 0.5D;
-        double y = anchor.getY() + 1.2D;
-        double z = anchor.getZ() + 0.5D;
-
-        level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.CURED_SIEGE_TIMBER.get(), 8)));
-        level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.GIANT_BOLT_BUNDLE.get(), 4)));
-        level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.REINFORCED_REDOUBT_PLATE.get())));
     }
 
     @Override
@@ -168,11 +207,7 @@ public final class ForestCanopyBlindsMissionHandler implements MissionObjectiveH
             int subX, int subZ,
             ActiveSubRegionProgress progress
     ) {
-        for (UUID uuid : progress.trackedEntityUuids()) {
-            Entity ent = level.getEntity(uuid);
-            if (ent != null && ent.isAlive()) ent.discard();
-            MissionEntityTracker.unregisterMissionMob(uuid);
-        }
-        progress.trackedEntityUuids().clear();
+        ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
+        progress.setPhaseIndex(0);
     }
 }

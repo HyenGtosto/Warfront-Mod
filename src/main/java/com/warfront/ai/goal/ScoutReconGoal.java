@@ -223,7 +223,7 @@ public class ScoutReconGoal extends Goal {
 
         boolean canCallReinforcements = this.scout.level() instanceof ServerLevel sl
                 && RegionData.get(sl).subRegionAt(rx, rz, sx, sz).owner() == Faction.PILLAGER_CONQUERORS
-                && !RegionScoutManager.isReinforcementOnCooldown(this.scout.level().getGameTime(), rx, rz, sx, sz);
+                && !RegionScoutManager.isReinforcementOnCooldown(sl, this.scout.level().getGameTime(), rx, rz, sx, sz);
 
         // If outside Pillager territory or reinforcement call is on cooldown in this subregion, bypass horn alarm and engage directly
         if (!canCallReinforcements) {

@@ -1,7 +1,7 @@
 package com.warfront.region.base;
 
 import com.warfront.Warfront;
-import com.warfront.region.BaseType;
+import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.generator.ProceduralRegionGenerator;
@@ -64,8 +64,8 @@ public final class BasePlacementManager {
                     int rz = playerRZ + drz;
                     if (evaluateUpgrades && (drx != 0 || drz != 0)) {
                         RegionData.RegionState saved = regions.getSavedRegionState(rx, rz);
-                        if (saved != null && saved.baseType() == BaseType.OUTPOST) {
-                            if (regions.tryUpgradeOutpostToHeadquarters(level, rx, rz)) {
+                        if (saved != null && saved.baseTier() == BaseTier.BASE_TIER_1) {
+                            if (regions.tryUpgradeBaseTier1ToTier2(level, rx, rz)) {
                                 com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(level);
                             }
                         }
@@ -100,12 +100,12 @@ public final class BasePlacementManager {
         }
 
         Faction owner = state.owner();
-        if (owner != Faction.PILLAGER_CONQUERORS && owner != Faction.ZOMBIE_HORDE) {
+        if (owner != Faction.PILLAGER_CONQUERORS && owner != Faction.UNDEAD_HORDE) {
             return false;
         }
 
-        BaseType baseType = state.baseType();
-        if (baseType == BaseType.NONE) {
+        BaseTier baseTier = state.baseTier();
+        if (baseTier == BaseTier.BASE_TIER_0) {
             return false;
         }
 
@@ -117,7 +117,7 @@ public final class BasePlacementManager {
         BlockPos anchor = state.baseAnchor();
         if (anchor == null) {
             anchor = ProceduralRegionGenerator.getInstance()
-                    .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, baseType)
+                    .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, baseTier)
                     .orElse(null);
         }
 
@@ -145,12 +145,12 @@ public final class BasePlacementManager {
             }
         }
 
-        BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(owner, baseType);
+        BaseBuildingGenerator generator = BaseBuildingRegistry.getGenerator(owner, baseTier);
         if (generator == null) {
             return false;
         }
 
-        int perimeterMargin = (baseType == BaseType.HEADQUARTERS) ? 8 : 0;
+        int perimeterMargin = generator.getPerimeterMargin();
         int halfX = generator.getSizeX() / 2 + perimeterMargin;
         int halfZ = generator.getSizeZ() / 2 + perimeterMargin;
         int minChunkX = (anchor.getX() - halfX) >> 4;
@@ -170,9 +170,9 @@ public final class BasePlacementManager {
 
         // 5b. If placing a saved HEADQUARTERS upgraded from a placed OUTPOST while chunks were unloaded,
         // ensure any residual Outpost structure at the deterministic Outpost anchor is cleaned up first.
-        if (baseType == BaseType.HEADQUARTERS && state.pendingOutpostCleanup()) {
+        if (baseTier == BaseTier.BASE_TIER_2 && state.pendingTierUpgradeCleanup()) {
             BlockPos oldOutpostAnchor = ProceduralRegionGenerator.getInstance()
-                    .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, BaseType.OUTPOST)
+                    .findPhysicalBaseAnchor(level, level.getSeed(), regionX, regionZ, BaseTier.BASE_TIER_1)
                     .orElse(null);
             if (oldOutpostAnchor != null) {
                 int oMinCX = (oldOutpostAnchor.getX() - 15) >> 4;
@@ -189,13 +189,13 @@ public final class BasePlacementManager {
                 }
                 int oSurfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, oldOutpostAnchor.getX(), oldOutpostAnchor.getZ());
                 // Check both the procedural anchor Y and the loaded ground Y around the Outpost center
-                PersistentBaseProtectionManager.instantDemolishOutpostForUpgrade(level, regionX, regionZ, owner, oldOutpostAnchor);
+                PersistentBaseProtectionManager.instantDemolishBaseTier1ForUpgrade(level, regionX, regionZ, owner, oldOutpostAnchor);
                 if (oSurfaceY != oldOutpostAnchor.getY() && oSurfaceY > level.getMinBuildHeight()) {
                     for (int dy = -25; dy <= 2; dy++) {
                         BlockPos candidateAnchor = new BlockPos(oldOutpostAnchor.getX(), oSurfaceY + dy, oldOutpostAnchor.getZ());
                         if (level.getBlockState(candidateAnchor.below()).is(net.minecraft.world.level.block.Blocks.COBBLESTONE)
                                 || level.getBlockState(candidateAnchor).is(net.minecraft.world.level.block.Blocks.STONE_BRICKS)) {
-                            PersistentBaseProtectionManager.instantDemolishOutpostForUpgrade(level, regionX, regionZ, owner, candidateAnchor);
+                            PersistentBaseProtectionManager.instantDemolishBaseTier1ForUpgrade(level, regionX, regionZ, owner, candidateAnchor);
                             break;
                         }
                     }
@@ -229,7 +229,7 @@ public final class BasePlacementManager {
                 regionX,
                 regionZ,
                 owner,
-                baseType,
+                baseTier,
                 anchor,
                 level.getSeed()
         );
@@ -238,8 +238,8 @@ public final class BasePlacementManager {
         if (placed) {
             regions.markBasePlaced(regionX, regionZ, anchor);
             Warfront.LOGGER.info("[Warfront] Placed persistent base ({}) for {} at {} in region ({}, {})",
-                    baseType, owner.displayName().getString(), anchor, regionX, regionZ);
-            com.warfront.region.base.garrison.BaseGarrisonManager.ensureGarrisonSpawned(level, regionX, regionZ, baseType, owner, anchor);
+                    baseTier, owner.displayName().getString(), anchor, regionX, regionZ);
+            com.warfront.region.base.garrison.BaseGarrisonManager.ensureGarrisonSpawned(level, regionX, regionZ, baseTier, owner, anchor);
             return true;
         }
 

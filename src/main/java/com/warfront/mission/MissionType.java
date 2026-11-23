@@ -87,8 +87,11 @@ public enum MissionType {
     /** Mountain Ridge Battery: High-altitude mortar pit shelling valleys. */
     MOUNTAIN_RIDGE_BATTERY(ObjectiveType.DESTROY_OBJECTIVES),
 
-    /** Canopy Sniping Blinds: Woodland camp with elevated tree blinds and snipers. */
-    FOREST_CANOPY_BLINDS(ObjectiveType.DESTROY_STRUCTURE),
+    /** Forest Sniping Blinds: Woodland sniping towers with elevated riflemen. */
+    FOREST_CANOPY_BLINDS(ObjectiveType.ELIMINATE_TARGETS),
+
+    /** Forest Underground Bunker: Subterranean concrete bunker beneath a grass mound with Commander and munitions storage. */
+    FOREST_UNDERGROUND_BUNKER(ObjectiveType.MULTI_OBJECTIVE),
 
     /** Mangrove Stilt Redoubt: Elevated swamp stilt outpost over murky water. */
     SWAMP_STILT_REDOUBT(ObjectiveType.DESTROY_STRUCTURE),
@@ -228,7 +231,7 @@ public enum MissionType {
         return switch (this) {
             case STRONGPOINT_ASSAULT, OFFICER_HUNT, ARTILLERY_BATTERY, CUT_THE_SUPPLY_LINE, WAR_HORN_RELAY,
                  MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY,
-                 FOREST_CANOPY_BLINDS,
+                 FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER,
                  SWAMP_STILT_REDOUBT, SWAMP_IRONCLAD_HOLD,
                  BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT,
                  PLAINS_TRENCH_REDOUBT,
@@ -250,7 +253,7 @@ public enum MissionType {
     /**
      * Checks if this mission belongs to the Mega Base citadel complex.
      */
-    public boolean isMegaBase() {
+    public boolean isBaseTier3() {
         return switch (this) {
             case COMMAND_BUNKER, BREAK_THE_WAR_ROOM, MUNITIONS_DEPOT,
                  BREAK_THE_GATES, SILENCE_THE_GUNS, SEVER_COMMUNICATIONS -> true;

@@ -245,8 +245,8 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
 
                 if (isVisited) {
                     boolean hasArmy = regions.hasArmyAt(rx, rz);
-                    if (state.baseType() != com.warfront.region.BaseType.NONE || hasArmy) {
-                        markers.add(new RegionMapPayload.RegionMarkerData(rx, rz, state.owner().id(), state.baseType().id(), hasArmy));
+                    if (state.baseTier() != com.warfront.region.BaseTier.BASE_TIER_0 || hasArmy) {
+                        markers.add(new RegionMapPayload.RegionMarkerData(rx, rz, state.owner().id(), state.baseTier().id(), hasArmy));
                     }
                     int startCx = Math.max(originChunkX, rx * 8);
                     int endCx = Math.min(originChunkX + diameter - 1, rx * 8 + 7);
