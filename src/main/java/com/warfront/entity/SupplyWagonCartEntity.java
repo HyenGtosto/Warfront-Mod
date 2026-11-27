@@ -7,6 +7,8 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -163,6 +165,19 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
     public int getOriginRegionZ() { return originRegionZ; }
     public int getOriginSubX() { return originSubX; }
     public int getOriginSubZ() { return originSubZ; }
+
+    @Override
+    public boolean isInWall() {
+        return false;
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        if (source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING)) {
+            return true;
+        }
+        return super.isInvulnerableTo(source);
+    }
 
     @Override
     public boolean isPushable() {

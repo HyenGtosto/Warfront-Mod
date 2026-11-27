@@ -76,6 +76,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
     private static final RawAnimation RUN = RawAnimation.begin().thenLoop("run");
+    private static final RawAnimation COMBAT_STANCE = RawAnimation.begin().thenLoop("combat_stance");
     private static final RawAnimation IDLE_TO_AIM = RawAnimation.begin().thenPlayAndHold("idle_to_aim");
     private static final RawAnimation AIMING = RawAnimation.begin().thenLoop("aiming");
     private static final RawAnimation SHOOT = RawAnimation.begin().thenPlayAndHold("shoot");
@@ -101,12 +102,19 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                 .add(Attributes.FOLLOW_RANGE, 28.0D);
     }
 
+    private static boolean isStationaryCombatState(byte state) {
+        return state == STATE_IDLE_TO_AIM
+                || state == STATE_AIMING
+                || state == STATE_SHOOTING
+                || state == STATE_BAYONET_STAB;
+    }
+
     @Override
     protected BodyRotationControl createBodyControl() {
         return new BodyRotationControl(this) {
             @Override
             public void clientTick() {
-                if (getCombatState() != STATE_IDLE) {
+                if (isStationaryCombatState(getCombatState())) {
                     yBodyRot = getYRot();
                     yHeadRot = getYRot();
                 } else {
@@ -179,6 +187,21 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     }
 
     @Override
+    public void aiStep() {
+        super.aiStep();
+        if (!this.level().isClientSide) {
+            LivingEntity target = this.getTarget();
+            boolean hasTarget = target != null && target.isAlive();
+            this.setAggressive(hasTarget);
+            byte combatState = getCombatState();
+            boolean retreating = hasTarget
+                    && (combatState == STATE_BOLT_CYCLE || combatState == STATE_RELOADING || combatState == STATE_AIM_TO_IDLE)
+                    && this.distanceToSqr(target) < 144.0D;
+            this.setSprinting(hasTarget && (combatState == STATE_IDLE || retreating) && (this.getDeltaMovement().horizontalDistanceSqr() > 0.005D));
+        }
+    }
+
+    @Override
     protected void registerGoals() {
         super.registerGoals();
         this.goalSelector.addGoal(0, new FloatGoal(this));
@@ -227,7 +250,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
      * Line of Fire Safety: checks if another allied Rifleman or Pillager is in direct line of fire.
      */
     public boolean isRiflemanInLineOfSight(LivingEntity target) {
-        if (target == null || !target.isAlive()) return false;
+        if (target == null || !target.isAlive() || isUnderOffensiveOrder()) return false;
 
         Vec3 start = this.getEyePosition();
         Vec3 end = new Vec3(target.getX(), target.getY(0.5D), target.getZ());
@@ -264,8 +287,9 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     }
 
     private PlayState movementPredicate(AnimationState<PillagerRiflemanEntity> state) {
-        // Cede bone control completely during combat actions (Aiming, Shooting, Bolt, Reload, Bayonet)
-        if (getCombatState() != STATE_IDLE) {
+        byte combatState = getCombatState();
+        // Cede bone control completely during stationary full-body combat actions
+        if (isStationaryCombatState(combatState)) {
             return PlayState.STOP;
         }
 
@@ -277,26 +301,32 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                 || (this.getX() != this.xo || this.getZ() != this.zo);
 
         if (isMoving) {
-            if ((this.isAggressive() && getCombatState() == STATE_IDLE) || (this.getTarget() != null && this.getTarget().isAlive() && getCombatState() == STATE_IDLE)) {
+            if (this.isSprinting()
+                    || (this.isAggressive() && combatState == STATE_IDLE)
+                    || (this.getTarget() != null && this.getTarget().isAlive() && combatState == STATE_IDLE)) {
                 return state.setAndContinue(RUN);
             }
             return state.setAndContinue(WALK);
+        }
+
+        if (combatState == STATE_BOLT_CYCLE || combatState == STATE_RELOADING) {
+            return state.setAndContinue(COMBAT_STANCE);
         }
         return state.setAndContinue(IDLE);
     }
 
     private PlayState attackPredicate(AnimationState<PillagerRiflemanEntity> state) {
         byte s = getCombatState();
-
+        if (s != this.lastCombatState) {
+            state.getController().forceAnimationReset();
+            this.lastCombatState = s;
+        }
+        state.getController().setAnimationSpeed(
+                ((s == STATE_RELOADING || s == STATE_BOLT_CYCLE) && isUnderOffensiveOrder()) ? (4.0D / 3.0D) : 1.0D
+        );
         if (s == STATE_IDLE) {
-            if (this.lastCombatState != STATE_IDLE) {
-                state.getController().forceAnimationReset();
-                this.lastCombatState = s;
-            }
             return PlayState.STOP;
         }
-
-        this.lastCombatState = s;
 
         return switch (s) {
             case STATE_IDLE_TO_AIM -> state.setAndContinue(IDLE_TO_AIM);
@@ -327,6 +357,13 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
      * bayonet close-quarters defense, and out-of-combat magazine top-offs.
      */
     static class RiflemanAttackGoal extends Goal {
+        private static final int BASE_BOLT_TICKS = 20;
+        private static final int FAST_BOLT_TICKS = 15;
+        private static final int BASE_RELOAD_TICKS = 120;
+        private static final int FAST_RELOAD_TICKS = 90;
+        private static final int[] BASE_BULLET_TICKS = {23, 43, 63, 83, 103};
+        private static final int[] FAST_BULLET_TICKS = {17, 32, 47, 62, 77};
+
         private final PillagerRiflemanEntity mob;
         private final double speedModifier;
         private final float attackRadius;
@@ -335,6 +372,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
         private int seeTime = 0;
         private int repositionCooldown = 0;
         private int outOfCombatTicks = 0;
+        private int reloadMilestonesTriggered = 0;
 
         public RiflemanAttackGoal(PillagerRiflemanEntity mob, double speedModifier, float attackRadius) {
             this.mob = mob;
@@ -426,6 +464,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                 // Out of combat reload
                 this.currentPhase = STATE_RELOADING;
                 this.attackPhaseTicks = 0;
+                this.reloadMilestonesTriggered = 0;
                 this.mob.setCombatState(STATE_RELOADING);
             }
             this.repositionCooldown = 0;
@@ -436,6 +475,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
             super.stop();
             this.seeTime = 0;
             this.currentPhase = STATE_IDLE;
+            this.reloadMilestonesTriggered = 0;
             this.mob.setCombatState(STATE_IDLE);
             this.mob.getNavigation().stop();
         }
@@ -509,6 +549,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                     if (this.mob.getAmmo() <= 0) {
                         this.currentPhase = STATE_RELOADING;
                         this.attackPhaseTicks = 0;
+                        this.reloadMilestonesTriggered = 0;
                         this.mob.setCombatState(STATE_RELOADING);
                         return;
                     }
@@ -546,43 +587,13 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                         } else {
                             // 5th round just fired: skip bolt cocking and start reload directly!
                             this.currentPhase = STATE_RELOADING;
+                            this.reloadMilestonesTriggered = 0;
                             this.mob.setCombatState(STATE_RELOADING);
                         }
                     }
                 }
-                case STATE_BOLT_CYCLE -> {
-                    this.mob.setCombatState(STATE_BOLT_CYCLE);
-                    // Cocking bolt audio feedback
-                    if (this.attackPhaseTicks == 4) {
-                        this.mob.playSound(SoundEvents.PILLAGER_AMBIENT, 0.4F, 1.8F);
-                    }
-                    // Bolt cycle duration: 1.0s = 20 ticks
-                    if (this.attackPhaseTicks >= 20) {
-                        this.currentPhase = STATE_AIMING;
-                        this.attackPhaseTicks = 0;
-                        this.mob.setCombatState(STATE_AIMING);
-                    }
-                }
-                case STATE_RELOADING -> {
-                    this.mob.setCombatState(STATE_RELOADING);
-                    // User directive: Increment bullet count at ticks 20, 35, 50, 65, 80
-                    if (this.attackPhaseTicks == 20
-                            || this.attackPhaseTicks == 35
-                            || this.attackPhaseTicks == 50
-                            || this.attackPhaseTicks == 65
-                            || this.attackPhaseTicks == 80) {
-                        this.mob.setAmmo(this.mob.getAmmo() + 1);
-                        this.mob.playSound(SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 0.8F, 1.3F);
-                    }
-
-                    // Reload duration: 4.5s = 90 ticks
-                    if (this.attackPhaseTicks >= 90) {
-                        this.mob.setAmmo(MAX_AMMO);
-                        this.attackPhaseTicks = 0;
-                        this.currentPhase = STATE_AIMING;
-                        this.mob.setCombatState(STATE_AIMING);
-                    }
-                }
+                case STATE_BOLT_CYCLE -> advanceBoltCycle(STATE_AIMING);
+                case STATE_RELOADING -> advanceReload(STATE_AIMING);
                 case STATE_BAYONET_STAB -> {
                     this.mob.setCombatState(STATE_BAYONET_STAB);
                     // Bayonet thrust damage frame: tick 7
@@ -610,32 +621,48 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
             }
         }
 
+        private void advanceBoltCycle(byte nextPhase) {
+            this.mob.setCombatState(STATE_BOLT_CYCLE);
+            boolean fast = this.mob.isUnderOffensiveOrder();
+            int soundTick = fast ? 3 : 4;
+            int boltDuration = fast ? FAST_BOLT_TICKS : BASE_BOLT_TICKS;
+            if (this.attackPhaseTicks == soundTick) {
+                this.mob.playSound(SoundEvents.PILLAGER_AMBIENT, 0.4F, 1.8F);
+            }
+            if (this.attackPhaseTicks >= boltDuration) {
+                this.currentPhase = nextPhase;
+                this.attackPhaseTicks = 0;
+                this.mob.setCombatState(nextPhase);
+            }
+        }
+
+        private void advanceReload(byte nextPhase) {
+            this.mob.setCombatState(STATE_RELOADING);
+            boolean fast = this.mob.isUnderOffensiveOrder();
+            int[] bulletTicks = fast ? FAST_BULLET_TICKS : BASE_BULLET_TICKS;
+            int reloadDuration = fast ? FAST_RELOAD_TICKS : BASE_RELOAD_TICKS;
+
+            while (this.reloadMilestonesTriggered < bulletTicks.length
+                    && this.attackPhaseTicks >= bulletTicks[this.reloadMilestonesTriggered]) {
+                this.reloadMilestonesTriggered++;
+                this.mob.setAmmo(this.mob.getAmmo() + 1);
+                this.mob.playSound(SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 0.8F, 1.3F);
+            }
+
+            if (this.attackPhaseTicks >= reloadDuration) {
+                this.mob.setAmmo(MAX_AMMO);
+                this.attackPhaseTicks = 0;
+                this.reloadMilestonesTriggered = 0;
+                this.currentPhase = nextPhase;
+                this.mob.setCombatState(nextPhase);
+            }
+        }
+
         private void handleTargetlessTick() {
             this.attackPhaseTicks++;
             switch (this.currentPhase) {
-                case STATE_BOLT_CYCLE -> {
-                    if (this.attackPhaseTicks >= 20) {
-                        this.currentPhase = STATE_AIM_TO_IDLE;
-                        this.attackPhaseTicks = 0;
-                        this.mob.setCombatState(STATE_AIM_TO_IDLE);
-                    }
-                }
-                case STATE_RELOADING -> {
-                    if (this.attackPhaseTicks == 20
-                            || this.attackPhaseTicks == 35
-                            || this.attackPhaseTicks == 50
-                            || this.attackPhaseTicks == 65
-                            || this.attackPhaseTicks == 80) {
-                        this.mob.setAmmo(this.mob.getAmmo() + 1);
-                        this.mob.playSound(SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 0.8F, 1.3F);
-                    }
-                    if (this.attackPhaseTicks >= 90) {
-                        this.mob.setAmmo(MAX_AMMO);
-                        this.currentPhase = STATE_AIM_TO_IDLE;
-                        this.attackPhaseTicks = 0;
-                        this.mob.setCombatState(STATE_AIM_TO_IDLE);
-                    }
-                }
+                case STATE_BOLT_CYCLE -> advanceBoltCycle(STATE_AIM_TO_IDLE);
+                case STATE_RELOADING -> advanceReload(STATE_AIM_TO_IDLE);
                 case STATE_AIMING, STATE_IDLE_TO_AIM -> {
                     this.currentPhase = STATE_AIM_TO_IDLE;
                     this.attackPhaseTicks = 0;
@@ -660,6 +687,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                     if (this.outOfCombatTicks >= 300 && this.mob.getAmmo() < MAX_AMMO) {
                         this.currentPhase = STATE_RELOADING;
                         this.attackPhaseTicks = 0;
+                        this.reloadMilestonesTriggered = 0;
                         this.mob.setCombatState(STATE_RELOADING);
                         this.outOfCombatTicks = 0;
                     }

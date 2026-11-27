@@ -98,6 +98,30 @@ public class PatrolSquad {
         this.bridgeBlacklistUntilGameTime = Math.max(this.bridgeBlacklistUntilGameTime, untilGameTime);
     }
 
+    /**
+     * Dynamically redirects a non-engaged, non-homing patrol squad toward a mission point of interest
+     * (such as the nearest active supply cache to the player).
+     */
+    public synchronized void redirectToWaypoint(ServerLevel level, BlockPos targetPos) {
+        if (retired || homingPlayerUuid != null || targetPos == null || level == null) {
+            return;
+        }
+        List<Mob> living = getLivingMembers(level);
+        if (living.isEmpty() || PatrolNavigationHelper.isAnyMemberAggroedOrInCombat(living)) {
+            return;
+        }
+        if (this.currentWaypoint != null && this.currentWaypoint.distSqr(targetPos) <= 36.0D) {
+            return;
+        }
+        BlockPos prev = this.currentWaypoint != null ? this.currentWaypoint : targetPos;
+        this.currentWaypoint = targetPos;
+        this.holdingGround = false;
+        this.holdTicksRemaining = 0;
+        this.arrivedMembers.clear();
+        this.lastCentroidRefreshGameTime = Long.MIN_VALUE;
+        resetWaypointReachTimer(prev);
+    }
+
     public synchronized void resetWaypointReachTimer(BlockPos fromPos) {
         this.waypointElapsedMarchTicks = 0L;
         this.waypointExpectedTicks = PatrolNavigationHelper.computeExpectedMarchTicks(fromPos, currentWaypoint);

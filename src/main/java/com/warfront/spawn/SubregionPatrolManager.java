@@ -816,4 +816,35 @@ public final class SubregionPatrolManager {
             mob.getNavigation().moveTo(player, 1.25D);
         }
     }
+
+    /**
+     * Redirects active non-engaged patrol squads in a subregion toward a dynamic mission target
+     * (optionally seeding 1 patrol squad immediately if none are currently active).
+     */
+    public static void redirectSubregionSquadsToTarget(
+            ServerLevel level,
+            int rx, int rz,
+            int sx, int sz,
+            BlockPos targetPos,
+            boolean ensureAtLeastOneSquad
+    ) {
+        if (level == null || targetPos == null) {
+            return;
+        }
+        long subKey = makeSubKey(rx, rz, sx, sz);
+        List<PatrolSquad> subSquads = getMutableSquadsForSubregion(level, subKey);
+
+        if (ensureAtLeastOneSquad && subSquads.isEmpty() && level.getDifficulty() != Difficulty.PEACEFUL) {
+            RegionData regions = RegionData.get(level);
+            PatrolSquad spawned = spawnPatrolSquad(level, regions, rx, rz, sx, sz, Faction.PILLAGER_CONQUERORS);
+            if (spawned != null) {
+                LAST_SPAWN_TIME.put(subKey, level.getGameTime());
+                subSquads = getMutableSquadsForSubregion(level, subKey);
+            }
+        }
+
+        for (PatrolSquad squad : subSquads) {
+            squad.redirectToWaypoint(level, targetPos);
+        }
+    }
 }

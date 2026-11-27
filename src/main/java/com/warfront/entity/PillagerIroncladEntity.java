@@ -770,6 +770,7 @@ public class PillagerIroncladEntity extends AbstractWarfrontPillager {
                     || e instanceof PillagerCannoneerEntity
                     || e instanceof PillagerRapidbowEntity
                     || e instanceof PillagerCommanderEntity
+                    || e instanceof PillagerAlchemistEntity
                     || e instanceof Pillager;
         }
 

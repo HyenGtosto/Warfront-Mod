@@ -1,6 +1,7 @@
 package com.warfront.entity;
 
-import net.minecraft.core.NonNullList;
+import com.warfront.Warfront;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -8,18 +9,20 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -32,9 +35,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -63,9 +69,16 @@ public class SupplyWagonExtensionEntity extends PathfinderMob implements GeoEnti
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
+    public static final ResourceKey<LootTable> DEFAULT_LOOT_TABLE = ResourceKey.create(
+            Registries.LOOT_TABLE,
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/supply_wagon_cache")
+    );
+
     private UUID cartWagonUuid = null;
     private final SimpleContainer inventory = new SimpleContainer(27);
+    private ResourceKey<LootTable> lootTableKey = DEFAULT_LOOT_TABLE;
     private boolean initializedLoot = false;
+    private boolean stationaryCache = false;
 
     public SupplyWagonExtensionEntity(EntityType<? extends PathfinderMob> entityType, Level level) {
         super(entityType, level);
@@ -136,6 +149,43 @@ public class SupplyWagonExtensionEntity extends PathfinderMob implements GeoEnti
         return this.inventory;
     }
 
+    public ResourceKey<LootTable> getLootTableKey() {
+        return this.lootTableKey;
+    }
+
+    public void setLootTableKey(ResourceKey<LootTable> lootTableKey) {
+        this.lootTableKey = lootTableKey != null ? lootTableKey : DEFAULT_LOOT_TABLE;
+    }
+
+    public boolean isStationaryCache() {
+        return this.stationaryCache;
+    }
+
+    public void setStationaryCache(boolean stationaryCache) {
+        this.stationaryCache = stationaryCache;
+    }
+
+    @Override
+    public boolean isInWall() {
+        return false;
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        if (source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING)) {
+            return true;
+        }
+        return super.isInvulnerableTo(source);
+    }
+
+    @Override
+    protected void moveTowardsClosestSpace(double x, double y, double z) {
+        if (this.stationaryCache) {
+            return;
+        }
+        super.moveTowardsClosestSpace(x, y, z);
+    }
+
     @Override
     public boolean isPushable() {
         return false;
@@ -178,39 +228,17 @@ public class SupplyWagonExtensionEntity extends PathfinderMob implements GeoEnti
 
     public void initRandomLoot() {
         if (this.initializedLoot) return;
+        if (!(this.level() instanceof ServerLevel serverLevel) || serverLevel.getServer() == null) {
+            return;
+        }
         this.initializedLoot = true;
-
-        RandomSource random = this.getRandom();
         this.inventory.clearContent();
 
-        // Military logistical loot
-        this.inventory.setItem(1, new ItemStack(Items.IRON_INGOT, 8 + random.nextInt(9)));
-        this.inventory.setItem(3, new ItemStack(Items.GOLD_INGOT, 4 + random.nextInt(6)));
-        this.inventory.setItem(5, new ItemStack(Items.EMERALD, 3 + random.nextInt(6)));
-        this.inventory.setItem(7, new ItemStack(Items.CROSSBOW));
-        this.inventory.setItem(10, new ItemStack(Items.ARROW, 24 + random.nextInt(25)));
-        this.inventory.setItem(12, new ItemStack(Items.COOKED_BEEF, 8 + random.nextInt(9)));
-        this.inventory.setItem(14, new ItemStack(Items.BREAD, 6 + random.nextInt(7)));
-        this.inventory.setItem(16, new ItemStack(Items.REDSTONE, 6 + random.nextInt(10)));
-
-        if (random.nextBoolean()) {
-            this.inventory.setItem(19, new ItemStack(Items.GOLDEN_APPLE, 1 + random.nextInt(2)));
-        }
-        if (random.nextBoolean()) {
-            this.inventory.setItem(21, new ItemStack(Items.TNT, 2 + random.nextInt(3)));
-        } else {
-            this.inventory.setItem(21, new ItemStack(Items.GUNPOWDER, 4 + random.nextInt(6)));
-        }
-
-        if (random.nextFloat() < 0.65F) {
-            this.inventory.setItem(23, new ItemStack(Items.SHIELD));
-        } else {
-            this.inventory.setItem(23, new ItemStack(Items.IRON_SWORD));
-        }
-
-        if (random.nextFloat() < 0.50F) {
-            this.inventory.setItem(25, new ItemStack(Items.IRON_CHESTPLATE));
-        }
+        LootTable table = serverLevel.getServer().reloadableRegistries().getLootTable(this.lootTableKey);
+        LootParams params = new LootParams.Builder(serverLevel)
+                .withParameter(LootContextParams.ORIGIN, this.position())
+                .create(LootContextParamSets.CHEST);
+        table.fill(this.inventory, params, this.getRandom().nextLong());
     }
 
 
@@ -231,58 +259,65 @@ public class SupplyWagonExtensionEntity extends PathfinderMob implements GeoEnti
 
         ServerLevel serverLevel = (ServerLevel) this.level();
 
-        // 1. Follow Front Cart Wagon (Trailer hitch physics)
-        Entity cartEntity = cartWagonUuid != null ? serverLevel.getEntity(cartWagonUuid) : null;
-        if (cartEntity instanceof SupplyWagonCartEntity cartWagon && cartWagon.isAlive()) {
-            float cartYaw = cartWagon.getYRot();
-            float cartYawRad = cartYaw * Mth.DEG_TO_RAD;
-            double fwdX = -Mth.sin(cartYawRad);
-            double fwdZ = Mth.cos(cartYawRad);
+        if (this.stationaryCache) {
+            this.yBodyRot = this.getYRot();
+            this.yHeadRot = this.getYRot();
+            this.setDeltaMovement(0.0D, Math.min(0.0D, this.getDeltaMovement().y), 0.0D);
+            this.setMoving(false);
+        } else {
+            // 1. Follow Front Cart Wagon (Trailer hitch physics)
+            Entity cartEntity = cartWagonUuid != null ? serverLevel.getEntity(cartWagonUuid) : null;
+            if (cartEntity instanceof SupplyWagonCartEntity cartWagon && cartWagon.isAlive()) {
+                float cartYaw = cartWagon.getYRot();
+                float cartYawRad = cartYaw * Mth.DEG_TO_RAD;
+                double fwdX = -Mth.sin(cartYawRad);
+                double fwdZ = Mth.cos(cartYawRad);
 
-            // Follow position 4.4 blocks directly behind the front cart
-            double targetX = cartWagon.getX() - fwdX * 4.4D;
-            double targetZ = cartWagon.getZ() - fwdZ * 4.4D;
-            int targetY = this.level().getHeight(
-                    Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    (int) Math.round(targetX),
-                    (int) Math.round(targetZ)
-            );
-            if (targetY <= this.level().getMinBuildHeight() + 5 || Math.abs(targetY - cartWagon.getBlockY()) > 8) {
-                targetY = cartWagon.getBlockY();
-            }
+                // Follow position 4.4 blocks directly behind the front cart
+                double targetX = cartWagon.getX() - fwdX * 4.4D;
+                double targetZ = cartWagon.getZ() - fwdZ * 4.4D;
+                int targetY = this.level().getHeight(
+                        Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                        (int) Math.round(targetX),
+                        (int) Math.round(targetZ)
+                );
+                if (targetY <= this.level().getMinBuildHeight() + 5 || Math.abs(targetY - cartWagon.getBlockY()) > 8) {
+                    targetY = cartWagon.getBlockY();
+                }
 
-            double dx = targetX - this.getX();
-            double dz = targetZ - this.getZ();
-            double distSq = dx * dx + dz * dz;
+                double dx = targetX - this.getX();
+                double dz = targetZ - this.getZ();
+                double distSq = dx * dx + dz * dz;
 
-            if (distSq > 400.0D) {
-                // Catch up teleport if separated
-                this.teleportTo(targetX, targetY, targetZ);
-                this.setYRot(cartYaw);
-                this.setYHeadRot(cartYaw);
-                this.yBodyRot = cartYaw;
-            } else {
-                // Smooth rotation tracking matching front cart yaw - eliminates violent 360 snapping
-                float newYaw = Mth.rotLerp(0.20F, this.getYRot(), cartYaw);
-                this.setYRot(newYaw);
-                this.setYHeadRot(newYaw);
-                this.yBodyRot = newYaw;
-
-                if (distSq > 0.04D) {
-                    double dist = Math.sqrt(distSq);
-                    double speed = Math.min(dist * 0.35D, 0.40D);
-                    double moveX = (dx / dist) * speed;
-                    double moveZ = (dz / dist) * speed;
-                    double moveY = (targetY > this.getY() + 0.1D) ? 0.25D : (targetY < this.getY() - 0.2D ? -0.25D : this.getDeltaMovement().y * 0.5D);
-                    this.setDeltaMovement(moveX, moveY, moveZ);
+                if (distSq > 400.0D) {
+                    // Catch up teleport if separated
+                    this.teleportTo(targetX, targetY, targetZ);
+                    this.setYRot(cartYaw);
+                    this.setYHeadRot(cartYaw);
+                    this.yBodyRot = cartYaw;
                 } else {
-                    this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.5D, 0.0D);
+                    // Smooth rotation tracking matching front cart yaw - eliminates violent 360 snapping
+                    float newYaw = Mth.rotLerp(0.20F, this.getYRot(), cartYaw);
+                    this.setYRot(newYaw);
+                    this.setYHeadRot(newYaw);
+                    this.yBodyRot = newYaw;
+
+                    if (distSq > 0.04D) {
+                        double dist = Math.sqrt(distSq);
+                        double speed = Math.min(dist * 0.35D, 0.40D);
+                        double moveX = (dx / dist) * speed;
+                        double moveZ = (dz / dist) * speed;
+                        double moveY = (targetY > this.getY() + 0.1D) ? 0.25D : (targetY < this.getY() - 0.2D ? -0.25D : this.getDeltaMovement().y * 0.5D);
+                        this.setDeltaMovement(moveX, moveY, moveZ);
+                    } else {
+                        this.setDeltaMovement(0.0D, this.getDeltaMovement().y * 0.5D, 0.0D);
+                    }
                 }
             }
-        }
 
-        boolean moving = this.getDeltaMovement().horizontalDistanceSqr() > 0.0004D;
-        this.setMoving(moving);
+            boolean moving = this.getDeltaMovement().horizontalDistanceSqr() > 0.0004D;
+            this.setMoving(moving);
+        }
 
         // 2. Chest open/close detection and animation synchronization
         boolean hasOpener = false;
@@ -335,6 +370,8 @@ public class SupplyWagonExtensionEntity extends PathfinderMob implements GeoEnti
         }
         tag.putBoolean("InitializedLoot", this.initializedLoot);
         tag.putBoolean("HasOpenedOnce", hasOpenedOnce());
+        tag.putBoolean("StationaryCache", this.stationaryCache);
+        tag.putString("LootTable", this.lootTableKey.location().toString());
 
         ListTag itemsTag = new ListTag();
         for (int i = 0; i < this.inventory.getContainerSize(); i++) {
@@ -357,6 +394,13 @@ public class SupplyWagonExtensionEntity extends PathfinderMob implements GeoEnti
         this.initializedLoot = tag.getBoolean("InitializedLoot");
         if (tag.contains("HasOpenedOnce")) {
             this.setHasOpenedOnce(tag.getBoolean("HasOpenedOnce"));
+        }
+        this.stationaryCache = tag.getBoolean("StationaryCache");
+        if (tag.contains("LootTable", Tag.TAG_STRING)) {
+            ResourceLocation parsed = ResourceLocation.tryParse(tag.getString("LootTable"));
+            this.lootTableKey = parsed != null
+                    ? ResourceKey.create(Registries.LOOT_TABLE, parsed)
+                    : DEFAULT_LOOT_TABLE;
         }
 
         if (tag.contains("Inventory", Tag.TAG_LIST)) {

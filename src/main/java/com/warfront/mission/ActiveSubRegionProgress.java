@@ -254,8 +254,17 @@ public class ActiveSubRegionProgress {
         if (missionType == MissionType.FOREST_CANOPY_BLINDS) {
             return Component.translatable("hud.warfront.mission.riflemen_eliminated", currentProgress, targetProgress);
         }
-        if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER) {
+        if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER || missionType == MissionType.STILT_REDOUBT) {
             return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
+        }
+        if (missionType == MissionType.WETLAND_SCOUT_AMBUSH) {
+            return Component.translatable("hud.warfront.mission.scouts_eliminated", currentProgress, targetProgress);
+        }
+        if (missionType == MissionType.WETLAND_SUPPLY_CACHE) {
+            return Component.translatable("hud.warfront.mission.caches_cleared", currentProgress, targetProgress);
+        }
+        if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
+            return Component.translatable("hud.warfront.mission.alchemists_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.OUTPOST_DESTROY_BUILDING || objectiveType == ObjectiveType.DESTROY_STRUCTURE) {
             int totalBlocks = trackedBlockPositions.size() + currentProgress;
@@ -314,6 +323,14 @@ public class ActiveSubRegionProgress {
         }
         if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER) {
             return Component.translatable("hud.warfront.mission.bunker_storage_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.STILT_REDOUBT) {
+            int totalBuildingBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
+            int pct = totalBuildingBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalBuildingBlocks) : 0;
+            return Component.translatable("hud.warfront.mission.redoubt_destroyed_pct", pct, 35);
+        }
+        if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
+            return Component.translatable("hud.warfront.mission.alchemy_gear_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
         }
         return Component.translatable("hud.warfront.mission.progress_ratio", secondaryCurrentProgress, secondaryTargetProgress);
     }

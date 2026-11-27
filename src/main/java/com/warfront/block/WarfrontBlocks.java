@@ -67,6 +67,9 @@ public final class WarfrontBlocks {
     public static final DeferredItem<Item> PILLAGER_COMMANDER_SPAWN_EGG = ITEMS.register("pillager_commander_spawn_egg",
             () -> new net.neoforged.neoforge.common.DeferredSpawnEggItem(com.warfront.entity.ModEntities.PILLAGER_COMMANDER, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
 
+    public static final DeferredItem<Item> PILLAGER_ALCHEMIST_SPAWN_EGG = ITEMS.register("pillager_alchemist_spawn_egg",
+            () -> new net.neoforged.neoforge.common.DeferredSpawnEggItem(com.warfront.entity.ModEntities.PILLAGER_ALCHEMIST, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
+
     public static final DeferredItem<Item> PILLAGER_CANNONEER_SPAWN_EGG = ITEMS.register("pillager_cannoneer_spawn_egg",
             () -> new net.neoforged.neoforge.common.DeferredSpawnEggItem(com.warfront.entity.ModEntities.PILLAGER_CANNONEER, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
 
@@ -277,6 +280,7 @@ public final class WarfrontBlocks {
             event.accept(PILLAGER_RIFLEMAN_SPAWN_EGG);
             event.accept(PILLAGER_MARKSMAN_SPAWN_EGG);
             event.accept(PILLAGER_COMMANDER_SPAWN_EGG);
+            event.accept(PILLAGER_ALCHEMIST_SPAWN_EGG);
             event.accept(PILLAGER_CANNONEER_SPAWN_EGG);
             event.accept(PILLAGER_RAPIDBOW_SPAWN_EGG);
             event.accept(PILLAGER_IRONCLAD_SPAWN_EGG);

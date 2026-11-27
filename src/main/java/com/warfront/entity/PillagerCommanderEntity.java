@@ -1,5 +1,6 @@
 package com.warfront.entity;
 
+import com.warfront.ai.CommanderOrder;
 import com.warfront.ai.MeleeEngagementManager;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -10,8 +11,6 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -88,6 +87,7 @@ public class PillagerCommanderEntity extends AbstractWarfrontPillager {
     private int lastHitTargetTick = 0;
     private int sheatheCooldownTicks = 0;
     private int tacticalCycleTimer = 300;
+    private CommanderOrder lastIssuedOrder = CommanderOrder.NONE;
     private int lastThreatCheckTick = -100;
     private boolean cachedDirectlyThreatened = false;
 
@@ -229,8 +229,11 @@ public class PillagerCommanderEntity extends AbstractWarfrontPillager {
             return false;
         }
 
-        // Commander took very recent damage (within 3 seconds)
-        if (this.getLastHurtByMob() != null && (this.tickCount - this.getLastHurtByMobTimestamp() < 60)) {
+        // Commander took very recent damage from a hostile attacker (within 3 seconds)
+        LivingEntity lastAttacker = this.getLastHurtByMob();
+        if (lastAttacker != null
+                && !AlliedFactionHelper.isAllied(this, lastAttacker)
+                && (this.tickCount - this.getLastHurtByMobTimestamp() < 60)) {
             return true;
         }
 
@@ -326,81 +329,127 @@ public class PillagerCommanderEntity extends AbstractWarfrontPillager {
     }
 
     /**
-     * Executes the Sword Raise ability: grants Speed I and weak Regeneration I to all allies within 20 blocks for 10 seconds.
+     * Executes Offensive Formation via sword raise animation:
+     * - Broadcasts {@link CommanderOrder#OFFENSIVE} for 20s (400 ticks): +25% ranged reload speed and trigger-discipline bypass.
+     * - Expands player melee engagement limit to 4 with lateral pincer flanking.
      */
     public void castSwordRaise() {
         setActionState(ACTION_SWORD_RAISE, 28);
         this.playSound(SoundEvents.PILLAGER_CELEBRATE, 1.2F, 1.0F);
         this.getNavigation().stop();
-
-        if (this.level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, this.getX(), this.getEyeY() + 0.5D, this.getZ(), 10, 0.5D, 0.5D, 0.5D, 0.1D);
-
-            List<LivingEntity> allies = this.level().getEntitiesOfClass(
-                    LivingEntity.class,
-                    this.getBoundingBox().inflate(20.0D),
-                    e -> e.isAlive() && AlliedFactionHelper.isAllied(this, e)
-            );
-
-            for (LivingEntity ally : allies) {
-                // Speed I for 10 seconds (200 ticks)
-                ally.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 200, 0));
-                // Weak Regeneration I for 10 seconds (200 ticks)
-                ally.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 0));
-                sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, ally.getX(), ally.getY() + ally.getBbHeight() * 0.7D, ally.getZ(), 5, 0.3D, 0.3D, 0.3D, 0.05D);
-            }
-        }
+        broadcastOrder(CommanderOrder.OFFENSIVE, 400);
     }
 
     /**
-     * Executes the Flag Rally ability:
-     * - Ranged allies (Marksmen, Cannoneers) hold fire if allies are in danger of friendly fire.
-     * - Player melee engagement limit is raised to 4 from 2 in MeleeEngagementManager.
-     * - 3rd and 4th attackers coordinate lateral pincer flanking.
-     * - Lasts 20 seconds (400 ticks) with clean post-buff expiry.
+     * Executes Defensive Formation via flag rally banner swing:
+     * - Broadcasts {@link CommanderOrder#DEFENSIVE} for 20s (400 ticks): full ranged line-of-fire/AoE discipline and Warrior shield-wall line.
+     * - Reduces player melee engagement limit to 1 so reserve Warriors hold formation.
      */
     public void castFlagRally() {
         setActionState(ACTION_BANNER_SWING, 52);
         this.playSound(SoundEvents.RAID_HORN.value(), 1.5F, 1.0F);
         this.getNavigation().stop();
+        broadcastOrder(CommanderOrder.DEFENSIVE, 400);
+    }
 
-        if (this.level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.ANGRY_VILLAGER, this.getX(), this.getEyeY() + 0.8D, this.getZ(), 8, 0.4D, 0.4D, 0.4D, 0.05D);
+    private void broadcastOrder(CommanderOrder order, int durationTicks) {
+        this.lastIssuedOrder = order;
+        if (!(this.level() instanceof ServerLevel sl)) {
+            return;
+        }
 
-            List<LivingEntity> allies = this.level().getEntitiesOfClass(
-                    LivingEntity.class,
-                    this.getBoundingBox().inflate(24.0D),
-                    e -> e.isAlive() && AlliedFactionHelper.isAllied(this, e)
-            );
+        boolean offensive = (order == CommanderOrder.OFFENSIVE);
+        var selfParticle = offensive ? ParticleTypes.FLAME : ParticleTypes.ENCHANT;
+        var allyParticle = offensive ? ParticleTypes.ANGRY_VILLAGER : ParticleTypes.HAPPY_VILLAGER;
+        sl.sendParticles(selfParticle, this.getX(), this.getEyeY() + 0.7D, this.getZ(), 10, 0.45D, 0.45D, 0.45D, 0.05D);
 
-            long rallyExpiryGameTime = this.level().getGameTime() + 400L;
+        List<LivingEntity> allies = this.level().getEntitiesOfClass(
+                LivingEntity.class,
+                this.getBoundingBox().inflate(24.0D),
+                e -> e.isAlive() && AlliedFactionHelper.isAllied(this, e)
+        );
+        for (LivingEntity ally : allies) {
+            if (ally instanceof AbstractWarfrontPillager pillager) {
+                pillager.applyCommanderOrder(order, durationTicks);
+            }
+            sl.sendParticles(allyParticle, ally.getX(), ally.getY() + ally.getBbHeight() * 0.75D, ally.getZ(), 4, 0.25D, 0.25D, 0.25D, 0.03D);
+        }
 
-            for (LivingEntity ally : allies) {
-                if (ally instanceof PillagerMarksmanEntity marksman) {
-                    marksman.setRallied(400);
-                } else if (ally instanceof PillagerCannoneerEntity cannoneer) {
-                    cannoneer.setRallied(400);
+        List<Player> players = this.level().getEntitiesOfClass(
+                Player.class,
+                this.getBoundingBox().inflate(24.0D),
+                p -> p.isAlive() && !AlliedFactionHelper.isAllied(this, p)
+        );
+        for (Player player : players) {
+            MeleeEngagementManager.applyCommanderOrder(player.getUUID(), this.level(), order, durationTicks);
+        }
+
+        LivingEntity target = this.getTarget();
+        if (target instanceof Player p && !players.contains(p)) {
+            MeleeEngagementManager.applyCommanderOrder(p.getUUID(), this.level(), order, durationTicks);
+        }
+    }
+
+    private CommanderOrder chooseTacticalOrder(LivingEntity target) {
+        List<AbstractWarfrontPillager> allies = this.level().getEntitiesOfClass(
+                AbstractWarfrontPillager.class,
+                this.getBoundingBox().inflate(24.0D),
+                e -> e != this && e.isAlive() && AlliedFactionHelper.isAllied(this, e)
+        );
+
+        int meleeCount = 0;
+        int rangedCount = 0;
+        int reserveWarriors = 0;
+        double hpSum = 0.0D;
+
+        for (AbstractWarfrontPillager ally : allies) {
+            float maxHp = Math.max(1.0F, ally.getMaxHealth());
+            hpSum += ally.getHealth() / maxHp;
+
+            if (ally instanceof PillagerWarriorEntity warrior) {
+                meleeCount++;
+                if (target != null && !MeleeEngagementManager.isEngaged(target, warrior)) {
+                    reserveWarriors++;
                 }
-                ally.getPersistentData().putLong("warfront_rallied_until", rallyExpiryGameTime);
-                sl.sendParticles(ParticleTypes.ANGRY_VILLAGER, ally.getX(), ally.getY() + ally.getBbHeight() * 0.8D, ally.getZ(), 3, 0.2D, 0.2D, 0.2D, 0.02D);
-            }
-
-            // Target players within 24m or current target if player: boost melee engagement limit from 2 to 4 for 400 ticks
-            List<Player> players = this.level().getEntitiesOfClass(
-                    Player.class,
-                    this.getBoundingBox().inflate(24.0D),
-                    p -> p.isAlive() && !AlliedFactionHelper.isAllied(this, p)
-            );
-
-            for (Player player : players) {
-                MeleeEngagementManager.applyRallyBoost(player.getUUID(), this.level(), 400);
-            }
-
-            LivingEntity target = this.getTarget();
-            if (target instanceof Player p && !players.contains(p)) {
-                MeleeEngagementManager.applyRallyBoost(p.getUUID(), this.level(), 400);
+            } else if (ally instanceof PillagerLegionnaireEntity
+                    || ally instanceof PillagerEliteEntity
+                    || ally instanceof PillagerScoutEntity) {
+                meleeCount++;
+            } else if (ally instanceof PillagerMarksmanEntity
+                    || ally instanceof PillagerRiflemanEntity
+                    || ally instanceof PillagerCannoneerEntity
+                    || ally instanceof PillagerRapidbowEntity) {
+                rangedCount++;
             }
         }
+
+        double avgHpRatio = allies.isEmpty() ? 1.0D : (hpSum / allies.size());
+
+        double offensiveScore = 1.0D
+                + meleeCount * 0.9D
+                + rangedCount * 0.6D
+                + (avgHpRatio >= 0.65D ? 1.5D : 0.3D)
+                + (meleeCount >= 2 ? 1.2D : 0.0D);
+
+        double defensiveScore = 0.8D
+                + rangedCount * 1.15D
+                + reserveWarriors * 1.1D
+                + (avgHpRatio < 0.65D ? 2.2D : 0.4D)
+                + (rangedCount >= 1 && meleeCount >= 1 ? 1.0D : 0.0D);
+
+        if (this.lastIssuedOrder == CommanderOrder.OFFENSIVE) {
+            offensiveScore *= 0.65D;
+        } else if (this.lastIssuedOrder == CommanderOrder.DEFENSIVE) {
+            defensiveScore *= 0.65D;
+        }
+
+        double totalScore = offensiveScore + defensiveScore;
+        if (totalScore <= 0.0D) {
+            return CommanderOrder.OFFENSIVE;
+        }
+        return (this.getRandom().nextDouble() * totalScore) < offensiveScore
+                ? CommanderOrder.OFFENSIVE
+                : CommanderOrder.DEFENSIVE;
     }
 
     /**
@@ -438,8 +487,11 @@ public class PillagerCommanderEntity extends AbstractWarfrontPillager {
 
             this.commander.getLookControl().setLookAt(target, 30.0F, 30.0F);
 
-            // Throttle frontline positioning AABB scan and navigation to every 10 ticks
-            if ((this.commander.tickCount + this.commander.getId()) % 10 == 0) {
+            byte action = this.commander.getActionState();
+            if (action == ACTION_BANNER_SWING || action == ACTION_SWORD_RAISE) {
+                this.commander.getNavigation().stop();
+            } else if (action == ACTION_NONE && (this.commander.tickCount + this.commander.getId()) % 10 == 0) {
+                // Throttle frontline positioning AABB scan and navigation to every 10 ticks
                 List<AbstractIllager> allies = this.commander.level().getEntitiesOfClass(
                         AbstractIllager.class,
                         this.commander.getBoundingBox().inflate(20.0D),
@@ -474,12 +526,13 @@ public class PillagerCommanderEntity extends AbstractWarfrontPillager {
                 }
             }
 
-            // Periodic 15-second ability cycle (300 ticks) when aggroed and sheathed (Option 1C & 2A)
+            // Periodic 15-second ability cycle (300 ticks) when aggroed and sheathed
             this.commander.tacticalCycleTimer--;
             if (this.commander.tacticalCycleTimer <= 0) {
                 this.commander.tacticalCycleTimer = 300;
                 if (this.commander.getActionState() == ACTION_NONE) {
-                    if (this.commander.getRandom().nextBoolean()) {
+                    CommanderOrder order = this.commander.chooseTacticalOrder(target);
+                    if (order == CommanderOrder.DEFENSIVE) {
                         this.commander.castFlagRally();
                     } else {
                         this.commander.castSwordRaise();

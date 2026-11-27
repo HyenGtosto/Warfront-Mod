@@ -11,15 +11,19 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Registry and lifecycle controller for active temporary mission site snapshots.
- * Supports gradual, cascading top-to-bottom block removal with POOF particle effects.
+ * Executes gradual two-phase cleanup: top-to-bottom structure demolition with POOF effects first,
+ * followed by bottom-to-top original terrain/plant replacement.
  */
 public final class MissionSiteSnapshotManager {
 
@@ -28,18 +32,32 @@ public final class MissionSiteSnapshotManager {
 
     public static final class ActiveDemolitionTask {
         private final ServerLevel level;
-        private final List<MissionSiteSnapshot.BlockRestoreEntry> entries;
+        private final List<MissionSiteSnapshot.BlockRestoreEntry> destructionEntries;
+        private final List<MissionSiteSnapshot.BlockRestoreEntry> replacementEntries;
+        private final Map<BlockPos, BlockState> replacementLookup;
+        private final Set<BlockPos> completedReplacements = new HashSet<>();
         private final BlockPos centerPos;
-        private int currentIndex = 0;
+        private int destructionIndex = 0;
+        private int replacementIndex = 0;
 
-        public ActiveDemolitionTask(ServerLevel level, List<MissionSiteSnapshot.BlockRestoreEntry> entries, BlockPos centerPos) {
+        public ActiveDemolitionTask(ServerLevel level, List<MissionSiteSnapshot.BlockRestoreEntry> resolvedEntries, BlockPos centerPos) {
             this.level = level;
-            this.entries = entries;
+            this.destructionEntries = resolvedEntries.stream()
+                    .sorted(MissionSiteSnapshot::compareTopToBottom)
+                    .toList();
+            this.replacementEntries = resolvedEntries.stream()
+                    .filter(entry -> entry.targetState() != null && !entry.targetState().isAir())
+                    .sorted(MissionSiteSnapshot::compareBottomToTop)
+                    .toList();
+            this.replacementLookup = new HashMap<>(this.replacementEntries.size());
+            for (MissionSiteSnapshot.BlockRestoreEntry entry : this.replacementEntries) {
+                this.replacementLookup.put(entry.pos(), entry.targetState());
+            }
             this.centerPos = centerPos;
         }
 
         public boolean tick() {
-            if (level == null || currentIndex >= entries.size()) {
+            if (level == null || (destructionIndex >= destructionEntries.size() && replacementIndex >= replacementEntries.size())) {
                 return true;
             }
 
@@ -56,8 +74,9 @@ public final class MissionSiteSnapshotManager {
             int batchSize = hasPlayerNearby ? 2 : 25;
             int processedThisTick = 0;
 
-            while (processedThisTick < batchSize && currentIndex < entries.size()) {
-                MissionSiteSnapshot.BlockRestoreEntry entry = entries.get(currentIndex++);
+            // Phase 1: Mission building destruction (top-to-bottom) must finish completely before Phase 2 starts
+            while (destructionIndex < destructionEntries.size() && processedThisTick < batchSize) {
+                MissionSiteSnapshot.BlockRestoreEntry entry = destructionEntries.get(destructionIndex++);
                 BlockPos pos = entry.pos();
                 BlockState targetState = entry.targetState() != null ? entry.targetState() : Blocks.AIR.defaultBlockState();
 
@@ -66,16 +85,12 @@ public final class MissionSiteSnapshotManager {
                 }
 
                 BlockState current = level.getBlockState(pos);
-                // If the block in the world already matches the target state, skip immediately without consuming batch quota
-                if (current.is(targetState.getBlock())) {
+                if (MissionSiteSnapshot.shouldSkipDestruction(current, targetState)) {
                     continue;
                 }
 
                 processedThisTick++;
-
-                boolean isAir = targetState.isAir();
-                // Play POOF particle and sound feedback ONLY when an actual physical block is being demolished into air
-                if (hasPlayerNearby && !current.isAir() && isAir) {
+                if (hasPlayerNearby) {
                     level.sendParticles(
                             ParticleTypes.POOF,
                             pos.getX() + 0.5D,
@@ -84,23 +99,65 @@ public final class MissionSiteSnapshotManager {
                             6,
                             0.25D, 0.25D, 0.25D, 0.04D
                     );
-                    if (processedThisTick == 1 || (currentIndex % 6 == 0)) {
+                    if (processedThisTick == 1 || (destructionIndex % 6 == 0)) {
                         level.playSound(null, pos, SoundEvents.CHICKEN_EGG, SoundSource.BLOCKS, 0.6F, 1.2F);
                     }
                 }
-                level.setBlock(pos, targetState, 3);
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), MissionSiteSnapshot.DESTRUCTION_FLAGS);
             }
 
-            return currentIndex >= entries.size();
+            if (destructionIndex < destructionEntries.size()) {
+                return false;
+            }
+
+            // Phase 2: Original / backfill block replacement (bottom-to-top)
+            while (replacementIndex < replacementEntries.size() && processedThisTick < batchSize) {
+                MissionSiteSnapshot.BlockRestoreEntry entry = replacementEntries.get(replacementIndex++);
+                BlockPos pos = entry.pos();
+                if (completedReplacements.contains(pos) || !level.hasChunkAt(pos)) {
+                    continue;
+                }
+
+                BlockState targetState = entry.targetState();
+                BlockState current = level.getBlockState(pos);
+                if (current.equals(targetState)) {
+                    continue;
+                }
+
+                processedThisTick++;
+                MissionSiteSnapshot.placeReplacementBlock(level, pos, targetState, replacementLookup, completedReplacements);
+            }
+
+            return destructionIndex >= destructionEntries.size() && replacementIndex >= replacementEntries.size();
         }
 
         public void finishImmediately() {
-            while (currentIndex < entries.size()) {
-                MissionSiteSnapshot.BlockRestoreEntry entry = entries.get(currentIndex++);
+            if (level == null) {
+                return;
+            }
+
+            while (destructionIndex < destructionEntries.size()) {
+                MissionSiteSnapshot.BlockRestoreEntry entry = destructionEntries.get(destructionIndex++);
                 BlockPos pos = entry.pos();
                 BlockState targetState = entry.targetState() != null ? entry.targetState() : Blocks.AIR.defaultBlockState();
-                if (level.hasChunkAt(pos) && !level.getBlockState(pos).is(targetState.getBlock())) {
-                    level.setBlock(pos, targetState, 3);
+                if (!level.hasChunkAt(pos)) {
+                    continue;
+                }
+                BlockState current = level.getBlockState(pos);
+                if (!MissionSiteSnapshot.shouldSkipDestruction(current, targetState)) {
+                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), MissionSiteSnapshot.DESTRUCTION_FLAGS);
+                }
+            }
+
+            while (replacementIndex < replacementEntries.size()) {
+                MissionSiteSnapshot.BlockRestoreEntry entry = replacementEntries.get(replacementIndex++);
+                BlockPos pos = entry.pos();
+                if (completedReplacements.contains(pos) || !level.hasChunkAt(pos)) {
+                    continue;
+                }
+                BlockState targetState = entry.targetState();
+                if (!level.getBlockState(pos).equals(targetState)) {
+                    MissionSiteSnapshot.placeReplacementBlock(level, pos, targetState, replacementLookup, completedReplacements);
                 }
             }
         }
@@ -174,19 +231,15 @@ public final class MissionSiteSnapshotManager {
                             BlockPos p = entry.pos();
                             BlockState s = entry.targetState();
                             if (p.getY() < floorY && (s == null || s.isAir())) {
-                                if (p.getY() == floorY - 1) {
-                                    return new MissionSiteSnapshot.BlockRestoreEntry(p, Blocks.GRASS_BLOCK.defaultBlockState());
-                                } else if (p.getY() >= floorY - 4) {
-                                    return new MissionSiteSnapshot.BlockRestoreEntry(p, Blocks.DIRT.defaultBlockState());
-                                } else {
-                                    return new MissionSiteSnapshot.BlockRestoreEntry(p, Blocks.STONE.defaultBlockState());
-                                }
+                                return new MissionSiteSnapshot.BlockRestoreEntry(p, buildBackfillState(p, floorY));
                             }
                             return entry;
                         })
                         .toList();
-                ACTIVE_TASKS.add(new ActiveDemolitionTask(level, entries, center));
-                return;
+                if (!entries.isEmpty()) {
+                    ACTIVE_TASKS.add(new ActiveDemolitionTask(level, entries, center));
+                    return;
+                }
             }
         }
         if (fallbackPositions != null && !fallbackPositions.isEmpty()) {
@@ -196,31 +249,34 @@ public final class MissionSiteSnapshotManager {
 
     /**
      * Queues an arbitrary set of block positions (e.g. remaining outpost structure blocks)
-     * for gradual top-to-bottom demolition with POOF particles.
+     * for gradual top-to-bottom demolition with POOF particles, followed by bottom-to-top backfill.
      * Prevents crater formation by backfilling sub-surface foundation blocks with solid ground.
      */
     public static void queueGradualDemolition(ServerLevel level, Collection<BlockPos> positions, BlockPos centerPos) {
         if (level == null || positions == null || positions.isEmpty()) return;
         int floorY = centerPos != null ? centerPos.getY() : Integer.MIN_VALUE;
         List<MissionSiteSnapshot.BlockRestoreEntry> entries = positions.stream()
-                .sorted((a, b) -> Integer.compare(b.getY(), a.getY()))
                 .map(pos -> {
                     if (floorY != Integer.MIN_VALUE && pos.getY() < floorY) {
-                        // Sub-surface foundations and basements must NEVER be replaced with AIR!
-                        // Backfill with natural ground flush with surface.
-                        if (pos.getY() == floorY - 1) {
-                            return new MissionSiteSnapshot.BlockRestoreEntry(pos, Blocks.GRASS_BLOCK.defaultBlockState());
-                        } else if (pos.getY() >= floorY - 4) {
-                            return new MissionSiteSnapshot.BlockRestoreEntry(pos, Blocks.DIRT.defaultBlockState());
-                        } else {
-                            return new MissionSiteSnapshot.BlockRestoreEntry(pos, Blocks.STONE.defaultBlockState());
-                        }
+                        return new MissionSiteSnapshot.BlockRestoreEntry(pos, buildBackfillState(pos, floorY));
                     }
                     return new MissionSiteSnapshot.BlockRestoreEntry(pos, Blocks.AIR.defaultBlockState());
                 })
                 .toList();
-        BlockPos center = centerPos != null ? centerPos : entries.get(0).pos();
-        ACTIVE_TASKS.add(new ActiveDemolitionTask(level, entries, center));
+        if (!entries.isEmpty()) {
+            BlockPos center = centerPos != null ? centerPos : entries.get(0).pos();
+            ACTIVE_TASKS.add(new ActiveDemolitionTask(level, entries, center));
+        }
+    }
+
+    private static BlockState buildBackfillState(BlockPos pos, int floorY) {
+        if (pos.getY() == floorY - 1) {
+            return Blocks.GRASS_BLOCK.defaultBlockState();
+        } else if (pos.getY() >= floorY - 4) {
+            return Blocks.DIRT.defaultBlockState();
+        } else {
+            return Blocks.STONE.defaultBlockState();
+        }
     }
 
     /**

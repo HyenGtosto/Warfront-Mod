@@ -64,6 +64,13 @@ public final class ModEntities {
                             .clientTrackingRange(8)
                             .build("pillager_commander"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<PillagerAlchemistEntity>> PILLAGER_ALCHEMIST =
+            ENTITY_TYPES.register("pillager_alchemist", () ->
+                    EntityType.Builder.of(PillagerAlchemistEntity::new, MobCategory.MONSTER)
+                            .sized(0.6f, 1.95f)
+                            .clientTrackingRange(8)
+                            .build("pillager_alchemist"));
+
     public static final DeferredHolder<EntityType<?>, EntityType<SupplyWagonCartEntity>> SUPPLY_WAGON_CART =
             ENTITY_TYPES.register("supply_wagon_cart", () ->
                     EntityType.Builder.of(SupplyWagonCartEntity::new, MobCategory.MISC)
@@ -177,6 +184,7 @@ public final class ModEntities {
         event.put(PILLAGER_RIFLEMAN.get(), PillagerRiflemanEntity.createAttributes().build());
         event.put(PILLAGER_MARKSMAN.get(), PillagerMarksmanEntity.createAttributes().build());
         event.put(PILLAGER_COMMANDER.get(), PillagerCommanderEntity.createAttributes().build());
+        event.put(PILLAGER_ALCHEMIST.get(), PillagerAlchemistEntity.createAttributes().build());
         event.put(PILLAGER_CANNONEER.get(), PillagerCannoneerEntity.createAttributes().build());
         event.put(PILLAGER_RAPIDBOW.get(), PillagerRapidbowEntity.createAttributes().build());
         event.put(PILLAGER_IRONCLAD.get(), PillagerIroncladEntity.createAttributes().build());

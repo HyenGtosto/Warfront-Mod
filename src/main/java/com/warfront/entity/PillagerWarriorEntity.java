@@ -375,7 +375,14 @@ public class PillagerWarriorEntity extends AbstractWarfrontPillager {
     public boolean hurtShield(PillagerWarriorShieldPart part, DamageSource source, float amount) {
         // If shield guard is currently disabled by an axe, strikes penetrate and damage the warrior directly
         if (this.shieldDisableTicks > 0) {
-            return super.hurt(source, amount);
+            boolean hurt = super.hurt(source, amount);
+            if (hurt && !this.level().isClientSide) {
+                if (source.getEntity() instanceof LivingEntity attacker && this.getTarget() == null && !AlliedFactionHelper.isAllied(this, attacker)) {
+                    this.setTarget(attacker);
+                }
+                MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
+            }
+            return hurt;
         }
 
         // Bypassing damage sources (void, fire, drowning, magic, starvation, etc.)
@@ -385,7 +392,14 @@ public class PillagerWarriorEntity extends AbstractWarfrontPillager {
                 || source.is(DamageTypeTags.IS_DROWNING)
                 || source.is(DamageTypes.MAGIC)
                 || source.is(DamageTypes.STARVE)) {
-            return super.hurt(source, amount);
+            boolean hurt = super.hurt(source, amount);
+            if (hurt && !this.level().isClientSide) {
+                if (source.getEntity() instanceof LivingEntity attacker && this.getTarget() == null && !AlliedFactionHelper.isAllied(this, attacker)) {
+                    this.setTarget(attacker);
+                }
+                MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
+            }
+            return hurt;
         }
 
         // 1. Play shield block sound with realistic pitch variance
@@ -408,18 +422,32 @@ public class PillagerWarriorEntity extends AbstractWarfrontPillager {
             this.playSound(SoundEvents.SHIELD_BREAK, 1.0F, 1.0F);
             this.shieldDisableTicks = 200; // 10.0 seconds disable
             lowerShield();
+            if (!this.level().isClientSide) {
+                if (this.getTarget() == null && !AlliedFactionHelper.isAllied(this, attacker)) {
+                    this.setTarget(attacker);
+                }
+                MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
+            }
             return false;
         }
 
         // 5. If shield was down when struck (left forearm block), react and raise shield
         if (!isShieldRaised()) {
             raiseShield(80);
-            if (source.getEntity() instanceof LivingEntity attacker && !AlliedFactionHelper.isAllied(this, attacker)) {
+            if (!this.level().isClientSide && source.getEntity() instanceof LivingEntity attacker && !AlliedFactionHelper.isAllied(this, attacker)) {
                 this.setTarget(attacker);
                 this.getLookControl().setLookAt(attacker, 45.0F, 45.0F);
             }
         } else {
             this.shieldDurationTicks = Math.max(this.shieldDurationTicks, 60);
+            if (!this.level().isClientSide && this.getTarget() == null
+                    && source.getEntity() instanceof LivingEntity attacker && !AlliedFactionHelper.isAllied(this, attacker)) {
+                this.setTarget(attacker);
+            }
+        }
+
+        if (!this.level().isClientSide) {
+            MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
         }
 
         return false; // Attack blocked! No damage taken by warrior.
@@ -435,6 +463,7 @@ public class PillagerWarriorEntity extends AbstractWarfrontPillager {
                     this.setTarget(attacker);
                 }
             }
+            MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
         }
         return hurt;
     }
@@ -651,10 +680,23 @@ public class PillagerWarriorEntity extends AbstractWarfrontPillager {
     static class WarriorShieldDefenseGoal extends Goal {
         private final PillagerWarriorEntity warrior;
         private int shieldAttackCooldown = 0;
+        private int formationRepathCooldown = 0;
 
         public WarriorShieldDefenseGoal(PillagerWarriorEntity warrior) {
             this.warrior = warrior;
             this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        }
+
+        @Override
+        public void start() {
+            super.start();
+            this.formationRepathCooldown = 0;
+        }
+
+        @Override
+        public void stop() {
+            super.stop();
+            this.formationRepathCooldown = 0;
         }
 
         @Override
@@ -683,13 +725,17 @@ public class PillagerWarriorEntity extends AbstractWarfrontPillager {
                 double reach = this.warrior.getBbWidth() * 2.0F + target.getBbWidth() + 0.8D;
 
                 if (!isEngaged) {
-                    // Holding ground reserve mob (5-6 blocks away)
-                    if (distSq > 36.0D) {
-                        // Beyond 6 blocks: advance to reach 5-6m holding perimeter
-                        this.warrior.getNavigation().moveTo(target, 0.85D);
+                    if (this.warrior.isUnderDefensiveOrder()) {
+                        applyDefensiveLineFormation(target);
                     } else {
-                        // Within 6 blocks (perimeter and closer): stand ground! Never back away.
-                        this.warrior.getNavigation().stop();
+                        // Holding ground reserve mob (5-6 blocks away)
+                        if (distSq > 36.0D) {
+                            // Beyond 6 blocks: advance to reach 5-6m holding perimeter
+                            this.warrior.getNavigation().moveTo(target, 0.85D);
+                        } else {
+                            // Within 6 blocks (perimeter and closer): stand ground! Never back away.
+                            this.warrior.getNavigation().stop();
+                        }
                     }
                 } else {
                     // Active duelist engagement: steadily advance forward
@@ -729,6 +775,82 @@ public class PillagerWarriorEntity extends AbstractWarfrontPillager {
                 if (closest != null) {
                     this.warrior.getLookControl().setLookAt(closest, 35.0F, 35.0F);
                 }
+            }
+        }
+
+        /**
+         * Spreads non-engaged defensive-order Warriors into a shield-wall line perpendicular to the target
+         * with ~1-block visual gaps (~1.8 blocks center-to-center) so ranged allies can fire through safely.
+         */
+        private void applyDefensiveLineFormation(LivingEntity target) {
+            if (this.formationRepathCooldown > 0) {
+                this.formationRepathCooldown--;
+            }
+
+            double dX = target.getX() - this.warrior.getX();
+            double dZ = target.getZ() - this.warrior.getZ();
+            double horizontalDist = Math.sqrt(dX * dX + dZ * dZ);
+            if (horizontalDist < 0.001D) {
+                this.warrior.getNavigation().stop();
+                return;
+            }
+
+            double fX = dX / horizontalDist;
+            double fZ = dZ / horizontalDist;
+            double pX = -fZ;
+            double pZ = fX;
+
+            List<PillagerWarriorEntity> peers = this.warrior.level().getEntitiesOfClass(
+                    PillagerWarriorEntity.class,
+                    this.warrior.getBoundingBox().inflate(10.0D, 4.0D, 10.0D),
+                    other -> other != this.warrior
+                            && other.isAlive()
+                            && AlliedFactionHelper.isAllied(this.warrior, other)
+                            && !MeleeEngagementManager.isEngaged(target, other)
+            );
+
+            final double DESIRED_SPACING = 1.8D;
+            double lateralPush = 0.0D;
+
+            for (PillagerWarriorEntity other : peers) {
+                double relX = this.warrior.getX() - other.getX();
+                double relZ = this.warrior.getZ() - other.getZ();
+                double sepDist = Math.sqrt(relX * relX + relZ * relZ);
+                if (sepDist > 10.0D || sepDist < 0.0001D) continue;
+
+                double latSep = relX * pX + relZ * pZ;
+                if (Math.abs(latSep) < DESIRED_SPACING) {
+                    double overlap = DESIRED_SPACING - Math.abs(latSep);
+                    double dir;
+                    if (latSep > 0.08D) {
+                        dir = 1.0D;
+                    } else if (latSep < -0.08D) {
+                        dir = -1.0D;
+                    } else {
+                        dir = (this.warrior.getId() > other.getId()) ? 1.0D : -1.0D;
+                    }
+                    double weight = Math.max(0.4D, 1.0D - (sepDist / 10.0D));
+                    lateralPush += dir * overlap * weight;
+                }
+            }
+
+            lateralPush = Math.clamp(lateralPush, -3.5D, 3.5D);
+            double forwardMove = horizontalDist > 6.0D ? Math.min(horizontalDist - 5.5D, 2.5D) : 0.0D;
+
+            double deltaX = lateralPush * pX + forwardMove * fX;
+            double deltaZ = lateralPush * pZ + forwardMove * fZ;
+            double moveDist = Math.sqrt(deltaX * deltaX + deltaZ * deltaZ);
+
+            if (moveDist < 0.35D) {
+                this.warrior.getNavigation().stop();
+            } else if (this.formationRepathCooldown <= 0 || this.warrior.getNavigation().isDone()) {
+                this.warrior.getNavigation().moveTo(
+                        this.warrior.getX() + deltaX,
+                        this.warrior.getY(),
+                        this.warrior.getZ() + deltaZ,
+                        0.90D
+                );
+                this.formationRepathCooldown = 6;
             }
         }
     }

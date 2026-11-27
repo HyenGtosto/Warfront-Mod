@@ -71,6 +71,7 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walking");
     private static final RawAnimation RUN = RawAnimation.begin().thenLoop("running");
+    private static final RawAnimation COMBAT_STANCE = RawAnimation.begin().thenLoop("combat_stance");
     private static final RawAnimation AIMING = RawAnimation.begin().thenLoop("aiming");
     private static final RawAnimation SHOOTING = RawAnimation.begin().thenPlay("shooting");
     private static final RawAnimation RELOADING = RawAnimation.begin().thenPlay("reloading");
@@ -153,23 +154,14 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
         this.level().addFreshEntity(arrow);
     }
 
-    private long flagRallyExpiryGameTime = 0L;
-
-    public boolean isRallied() {
-        return this.level().getGameTime() < this.flagRallyExpiryGameTime;
-    }
-
-    public void setRallied(int durationTicks) {
-        this.flagRallyExpiryGameTime = Math.max(this.flagRallyExpiryGameTime, this.level().getGameTime() + durationTicks);
-    }
-
     /**
      * Hold Fire check: verifies if another entity is directly in this entity's line of fire.
-     * Normally: only checks fellow Pillager Marksmen.
-     * Under Flag Rally (20s): checks ALL allied entities (Warriors, Elites, Commander, etc.), holding fire until the firing lane clears.
+     * - Under Offensive Order: bypasses trigger discipline and fires freely.
+     * - Normally: only checks fellow Pillager Marksmen.
+     * - Under Defensive Order: checks ALL non-Ironclad allied entities, holding fire until the lane clears.
      */
     public boolean isMarksmanInLineOfSight(LivingEntity target) {
-        if (target == null || !target.isAlive()) {
+        if (target == null || !target.isAlive() || isUnderOffensiveOrder()) {
             return false;
         }
 
@@ -185,7 +177,7 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
         AABB corridorBox = this.getBoundingBox().expandTowards(rayVec).inflate(1.5D);
 
         List<? extends LivingEntity> obstructions;
-        if (isRallied()) {
+        if (isUnderDefensiveOrder()) {
             obstructions = this.level().getEntitiesOfClass(
                     LivingEntity.class,
                     corridorBox,
@@ -232,7 +224,9 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
             LivingEntity target = this.getTarget();
             boolean hasTarget = target != null && target.isAlive();
             this.setAggressive(hasTarget);
-            this.setSprinting(hasTarget && (getCombatState() == STATE_IDLE) && (this.getDeltaMovement().horizontalDistanceSqr() > 0.005D));
+            byte combatState = getCombatState();
+            boolean retreating = hasTarget && combatState == STATE_RELOADING && this.distanceToSqr(target) < 36.0D;
+            this.setSprinting(hasTarget && (combatState == STATE_IDLE || retreating) && (this.getDeltaMovement().horizontalDistanceSqr() > 0.005D));
         }
     }
 
@@ -243,6 +237,7 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
     }
 
     private PlayState movementPredicate(AnimationState<PillagerMarksmanEntity> state) {
+        byte combatState = getCombatState();
         boolean isMoving = state.isMoving()
                 || this.walkAnimation.isMoving()
                 || this.walkAnimation.speed() > 0.001F
@@ -250,10 +245,13 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
                 || (this.getDeltaMovement().horizontalDistanceSqr() > 0.00005D)
                 || (this.getX() != this.xo || this.getZ() != this.zo);
         if (isMoving) {
-            if (this.isSprinting() || (this.isAggressive() && getCombatState() == STATE_IDLE) || (this.getTarget() != null && this.getTarget().isAlive() && getCombatState() == STATE_IDLE)) {
+            if (this.isSprinting() || (this.isAggressive() && combatState == STATE_IDLE) || (this.getTarget() != null && this.getTarget().isAlive() && combatState == STATE_IDLE)) {
                 return state.setAndContinue(RUN);
             }
             return state.setAndContinue(WALK);
+        }
+        if (combatState == STATE_AIMING || combatState == STATE_SHOOTING || combatState == STATE_RELOADING) {
+            return state.setAndContinue(COMBAT_STANCE);
         }
         return state.setAndContinue(IDLE);
     }
@@ -264,6 +262,7 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
             state.getController().forceAnimationReset();
             this.lastCombatState = s;
         }
+        state.getController().setAnimationSpeed((s == STATE_RELOADING && isUnderOffensiveOrder()) ? (4.0D / 3.0D) : 1.0D);
 
         return switch (s) {
             case STATE_AIMING -> state.setAndContinue(AIMING);
@@ -298,6 +297,7 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
         private int currentPhase = STATE_IDLE;
         private int seeTime = 0;
         private int repositionCooldown = 0;
+        private int reloadSoundStage = 0;
 
         public MarksmanAttackGoal(PillagerMarksmanEntity mob, double speedModifier, float attackRadius) {
             this.mob = mob;
@@ -425,24 +425,34 @@ public class PillagerMarksmanEntity extends AbstractWarfrontPillager implements 
                     if (this.attackPhaseTicks >= 10) {
                         this.currentPhase = STATE_RELOADING;
                         this.attackPhaseTicks = 0;
+                        this.reloadSoundStage = 0;
                         this.mob.setCombatState(STATE_RELOADING);
                     }
                 }
                 case STATE_RELOADING -> {
                     this.mob.setCombatState(STATE_RELOADING);
-                    // Audio cues synchronized with 1.6s reloading stages
-                    if (this.attackPhaseTicks == 1) {
+                    boolean fastReload = this.mob.isUnderOffensiveOrder();
+                    int midTick = fastReload ? 12 : 16;
+                    int endTick = fastReload ? 21 : 28;
+                    int reloadDuration = fastReload ? 24 : 32;
+
+                    if (this.reloadSoundStage == 0 && this.attackPhaseTicks >= 1) {
                         this.mob.playSound(SoundEvents.CROSSBOW_LOADING_START.value(), 1.0F, 1.0F);
-                    } else if (this.attackPhaseTicks == 16) {
+                        this.reloadSoundStage = 1;
+                    }
+                    if (this.reloadSoundStage == 1 && this.attackPhaseTicks >= midTick) {
                         this.mob.playSound(SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 1.0F, 1.0F);
-                    } else if (this.attackPhaseTicks == 28) {
+                        this.reloadSoundStage = 2;
+                    }
+                    if (this.reloadSoundStage == 2 && this.attackPhaseTicks >= endTick) {
                         this.mob.playSound(SoundEvents.CROSSBOW_LOADING_END.value(), 1.0F, 1.0F);
+                        this.reloadSoundStage = 3;
                     }
 
-                    // Full reloading animation length (1.6s = 32 ticks)
-                    if (this.attackPhaseTicks >= 32) {
+                    if (this.attackPhaseTicks >= reloadDuration) {
                         this.currentPhase = STATE_AIMING;
                         this.attackPhaseTicks = 0;
+                        this.reloadSoundStage = 0;
                         this.mob.setCombatState(STATE_AIMING);
                     }
                 }

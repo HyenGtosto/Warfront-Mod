@@ -94,12 +94,12 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("MARKSMAN", "WARRIOR"),
                 "mission.warfront.forest_hunting_stash.name", "mission.warfront.forest_hunting_stash.desc"));
 
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_swamp_stranded_barge", MissionType.SWAMP_STRANDED_BARGE, ObjectiveType.DESTROY_OBJECTIVES,
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_wetland_scout_ambush", MissionType.WETLAND_SCOUT_AMBUSH, ObjectiveType.ELIMINATE_TARGETS,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("SCOUT"),
+                "mission.warfront.wetland_scout_ambush.name", "mission.warfront.wetland_scout_ambush.desc"));
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_wetland_supply_cache", MissionType.WETLAND_SUPPLY_CACHE, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
-                "mission.warfront.swamp_stranded_barge.name", "mission.warfront.swamp_stranded_barge.desc"));
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_swamp_fuel_still", MissionType.SWAMP_FUEL_STILL, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR"),
-                "mission.warfront.swamp_fuel_still.name", "mission.warfront.swamp_fuel_still.desc"));
+                "mission.warfront.wetland_supply_cache.name", "mission.warfront.wetland_supply_cache.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_road_checkpoint", MissionType.DESERT_ROAD_CHECKPOINT, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("WARRIOR", "MARKSMAN"),
@@ -222,12 +222,12 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "ARMORED_ELITE", "RAPIDBOW", "IRONCLAD"),
                 "mission.warfront.forest_underground_bunker.name", "mission.warfront.forest_underground_bunker.desc"));
 
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_swamp_stilt_redoubt", MissionType.SWAMP_STILT_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("IRONCLAD", "ARMORED_ELITE"),
-                "mission.warfront.swamp_stilt_redoubt.name", "mission.warfront.swamp_stilt_redoubt.desc"));
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_swamp_ironclad_hold", MissionType.SWAMP_IRONCLAD_HOLD, ObjectiveType.ELIMINATE_TARGETS,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("IRONCLAD", "CANNONEER"),
-                "mission.warfront.swamp_ironclad_hold.name", "mission.warfront.swamp_ironclad_hold.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_stilt_redoubt", MissionType.STILT_REDOUBT, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 10, 10, 0.02f, List.of("ARMORED_ELITE", "RAPIDBOW", "CANNONEER", "WARRIOR"),
+                "mission.warfront.stilt_redoubt.name", "mission.warfront.stilt_redoubt.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_wetland_alchemical_compound", MissionType.WETLAND_ALCHEMICAL_COMPOUND, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("ALCHEMIST", "IRONCLAD", "WARRIOR", "MARKSMAN"),
+                "mission.warfront.wetland_alchemical_compound.name", "mission.warfront.wetland_alchemical_compound.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_badlands_mesa_battery", MissionType.BADLANDS_MESA_BATTERY, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("RAPIDBOW", "IRONCLAD"),

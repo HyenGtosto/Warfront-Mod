@@ -10,8 +10,11 @@ import com.warfront.mission.biome.MountainLookoutPostMissionHandler;
 import com.warfront.mission.biome.MountainRidgeBatteryMissionHandler;
 import com.warfront.mission.biome.MountainRidgeCampMissionHandler;
 import com.warfront.mission.biome.PlainsMissionsHandler;
-import com.warfront.mission.biome.SwampMissionsHandler;
+import com.warfront.mission.biome.StiltRedoubtMissionHandler;
 import com.warfront.mission.biome.TundraMissionsHandler;
+import com.warfront.mission.biome.WetlandAlchemicalCompoundMissionHandler;
+import com.warfront.mission.biome.WetlandScoutAmbushMissionHandler;
+import com.warfront.mission.biome.WetlandSupplyCacheMissionHandler;
 import com.warfront.mission.easy.ForwardPatrolMissionHandler;
 import com.warfront.mission.easy.SupplyConvoyMissionHandler;
 
@@ -65,10 +68,10 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.FOREST_CANOPY_BLINDS, ForestCanopyBlindsMissionHandler.getInstance());
         HANDLERS.put(MissionType.FOREST_UNDERGROUND_BUNKER, ForestUndergroundBunkerMissionHandler.getInstance());
 
-        HANDLERS.put(MissionType.SWAMP_STRANDED_BARGE, SwampMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.SWAMP_FUEL_STILL, SwampMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.SWAMP_STILT_REDOUBT, SwampMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.SWAMP_IRONCLAD_HOLD, SwampMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.WETLAND_SCOUT_AMBUSH, WetlandScoutAmbushMissionHandler.getInstance());
+        HANDLERS.put(MissionType.WETLAND_SUPPLY_CACHE, WetlandSupplyCacheMissionHandler.getInstance());
+        HANDLERS.put(MissionType.STILT_REDOUBT, StiltRedoubtMissionHandler.getInstance());
+        HANDLERS.put(MissionType.WETLAND_ALCHEMICAL_COMPOUND, WetlandAlchemicalCompoundMissionHandler.getInstance());
 
         HANDLERS.put(MissionType.DESERT_ROAD_CHECKPOINT, DesertMissionsHandler.getInstance());
         HANDLERS.put(MissionType.DESERT_CISTERN_DEPOT, DesertMissionsHandler.getInstance());

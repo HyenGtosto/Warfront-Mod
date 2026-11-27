@@ -35,6 +35,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -203,6 +204,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
             state.getController().forceAnimationReset();
             this.lastCombatState = s;
         }
+        state.getController().setAnimationSpeed((s == STATE_RELOAD && isUnderOffensiveOrder()) ? (67.0D / 50.0D) : 1.0D);
 
         return switch (s) {
             case STATE_DEPLOYING -> state.setAndContinue(DEPLOY);
@@ -258,6 +260,48 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
     }
 
     /**
+     * Checks if any living non-Ironclad allied entity occupies the rapidbow's direct firing corridor toward target.
+     */
+    public boolean isAllyInLineOfFire(LivingEntity target) {
+        if (target == null || !target.isAlive()) {
+            return false;
+        }
+
+        Vec3 start = this.getEyePosition();
+        Vec3 end = new Vec3(target.getX(), target.getY(0.33D), target.getZ());
+        Vec3 rayVec = end.subtract(start);
+        double distTarget = rayVec.length();
+        if (distTarget < 0.2D) {
+            return false;
+        }
+
+        Vec3 rayDir = rayVec.normalize();
+        AABB corridorBox = this.getBoundingBox().expandTowards(rayVec).inflate(1.5D);
+        List<LivingEntity> allies = this.level().getEntitiesOfClass(
+                LivingEntity.class,
+                corridorBox,
+                other -> other != this && other.isAlive() && AlliedFactionHelper.isAllied(this, other) && !(other instanceof PillagerIroncladEntity)
+        );
+
+        for (LivingEntity other : allies) {
+            Vec3 toOther = other.getBoundingBox().getCenter().subtract(start);
+            double projection = toOther.dot(rayDir);
+            if (projection <= 0.2D || projection >= distTarget - 0.4D) {
+                continue;
+            }
+            AABB inflatedBox = other.getBoundingBox().inflate(0.35D, 0.25D, 0.35D);
+            if (inflatedBox.clip(start, end).isPresent() || inflatedBox.contains(start)) {
+                return true;
+            }
+            Vec3 closestOnRay = start.add(rayDir.scale(projection));
+            if (other.getBoundingBox().getCenter().distanceToSqr(closestOnRay) < 0.65D * 0.65D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * AI Goal coordinating stationary tripod deployment, +-40 degree traverse aiming,
      * capped 3.5 deg/tick turn rate, multi-target switching, 1.5s grace timer, and 10-arrow volleys.
      */
@@ -268,6 +312,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
         private int currentPhase = STATE_MOBILE;
         private int boltsFiredInVolley = 0;
         private int noTargetTicks = 0;
+        private int defensiveHoldTicks = 0;
 
         public RapidbowEmplacementGoal(PillagerRapidbowEntity rapidbow, float maxAttackDist) {
             this.rapidbow = rapidbow;
@@ -302,6 +347,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
             this.phaseTicks = 0;
             this.boltsFiredInVolley = 0;
             this.noTargetTicks = 0;
+            this.defensiveHoldTicks = 0;
         }
 
         @Override
@@ -313,6 +359,7 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
             this.phaseTicks = 0;
             this.boltsFiredInVolley = 0;
             this.noTargetTicks = 0;
+            this.defensiveHoldTicks = 0;
         }
 
         @Override
@@ -496,16 +543,30 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
                         float yawDiff = Mth.wrapDegrees(clampedTargetYaw - currentYaw);
 
                         if (Math.abs(yawDiff) <= 6.0F || phaseTicks >= 15) {
-                            this.currentPhase = STATE_SHOOTING;
-                            this.phaseTicks = 0;
-                            this.boltsFiredInVolley = 0;
-                            this.rapidbow.setCombatState(STATE_SHOOTING);
+                            if (this.rapidbow.isUnderDefensiveOrder() && this.rapidbow.isAllyInLineOfFire(target)) {
+                                // Hold burst under Defensive Formation until firing corridor clears
+                            } else {
+                                this.currentPhase = STATE_SHOOTING;
+                                this.phaseTicks = 0;
+                                this.boltsFiredInVolley = 0;
+                                this.defensiveHoldTicks = 0;
+                                this.rapidbow.setCombatState(STATE_SHOOTING);
+                            }
                         }
                     }
                 }
                 case STATE_SHOOTING -> {
                     // Fire 10 bolts over 60 ticks: 1 bolt every 6 ticks (ticks 0, 6, 12, 18, 24, 30, 36, 42, 48, 54)
                     if (phaseTicks % 6 == 0 && boltsFiredInVolley < 10) {
+                        if (this.rapidbow.isUnderDefensiveOrder()
+                                && target != null
+                                && this.defensiveHoldTicks < 60
+                                && this.rapidbow.isAllyInLineOfFire(target)) {
+                            this.defensiveHoldTicks++;
+                            this.phaseTicks--;
+                            return;
+                        }
+                        this.defensiveHoldTicks = 0;
                         boltsFiredInVolley++;
                         if (!this.rapidbow.level().isClientSide && target != null) {
                             double dX = target.getX() - this.rapidbow.getX();
@@ -563,8 +624,9 @@ public class PillagerRapidbowEntity extends AbstractWarfrontPillager {
                     }
                 }
                 case STATE_RELOAD -> {
-                    // Reload takes 67 ticks (3.33s)
-                    if (phaseTicks >= 67) {
+                    // Reload takes 67 ticks (3.33s) baseline, 50 ticks (+25% speed) under Offensive Order
+                    int reloadDuration = this.rapidbow.isUnderOffensiveOrder() ? 50 : 67;
+                    if (phaseTicks >= reloadDuration) {
                         if (targetValidInArc) {
                             this.currentPhase = STATE_AIMING;
                             this.phaseTicks = 0;

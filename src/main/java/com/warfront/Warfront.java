@@ -88,6 +88,8 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.WinterHazardHelper::onEntityTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onProjectileImpact);
+        NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingIncomingDamage);
+        NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingKnockBack);
         com.warfront.mission.easy.SupplyConvoyMissionHandler.registerCartCallbacks();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) -> {
             net.minecraft.world.entity.Entity target = event.getTarget();

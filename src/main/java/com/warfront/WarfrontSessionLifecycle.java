@@ -2,6 +2,7 @@ package com.warfront;
 
 import com.warfront.ai.AIAttackManager;
 import com.warfront.ai.MeleeEngagementManager;
+import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.entity.SmokeScreenEntity;
 import com.warfront.event.RegionTriggerEvents;
 import com.warfront.mission.ActiveCampaignMissionManager;
@@ -54,6 +55,7 @@ public final class WarfrontSessionLifecycle {
         MissionEntityTracker.clearAll();
         MeleeEngagementManager.clearAll();
         SmokeScreenEntity.clearAll();
+        AlliedFactionHelper.clearPendingKnockback();
         RegionTriggerEvents.clearAll();
         FieldBattleManager.clearAll();
     }

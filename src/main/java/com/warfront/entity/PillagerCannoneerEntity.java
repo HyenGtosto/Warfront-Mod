@@ -68,15 +68,6 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
     private static final RawAnimation RELOADING = RawAnimation.begin().thenPlay("reloading");
 
     private byte lastCombatState = STATE_IDLE;
-    private long flagRallyExpiryGameTime = 0L;
-
-    public boolean isRallied() {
-        return this.level().getGameTime() < this.flagRallyExpiryGameTime;
-    }
-
-    public void setRallied(int durationTicks) {
-        this.flagRallyExpiryGameTime = Math.max(this.flagRallyExpiryGameTime, this.level().getGameTime() + durationTicks);
-    }
 
     public boolean isAllyNearTargetBlast(LivingEntity target) {
         if (target == null) return false;
@@ -182,6 +173,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
             state.getController().forceAnimationReset();
             this.lastCombatState = s;
         }
+        state.getController().setAnimationSpeed((s == STATE_RELOADING && isUnderOffensiveOrder()) ? (55.0D / 41.0D) : 1.0D);
 
         return switch (s) {
             case STATE_AIMING -> state.setAndContinue(AIMING);
@@ -202,6 +194,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
         private final float maxAttackDist;
         private int phaseTicks = 0;
         private int currentPhase = STATE_IDLE;
+        private int reloadSoundStage = 0;
 
         public CannoneerAttackGoal(PillagerCannoneerEntity cannoneer, float maxAttackDist) {
             this.cannoneer = cannoneer;
@@ -281,8 +274,8 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
                     // 30 ticks (1.5s) full aiming sequence, ending at braced aim pose
                     if (this.phaseTicks >= 30) {
-                        if (this.cannoneer.isRallied() && this.cannoneer.isAllyNearTargetBlast(target)) {
-                            // Hold fire while rallied: allied melee troops are in splash blast zone!
+                        if (this.cannoneer.isUnderDefensiveOrder() && this.cannoneer.isAllyNearTargetBlast(target)) {
+                            // Hold fire under Defensive Formation: allied melee troops are in splash blast zone!
                             this.phaseTicks = 30;
                         } else {
                             this.currentPhase = STATE_SHOOTING;
@@ -296,7 +289,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
                     // Firing cannon bomb on tick 3 synchronized with explosive blast frame (t = 0.125s) in animation
                     if (this.phaseTicks == 3 && target != null && !this.cannoneer.level().isClientSide) {
-                        if (this.cannoneer.isRallied() && this.cannoneer.isAllyNearTargetBlast(target)) {
+                        if (this.cannoneer.isUnderDefensiveOrder() && this.cannoneer.isAllyNearTargetBlast(target)) {
                             // Last-second hold fire: ally rushed into blast radius! Revert to braced aim
                             this.currentPhase = STATE_AIMING;
                             this.phaseTicks = 30;
@@ -328,31 +321,40 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                     if (this.phaseTicks >= 17) {
                         this.currentPhase = STATE_RELOADING;
                         this.phaseTicks = 0;
+                        this.reloadSoundStage = 0;
                         this.cannoneer.setCombatState(STATE_RELOADING);
                     }
                 }
                 case STATE_RELOADING -> {
                     this.cannoneer.getNavigation().stop();
+                    boolean fastReload = this.cannoneer.isUnderOffensiveOrder();
+                    int pouchTick = fastReload ? 20 : 27;
+                    int muzzleTick = fastReload ? 30 : 40;
+                    int seatTick = fastReload ? 32 : 43;
+                    int riseTick = fastReload ? 38 : 50;
+                    int reloadDuration = fastReload ? 41 : 55;
 
-                    // Synchronized sound cues matching the 2.75s reload animation
-                    if (this.phaseTicks == 27) {
-                        // Left hand reaches belt pouch (t = 1.33s)
+                    if (this.reloadSoundStage == 0 && this.phaseTicks >= pouchTick) {
                         this.cannoneer.playSound(SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.8F, 1.0F);
-                    } else if (this.phaseTicks == 40) {
-                        // Bomb slides into muzzle (t = 2.0s)
+                        this.reloadSoundStage = 1;
+                    }
+                    if (this.reloadSoundStage == 1 && this.phaseTicks >= muzzleTick) {
                         this.cannoneer.playSound(SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 0.9F, 0.9F);
-                    } else if (this.phaseTicks == 43) {
-                        // Seating inside barrel (t = 2.125s)
+                        this.reloadSoundStage = 2;
+                    }
+                    if (this.reloadSoundStage == 2 && this.phaseTicks >= seatTick) {
                         this.cannoneer.playSound(SoundEvents.PISTON_CONTRACT, 0.7F, 1.2F);
-                    } else if (this.phaseTicks == 50) {
-                        // Rising up from kneeling crouch (t = 2.5s)
+                        this.reloadSoundStage = 3;
+                    }
+                    if (this.reloadSoundStage == 3 && this.phaseTicks >= riseTick) {
                         this.cannoneer.playSound(SoundEvents.ARMOR_EQUIP_CHAIN.value(), 0.7F, 1.1F);
+                        this.reloadSoundStage = 4;
                     }
 
-                    // 55 ticks (2.75s) complete reload sequence, returning to rest pose
-                    if (this.phaseTicks >= 55) {
+                    if (this.phaseTicks >= reloadDuration) {
                         this.currentPhase = STATE_COOLDOWN;
                         this.phaseTicks = 0;
+                        this.reloadSoundStage = 0;
                         this.cannoneer.setCombatState(STATE_COOLDOWN);
                     }
                 }

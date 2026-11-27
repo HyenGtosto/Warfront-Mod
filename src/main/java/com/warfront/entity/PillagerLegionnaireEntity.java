@@ -679,7 +679,14 @@ public class PillagerLegionnaireEntity extends AbstractWarfrontPillager {
      */
     public boolean hurtShield(LegionnaireShieldPart part, DamageSource source, float amount) {
         if (isShieldBroken()) {
-            return super.hurt(source, amount);
+            boolean hurt = super.hurt(source, amount);
+            if (hurt && !this.level().isClientSide) {
+                if (source.getEntity() instanceof LivingEntity attacker && this.getTarget() == null && !AlliedFactionHelper.isAllied(this, attacker)) {
+                    this.setTarget(attacker);
+                }
+                MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
+            }
+            return hurt;
         }
 
         if (source.is(DamageTypeTags.BYPASSES_SHIELD)
@@ -688,7 +695,14 @@ public class PillagerLegionnaireEntity extends AbstractWarfrontPillager {
                 || source.is(DamageTypeTags.IS_DROWNING)
                 || source.is(DamageTypes.MAGIC)
                 || source.is(DamageTypes.STARVE)) {
-            return super.hurt(source, amount);
+            boolean hurt = super.hurt(source, amount);
+            if (hurt && !this.level().isClientSide) {
+                if (source.getEntity() instanceof LivingEntity attacker && this.getTarget() == null && !AlliedFactionHelper.isAllied(this, attacker)) {
+                    this.setTarget(attacker);
+                }
+                MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
+            }
+            return hurt;
         }
 
         this.playSound(SoundEvents.SHIELD_BLOCK, 1.0F, 0.9F + this.getRandom().nextFloat() * 0.2F);
@@ -717,6 +731,7 @@ public class PillagerLegionnaireEntity extends AbstractWarfrontPillager {
                 }
                 this.getLookControl().setLookAt(attacker, 45.0F, 45.0F);
             }
+            MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
 
             if (source.getEntity() instanceof Player player) {
                 int chip = computeShieldChipDamage(player);
@@ -755,6 +770,7 @@ public class PillagerLegionnaireEntity extends AbstractWarfrontPillager {
             if ((playerProj || this.getHealth() <= this.getMaxHealth() * 0.5F) && !isShieldBroken()) {
                 requestShiftToShielded(attacker);
             }
+            MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, false);
         }
         return hurt;
     }

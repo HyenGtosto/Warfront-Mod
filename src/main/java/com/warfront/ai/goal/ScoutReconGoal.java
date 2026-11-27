@@ -75,6 +75,7 @@ public class ScoutReconGoal extends Goal {
     @Override
     public boolean canUse() {
         if (!this.scout.isAlive()) return false;
+        if (this.scout.isAmbushScout()) return false;
         // Yield if already engaged in combat
         if (this.scout.getTarget() != null && this.scout.getTarget().isAlive()) return false;
         if (this.scout.areDaggersDrawn()) return false;

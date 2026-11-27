@@ -39,11 +39,11 @@ public enum MissionType {
     /** Woodland Stash: Hidden canopy hunting supply stash. */
     FOREST_HUNTING_STASH(ObjectiveType.DESTROY_OBJECTIVES),
 
-    /** Stranded Supply Barge: Swamp channel grounded flatboat. */
-    SWAMP_STRANDED_BARGE(ObjectiveType.DESTROY_OBJECTIVES),
+    /** Scout Ambush: Elusive Pillager Scouts stalking wetlands and jungle cover. */
+    WETLAND_SCOUT_AMBUSH(ObjectiveType.ELIMINATE_TARGETS),
 
-    /** Marshland Fuel Still: Swamp peat boiling still cauldrons. */
-    SWAMP_FUEL_STILL(ObjectiveType.DESTROY_OBJECTIVES),
+    /** Overgrown Supply Cache: Concealed stationary supply wagons overgrown by swamp and jungle foliage. */
+    WETLAND_SUPPLY_CACHE(ObjectiveType.DESTROY_OBJECTIVES),
 
     /** Sand Road Checkpoint: Desert road sandstone barrier gate. */
     DESERT_ROAD_CHECKPOINT(ObjectiveType.DESTROY_STRUCTURE),
@@ -93,11 +93,11 @@ public enum MissionType {
     /** Forest Underground Bunker: Subterranean concrete bunker beneath a grass mound with Commander and munitions storage. */
     FOREST_UNDERGROUND_BUNKER(ObjectiveType.MULTI_OBJECTIVE),
 
-    /** Mangrove Stilt Redoubt: Elevated swamp stilt outpost over murky water. */
-    SWAMP_STILT_REDOUBT(ObjectiveType.DESTROY_STRUCTURE),
+    /** Stilt Redoubt: Circular elevated wetland stone bastion on stilts over a pond. */
+    STILT_REDOUBT(ObjectiveType.MULTI_OBJECTIVE),
 
-    /** Swamp Ironclad Mud Pit: Sunken mud hollow held by ironclads and gunners. */
-    SWAMP_IRONCLAD_HOLD(ObjectiveType.ELIMINATE_TARGETS),
+    /** Alchemical Brewing Compound: Shady wetland two-story lab with patrol guards and Alchemists. */
+    WETLAND_ALCHEMICAL_COMPOUND(ObjectiveType.MULTI_OBJECTIVE),
 
     /** Mesa Ballista Battery: High mesa redoubt with heavy rapidbow ballistas. */
     BADLANDS_MESA_BATTERY(ObjectiveType.DESTROY_OBJECTIVES),
@@ -216,7 +216,7 @@ public enum MissionType {
             case FORWARD_PATROL, SUPPLY_CONVOY,
                  MOUNTAIN_LOOKOUT_POST, MOUNTAIN_RIDGE_CAMP,
                  FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH,
-                 SWAMP_STRANDED_BARGE, SWAMP_FUEL_STILL,
+                 WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE,
                  DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT,
                  PLAINS_SCOUT_PADDOCK,
                  TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST -> true;
@@ -232,7 +232,7 @@ public enum MissionType {
             case STRONGPOINT_ASSAULT, OFFICER_HUNT, ARTILLERY_BATTERY, CUT_THE_SUPPLY_LINE, WAR_HORN_RELAY,
                  MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY,
                  FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER,
-                 SWAMP_STILT_REDOUBT, SWAMP_IRONCLAD_HOLD,
+                 STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND,
                  BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT,
                  PLAINS_TRENCH_REDOUBT,
                  TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT -> true;

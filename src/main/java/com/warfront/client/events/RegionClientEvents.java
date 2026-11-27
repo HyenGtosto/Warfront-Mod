@@ -41,6 +41,7 @@ public final class RegionClientEvents {
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onClientTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.BeaconSignalClientRenderer::onRenderLevelStage);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.MissionWayfinderClientRenderer::onRenderLevelStage);
     }
 
     public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
@@ -91,6 +92,7 @@ public final class RegionClientEvents {
         event.registerEntityRenderer(ModEntities.RIFLE_BULLET.get(), com.warfront.client.renderer.RifleBulletRenderer::new);
         event.registerEntityRenderer(ModEntities.PILLAGER_MARKSMAN.get(), PillagerMarksmanRenderer::new);
         event.registerEntityRenderer(ModEntities.PILLAGER_COMMANDER.get(), PillagerCommanderRenderer::new);
+        event.registerEntityRenderer(ModEntities.PILLAGER_ALCHEMIST.get(), com.warfront.client.renderer.PillagerAlchemistRenderer::new);
         event.registerEntityRenderer(ModEntities.PILLAGER_CANNONEER.get(), com.warfront.client.renderer.PillagerCannoneerRenderer::new);
         event.registerEntityRenderer(ModEntities.PILLAGER_RAPIDBOW.get(), com.warfront.client.renderer.PillagerRapidbowRenderer::new);
         event.registerEntityRenderer(ModEntities.PILLAGER_IRONCLAD.get(), com.warfront.client.renderer.PillagerIroncladRenderer::new);

@@ -1,17 +1,28 @@
 package com.warfront.entity;
 
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.AbstractIllager;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.raid.Raider;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 
 /**
  * Utility to prevent infighting and friendly fire retaliation among allied hostile mobs.
  */
 public final class AlliedFactionHelper {
+
+    private static final Int2LongOpenHashMap PENDING_HALF_KNOCKBACK = new Int2LongOpenHashMap();
+
+    static {
+        PENDING_HALF_KNOCKBACK.defaultReturnValue(Long.MIN_VALUE);
+    }
 
     private AlliedFactionHelper() {}
 
@@ -121,6 +132,44 @@ public final class AlliedFactionHelper {
                     event.setCanceled(true);
                 }
             }
+        }
+    }
+
+    private static boolean isReducedKnockbackProjectile(DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        Entity direct = source.getDirectEntity();
+        if (direct instanceof RifleBulletEntity) {
+            return true;
+        }
+        return direct instanceof AbstractArrow && source.getEntity() instanceof PillagerMarksmanEntity;
+    }
+
+    public static void clearPendingKnockback() {
+        PENDING_HALF_KNOCKBACK.clear();
+    }
+
+    public static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
+        LivingEntity target = event.getEntity();
+        if (target == null || target.level().isClientSide() || event.isCanceled()) {
+            return;
+        }
+        if (isReducedKnockbackProjectile(event.getSource())) {
+            PENDING_HALF_KNOCKBACK.put(target.getId(), target.level().getGameTime());
+        } else {
+            PENDING_HALF_KNOCKBACK.remove(target.getId());
+        }
+    }
+
+    public static void onLivingKnockBack(LivingKnockBackEvent event) {
+        LivingEntity target = event.getEntity();
+        if (target == null || target.level().isClientSide()) {
+            return;
+        }
+        long markedTick = PENDING_HALF_KNOCKBACK.remove(target.getId());
+        if (markedTick == target.level().getGameTime()) {
+            event.setStrength(event.getStrength() * 0.5F);
         }
     }
 }

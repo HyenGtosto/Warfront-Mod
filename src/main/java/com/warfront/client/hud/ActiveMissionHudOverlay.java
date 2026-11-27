@@ -26,6 +26,10 @@ public final class ActiveMissionHudOverlay {
         currentPayload = payload;
     }
 
+    public static ActiveMissionHudPayload getCurrentPayload() {
+        return currentPayload != null ? currentPayload : ActiveMissionHudPayload.empty();
+    }
+
     public static void clear() {
         currentPayload = null;
     }

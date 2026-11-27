@@ -1,6 +1,7 @@
 package com.warfront.spawn;
 
 import com.warfront.entity.EntityTerrainVariant;
+import com.warfront.entity.PillagerAlchemistEntity;
 import com.warfront.entity.PillagerCannoneerEntity;
 import com.warfront.entity.PillagerCommanderEntity;
 import com.warfront.entity.PillagerEliteEntity;
@@ -60,6 +61,7 @@ public final class WinterHazardHelper {
                 || mob instanceof PillagerLegionnaireEntity
                 || mob instanceof PillagerEliteEntity
                 || mob instanceof PillagerCommanderEntity
+                || mob instanceof PillagerAlchemistEntity
                 || mob instanceof PillagerScoutEntity
                 || mob instanceof PillagerCannoneerEntity
                 || mob instanceof PillagerRapidbowEntity
@@ -80,6 +82,7 @@ public final class WinterHazardHelper {
                 || mob instanceof PillagerLegionnaireEntity
                 || mob instanceof PillagerEliteEntity
                 || mob instanceof PillagerCommanderEntity
+                || mob instanceof PillagerAlchemistEntity
                 || mob instanceof PillagerScoutEntity;
     }
 

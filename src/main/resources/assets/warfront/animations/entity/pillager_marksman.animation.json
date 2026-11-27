@@ -844,6 +844,52 @@
 				}
 			}
 		},
+		"combat_stance": {
+			"loop": true,
+			"animation_length": 1,
+			"bones": {
+				"right_leg": {
+					"rotation": {
+						"0.0": {
+							"vector": [-4, -10, 3]
+						},
+						"1.0": {
+							"vector": [-4, -10, 3]
+						}
+					}
+				},
+				"right_lower_leg": {
+					"rotation": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"1.0": {
+							"vector": [0, 0, 0]
+						}
+					}
+				},
+				"left_leg": {
+					"rotation": {
+						"0.0": {
+							"vector": [6, 8, -3]
+						},
+						"1.0": {
+							"vector": [6, 8, -3]
+						}
+					}
+				},
+				"left_lower_leg": {
+					"rotation": {
+						"0.0": {
+							"vector": [0, 0, 0]
+						},
+						"1.0": {
+							"vector": [0, 0, 0]
+						}
+					}
+				}
+			}
+		},
 		"shooting": {
 			"animation_length": 0.5,
 			"override_previous_animation": true,
@@ -1212,46 +1258,6 @@
 						},
 						"1.5833": {
 							"vector": [-15, 0, 0]
-						}
-					}
-				},
-				"right_leg": {
-					"rotation": {
-						"0.0": {
-							"vector": [-4, -10, 3]
-						},
-						"1.5833": {
-							"vector": [-2, -5, 2]
-						}
-					}
-				},
-				"right_lower_leg": {
-					"rotation": {
-						"0.0": {
-							"vector": [0, 0, 0]
-						},
-						"1.5833": {
-							"vector": [0, 0, 0]
-						}
-					}
-				},
-				"left_leg": {
-					"rotation": {
-						"0.0": {
-							"vector": [6, 8, -3]
-						},
-						"1.5833": {
-							"vector": [2, 5, -2]
-						}
-					}
-				},
-				"left_lower_leg": {
-					"rotation": {
-						"0.0": {
-							"vector": [0, 0, 0]
-						},
-						"1.5833": {
-							"vector": [0, 0, 0]
 						}
 					}
 				},

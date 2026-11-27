@@ -290,7 +290,7 @@ public final class TerrainSpawnDoctrine {
             case FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH, FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER -> {
                 terrainMult = (terrain == TerrainType.FOREST || terrain == TerrainType.TAIGA) ? 2.5 : 0.0;
             }
-            case SWAMP_STRANDED_BARGE, SWAMP_FUEL_STILL, SWAMP_STILT_REDOUBT, SWAMP_IRONCLAD_HOLD -> {
+            case WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE, STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND -> {
                 terrainMult = (terrain == TerrainType.SWAMP || terrain == TerrainType.JUNGLE) ? 2.5 : 0.0;
             }
             case DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT, BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT -> {

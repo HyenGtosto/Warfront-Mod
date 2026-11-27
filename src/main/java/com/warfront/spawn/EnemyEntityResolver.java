@@ -61,6 +61,8 @@ public final class EnemyEntityResolver {
      * For FIGHTER roles, intercepts Warrior spawns with the same quadratic probability P(R) = (R / 100)^2,
      * replacing with Pillager Legionnaire up to the tracker's independent FIGHTER quota.
      *
+     * For COMMANDER roles, splits 50/50 between Pillager Commander and Pillager Alchemist.
+     *
      * @param role       the pillager enemy role
      * @param level      the server level to create the entity in
      * @param resistance regional resistance level (0 to 100)
@@ -96,8 +98,9 @@ public final class EnemyEntityResolver {
                     ModEntities.PILLAGER_SCOUT.get().create(level);
             case RANGED ->
                     ModEntities.PILLAGER_MARKSMAN.get().create(level);
-            case COMMANDER ->
-                    ModEntities.PILLAGER_COMMANDER.get().create(level);
+            case COMMANDER -> level.getRandom().nextBoolean()
+                    ? ModEntities.PILLAGER_ALCHEMIST.get().create(level)
+                    : ModEntities.PILLAGER_COMMANDER.get().create(level);
             case CANNONEER ->
                     ModEntities.PILLAGER_CANNONEER.get().create(level);
             case RAPIDBOW ->

@@ -252,7 +252,14 @@ public class PillagerEliteEntity extends AbstractWarfrontPillager {
         if (this.duelCombat.tryBlockIncomingProjectile(this, source)) {
             return false;
         }
-        return super.hurt(source, amount);
+        boolean hurt = super.hurt(source, amount);
+        if (hurt && !this.level().isClientSide) {
+            if (this.getTarget() == null && source.getEntity() instanceof LivingEntity attacker && !AlliedFactionHelper.isAllied(this, attacker)) {
+                this.setTarget(attacker);
+            }
+            MeleeEngagementManager.onDirectMeleeHitByPlayer(source, this, true);
+        }
+        return hurt;
     }
 
     @Override

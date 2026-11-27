@@ -1,5 +1,6 @@
 package com.warfront.entity;
 
+import com.warfront.ai.CommanderOrder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -36,9 +37,12 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
 
     private static final EntityDataAccessor<Byte> TERRAIN_VARIANT =
             SynchedEntityData.defineId(AbstractWarfrontPillager.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> COMMANDER_ORDER =
+            SynchedEntityData.defineId(AbstractWarfrontPillager.class, EntityDataSerializers.BYTE);
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private boolean terrainVariantResolved = false;
+    private long commanderOrderExpiryGameTime = 0L;
 
     protected AbstractWarfrontPillager(EntityType<? extends AbstractIllager> entityType, Level level) {
         super(entityType, level);
@@ -52,6 +56,32 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(TERRAIN_VARIANT, EntityTerrainVariant.STANDARD.id());
+        builder.define(COMMANDER_ORDER, CommanderOrder.NONE.id());
+    }
+
+    public void applyCommanderOrder(CommanderOrder order, int durationTicks) {
+        if (order == null || order == CommanderOrder.NONE || durationTicks <= 0) {
+            this.entityData.set(COMMANDER_ORDER, CommanderOrder.NONE.id());
+            this.commanderOrderExpiryGameTime = 0L;
+            return;
+        }
+        this.entityData.set(COMMANDER_ORDER, order.id());
+        this.commanderOrderExpiryGameTime = this.level().getGameTime() + durationTicks;
+    }
+
+    public CommanderOrder getActiveCommanderOrder() {
+        if (!this.level().isClientSide && this.level().getGameTime() >= this.commanderOrderExpiryGameTime) {
+            return CommanderOrder.NONE;
+        }
+        return CommanderOrder.byId(this.entityData.get(COMMANDER_ORDER));
+    }
+
+    public boolean isUnderOffensiveOrder() {
+        return getActiveCommanderOrder() == CommanderOrder.OFFENSIVE;
+    }
+
+    public boolean isUnderDefensiveOrder() {
+        return getActiveCommanderOrder() == CommanderOrder.DEFENSIVE;
     }
 
     public EntityTerrainVariant getTerrainVariant() {
@@ -81,11 +111,16 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
     @Override
     public void aiStep() {
         super.aiStep();
-        if (!this.level().isClientSide
-                && usesTerrainVariant()
-                && !this.terrainVariantResolved
-                && this.level() instanceof ServerLevel serverLevel) {
-            this.setTerrainVariant(EntityTerrainVariant.resolveForMob(this, serverLevel));
+        if (!this.level().isClientSide) {
+            if (this.entityData.get(COMMANDER_ORDER) != CommanderOrder.NONE.id()
+                    && this.level().getGameTime() >= this.commanderOrderExpiryGameTime) {
+                this.entityData.set(COMMANDER_ORDER, CommanderOrder.NONE.id());
+            }
+            if (usesTerrainVariant()
+                    && !this.terrainVariantResolved
+                    && this.level() instanceof ServerLevel serverLevel) {
+                this.setTerrainVariant(EntityTerrainVariant.resolveForMob(this, serverLevel));
+            }
         }
     }
 
@@ -133,6 +168,14 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
             return;
         }
         super.setTarget(target);
+    }
+
+    @Override
+    public void setLastHurtByMob(@Nullable LivingEntity livingEntity) {
+        if (livingEntity != null && AlliedFactionHelper.isAllied(this, livingEntity)) {
+            return;
+        }
+        super.setLastHurtByMob(livingEntity);
     }
 
     @Override
