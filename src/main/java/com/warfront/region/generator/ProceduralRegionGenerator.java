@@ -110,6 +110,10 @@ public class ProceduralRegionGenerator {
         return level.getNoiseBiome(blockX >> 2, blockY >> 2, blockZ >> 2);
     }
 
+    public static Holder<Biome> sampleSurfaceBiomeFast(ServerLevel level, int blockX, int blockZ) {
+        return com.warfront.region.terrain.RegionBiomeCache.sampleSurfaceBiomeAtBlock(level, blockX, blockZ);
+    }
+
     public void invalidateFullStateCacheAround(int regionX, int regionZ) {
         proceduralFullStateCache.remove(ChunkPos.asLong(regionX, regionZ));
         proceduralFullStateCache.remove(ChunkPos.asLong(regionX, regionZ - 1));
@@ -199,9 +203,6 @@ public class ProceduralRegionGenerator {
     private final Map<Long, Boolean> expansionBiomeCache = new java.util.concurrent.ConcurrentHashMap<>();
     public record AnchorCacheKey(int regionX, int regionZ, BaseTier baseTier) {}
 
-    private final Map<Long, Boolean> outpostRiverCache = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<Long, Boolean> mainBaseRiverCache = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<Long, Boolean> megaBaseRiverCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<AnchorCacheKey, Optional<BlockPos>> physicalBaseAnchorCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static long hashPos(long seed, int x, int z, long salt) {
@@ -214,9 +215,6 @@ public class ProceduralRegionGenerator {
     public void clearBiomeCache() {
         baseBiomeCache.clear();
         expansionBiomeCache.clear();
-        outpostRiverCache.clear();
-        mainBaseRiverCache.clear();
-        megaBaseRiverCache.clear();
         physicalBaseAnchorCache.clear();
     }
 
@@ -225,10 +223,8 @@ public class ProceduralRegionGenerator {
         proceduralFullStateCache.clear();
         baseBiomeCache.clear();
         expansionBiomeCache.clear();
-        outpostRiverCache.clear();
-        mainBaseRiverCache.clear();
-        megaBaseRiverCache.clear();
         physicalBaseAnchorCache.clear();
+        com.warfront.region.terrain.RegionBiomeCache.clearAll();
         com.warfront.region.terrain.BiomeElevation.clearCache();
         com.warfront.region.terrain.TerrainClassifier.clearCaches();
         for (FactionGenerator generator : factionGenerators) {
@@ -323,8 +319,8 @@ public class ProceduralRegionGenerator {
                 }
                 return false;
             }
-            // For unloaded chunks: fast O(1) multi-noise biome check
-            Holder<Biome> biome = sampleBiomeFast(level, blockX, 64, blockZ);
+            // For unloaded chunks: fast O(1) surface multi-noise biome check with cave bypass
+            Holder<Biome> biome = sampleSurfaceBiomeFast(level, blockX, blockZ);
             if (isOceanBiome(biome) || isRiverBiome(biome) || isBeachBiome(biome)) {
                 return true;
             }
@@ -337,7 +333,7 @@ public class ProceduralRegionGenerator {
             int oceanFloorY = generator.getBaseHeight(blockX, blockZ, net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, level, randomState);
             return surfaceY > oceanFloorY;
         } catch (Exception e) {
-            Holder<Biome> biome = sampleBiomeFast(level, blockX, 64, blockZ);
+            Holder<Biome> biome = sampleSurfaceBiomeFast(level, blockX, blockZ);
             return isOceanBiome(biome) || isRiverBiome(biome) || isBeachBiome(biome);
         }
     }
@@ -384,7 +380,7 @@ public class ProceduralRegionGenerator {
         int centerBlockZ = minBlockZ + sizeZ / 2;
 
         // 1. Center of the base structure MUST be dry land and not ocean, river, beach, or surface water
-        Holder<Biome> centerBiome = sampleBiomeFast(level, centerBlockX, 64, centerBlockZ);
+        Holder<Biome> centerBiome = sampleSurfaceBiomeFast(level, centerBlockX, centerBlockZ);
         if (isOceanBiome(centerBiome) || isRiverBiome(centerBiome) || isBeachBiome(centerBiome) || isSurfaceWaterAt(level, centerBlockX, centerBlockZ)) {
             return new FootprintFitnessResult(false, Double.NEGATIVE_INFINITY, 64, 0, 0);
         }
@@ -406,7 +402,7 @@ public class ProceduralRegionGenerator {
                 { maxX, maxZ }
         };
         for (int[] c : corners) {
-            Holder<Biome> cornerBiome = sampleBiomeFast(level, c[0], 64, c[1]);
+            Holder<Biome> cornerBiome = sampleSurfaceBiomeFast(level, c[0], c[1]);
             if (isOceanBiome(cornerBiome) || isRiverBiome(cornerBiome) || isBeachBiome(cornerBiome) || isSurfaceWaterAt(level, c[0], c[1])) {
                 cornerWaterCount++;
             }
@@ -421,7 +417,7 @@ public class ProceduralRegionGenerator {
             if (cornerWaterCount >= 2) {
                 int oceanCorners = 0;
                 for (int[] c : corners) {
-                    Holder<Biome> cb = sampleBiomeFast(level, c[0], 64, c[1]);
+                    Holder<Biome> cb = sampleSurfaceBiomeFast(level, c[0], c[1]);
                     if (isOceanBiome(cb) || isBeachBiome(cb)) oceanCorners++;
                 }
                 if (oceanCorners > 0) {
@@ -442,7 +438,7 @@ public class ProceduralRegionGenerator {
                 int z = minBlockZ + oz;
                 totalSamples++;
 
-                Holder<Biome> biome = sampleBiomeFast(level, x, 64, z);
+                Holder<Biome> biome = sampleSurfaceBiomeFast(level, x, z);
                 if (isOceanBiome(biome)) {
                     String id = biome.unwrapKey().map(k -> k.location().toString()).orElse("");
                     if (id.contains("deep_ocean")) {
@@ -708,76 +704,6 @@ public class ProceduralRegionGenerator {
         return findPhysicalBaseAnchor(level, worldSeed, regionX, regionZ, baseTier);
     }
 
-    /**
-     * Scans the specified chunk index range [minChunk, maxChunk] in the region for any river biomes.
-     * Gracefully short-circuits and returns true on the very first river chunk detected.
-     */
-    public boolean hasRiverInChunkRange(ServerLevel level, int regionX, int regionZ, int minChunk, int maxChunk) {
-        if (level == null) return false;
-
-        int startBlockX = regionX * RegionData.REGION_SIZE_BLOCKS;
-        int startBlockZ = regionZ * RegionData.REGION_SIZE_BLOCKS;
-
-        for (int chunkX = minChunk; chunkX <= maxChunk; chunkX++) {
-            for (int chunkZ = minChunk; chunkZ <= maxChunk; chunkZ++) {
-                int sampleX = startBlockX + (chunkX * 16) + 8;
-                int sampleZ = startBlockZ + (chunkZ * 16) + 8;
-
-                Holder<Biome> biomeHolder = sampleBiomeFast(level, sampleX, 64, sampleZ);
-                if (isRiverBiome(biomeHolder)) {
-                    return true; // Graceful early break on first detected river chunk!
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Outpost river restriction: Checks the 4x4 center chunks (chunks 2..5 in X and Z).
-     * Any river chunk triggers disqualification.
-     */
-    public boolean hasRiverForOutpost(ServerLevel level, int regionX, int regionZ) {
-        if (level == null) return false;
-        long key = ChunkPos.asLong(regionX, regionZ);
-        Boolean cached = outpostRiverCache.get(key);
-        if (cached != null) return cached;
-
-        boolean result = hasRiverInChunkRange(level, regionX, regionZ, 2, 5);
-        outpostRiverCache.put(key, result);
-        return result;
-    }
-
-    /**
-     * Main Base (Headquarters) river restriction: Checks the 6x6 center chunks (chunks 1..6 in X and Z).
-     * Any river chunk triggers disqualification.
-     */
-    public boolean hasRiverForMainBase(ServerLevel level, int regionX, int regionZ) {
-        if (level == null) return false;
-        long key = ChunkPos.asLong(regionX, regionZ);
-        Boolean cached = mainBaseRiverCache.get(key);
-        if (cached != null) return cached;
-
-        boolean result = hasRiverInChunkRange(level, regionX, regionZ, 1, 6);
-        mainBaseRiverCache.put(key, result);
-        return result;
-    }
-
-    /**
-     * Mega Base river restriction: Total river ban across all 8x8 chunks (chunks 0..7 in X and Z).
-     * A single river chunk anywhere disqualifies the mega base.
-     */
-    public boolean hasRiverForMegaBase(ServerLevel level, int regionX, int regionZ) {
-        if (level == null) return false;
-        long key = ChunkPos.asLong(regionX, regionZ);
-        Boolean cached = megaBaseRiverCache.get(key);
-        if (cached != null) return cached;
-
-        boolean result = hasRiverInChunkRange(level, regionX, regionZ, 0, 7);
-        megaBaseRiverCache.put(key, result);
-        return result;
-    }
-
     public boolean isLandRegion(ServerLevel level, int regionX, int regionZ) {
         level = ensureOverworld(level);
         if (level == null) {
@@ -787,21 +713,29 @@ public class ProceduralRegionGenerator {
         int startBlockX = regionX * RegionData.REGION_SIZE_BLOCKS;
         int startBlockZ = regionZ * RegionData.REGION_SIZE_BLOCKS;
 
+        com.warfront.region.terrain.RegionBiomeCache.RegionBiomeTile cachedTile =
+                com.warfront.region.terrain.RegionBiomeCache.getCachedTile(level, regionX, regionZ);
+
         int waterCount = 0;
-        int totalCenterSamples = 16; // 4x4 inner chunks
+        final int totalCenterSamples = 64; // 2x2 sub-chunk quart grid across inner 4x4 chunks (quarts 9..23 step 2)
 
-        for (int chunkX = 2; chunkX <= 5; chunkX++) {
-            for (int chunkZ = 2; chunkZ <= 5; chunkZ++) {
-                int sampleX = startBlockX + (chunkX * 16) + 8;
-                int sampleZ = startBlockZ + (chunkZ * 16) + 8;
-
-                Holder<Biome> biomeHolder = sampleBiomeFast(level, sampleX, 64, sampleZ);
-                if (isOceanBiome(biomeHolder) || isRiverBiome(biomeHolder) || isBeachBiome(biomeHolder)) {
-                    waterCount++;
+        for (int localQX = 9; localQX <= 23; localQX += 2) {
+            for (int localQZ = 9; localQZ <= 23; localQZ += 2) {
+                boolean isWater;
+                if (cachedTile != null) {
+                    isWater = com.warfront.region.terrain.RegionBiomeCache
+                            .getPaletteEntry(cachedTile.quartBiomeIndex(localQX, localQZ))
+                            .isAquaticOrBeach();
+                } else {
+                    Holder<Biome> biomeHolder = com.warfront.region.terrain.RegionBiomeCache
+                            .sampleSurfaceBiomeDirect(level, startBlockX + localQX * 4, startBlockZ + localQZ * 4);
+                    isWater = isOceanBiome(biomeHolder) || isRiverBiome(biomeHolder) || isBeachBiome(biomeHolder);
                 }
-
-                if (waterCount > totalCenterSamples / 2) {
-                    return false; // Majority (>50%) of region center is ocean or river -> reject
+                if (isWater) {
+                    waterCount++;
+                    if (waterCount > totalCenterSamples / 2) {
+                        return false; // Majority (>50%) of region center is ocean, river, or beach -> reject
+                    }
                 }
             }
         }

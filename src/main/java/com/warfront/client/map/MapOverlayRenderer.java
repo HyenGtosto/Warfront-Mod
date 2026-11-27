@@ -1,15 +1,21 @@
 package com.warfront.client.map;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import com.warfront.mission.MissionType;
 import com.warfront.mission.SubRegionMission;
 import com.warfront.network.RegionMapPayload;
 import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.saveddata.maps.MapDecoration;
+import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
 import org.joml.Matrix4f;
 
 import java.util.EnumMap;
@@ -17,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -39,6 +46,9 @@ public final class MapOverlayRenderer {
     private static ResourceLocation warDefenseLoc;
 
     private static final Map<MissionType, ResourceLocation> MISSION_TYPE_TEXTURES = new EnumMap<>(MissionType.class);
+    private static final MapDecoration PLAYER_MAP_DECORATION =
+            new MapDecoration(MapDecorationTypes.PLAYER, (byte) 0, (byte) 0, (byte) 0, Optional.empty());
+    private static final float PLAYER_MARKER_SCALE = 1.5F;
 
     public void renderOverlays(
             GuiGraphics graphics,
@@ -509,10 +519,21 @@ public final class MapOverlayRenderer {
         int drawX = (int) Math.round(viewport.mapLeft() + (state.getPlayerChunkX() + 0.5D - camera.leftChunk(viewport)) * camera.getChunkTileSize());
         int drawY = (int) Math.round(viewport.mapTop() + (state.getPlayerChunkZ() + 0.5D - camera.topChunk(viewport)) * camera.getChunkTileSize());
 
-        if (drawX >= viewport.mapLeft() && drawX <= viewport.mapLeft() + viewport.mapSize()
-                && drawY >= viewport.mapTop() && drawY <= viewport.mapTop() + viewport.mapSize()) {
-            graphics.fill(drawX - 3, drawY - 3, drawX + 4, drawY + 4, 0xFF000000);
-            graphics.fill(drawX - 2, drawY - 2, drawX + 3, drawY + 3, 0xFF00FFFF);
+        int margin = 8;
+        if (drawX >= viewport.mapLeft() - margin && drawX <= viewport.mapLeft() + viewport.mapSize() + margin
+                && drawY >= viewport.mapTop() - margin && drawY <= viewport.mapTop() + viewport.mapSize() + margin) {
+            TextureAtlasSprite sprite = Minecraft.getInstance().getMapDecorationTextures().get(PLAYER_MAP_DECORATION);
+            graphics.pose().pushPose();
+            graphics.pose().translate(drawX, drawY, 0.0F);
+            // Vanilla player.png points UP (-Y), whereas MC yaw 0 faces South (+Y)
+            graphics.pose().mulPose(Axis.ZP.rotationDegrees(state.getPlayerYawOnOpen() + 180.0F));
+            graphics.pose().scale(PLAYER_MARKER_SCALE, PLAYER_MARKER_SCALE, 1.0F);
+            graphics.pose().translate(-4.5F, -3.5F, 0.0F);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            graphics.blit(0, 0, 0, 8, 8, sprite);
+            RenderSystem.disableBlend();
+            graphics.pose().popPose();
         }
     }
 

@@ -70,7 +70,8 @@ public final class ForestCanopyBlindsMissionHandler implements MissionObjectiveH
                     ^ ((long) subX * 8191L)
                     ^ (subZ * 381721L);
             List<BlockPos> towerSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 3, 7, 7, 16, 36
+                    level, regionX, regionZ, subX, subZ, siteSeed, 3, 7, 7, 16, 36,
+                    com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
             );
             if (towerSpots == null || towerSpots.isEmpty()) return;
 
@@ -93,7 +94,8 @@ public final class ForestCanopyBlindsMissionHandler implements MissionObjectiveH
                     ^ ((long) subX * 8191L)
                     ^ (subZ * 381721L);
             List<BlockPos> towerSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 3, 7, 7, 16, 36
+                    level, regionX, regionZ, subX, subZ, siteSeed, 3, 7, 7, 16, 36,
+                    com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
             );
             if (towerSpots != null && !towerSpots.isEmpty()) {
                 ForestMissionStructures.ForestCanopyBlindsResult res = ForestMissionStructures.buildForestCanopyBlindsDetailed(level, towerSpots, null);

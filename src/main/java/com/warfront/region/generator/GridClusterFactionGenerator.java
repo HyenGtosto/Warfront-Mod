@@ -167,24 +167,37 @@ public class GridClusterFactionGenerator implements FactionGenerator {
         java.util.function.ToIntFunction<int[]> scoreCandidate = c -> {
             int cx = c[0];
             int cz = c[1];
-            int aquaticChunks = 0;
+            int aquaticQuarts = 0;
             int startBlockX = cx * RegionData.REGION_SIZE_BLOCKS;
             int startBlockZ = cz * RegionData.REGION_SIZE_BLOCKS;
 
-            for (int chunkX = 2; chunkX <= 5; chunkX++) {
-                for (int chunkZ = 2; chunkZ <= 5; chunkZ++) {
-                    int sampleX = startBlockX + (chunkX * 16) + 8;
-                    int sampleZ = startBlockZ + (chunkZ * 16) + 8;
-                    net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> biome = ProceduralRegionGenerator.sampleBiomeFast(level, sampleX, 64, sampleZ);
-                    if (ProceduralRegionGenerator.isOceanBiome(biome) || ProceduralRegionGenerator.isRiverBiome(biome) || ProceduralRegionGenerator.isBeachBiome(biome)) {
-                        aquaticChunks++;
+            com.warfront.region.terrain.RegionBiomeCache.RegionBiomeTile cachedTile =
+                    com.warfront.region.terrain.RegionBiomeCache.getCachedTile(level, cx, cz);
+
+            for (int localQX = 9; localQX <= 23; localQX += 2) {
+                for (int localQZ = 9; localQZ <= 23; localQZ += 2) {
+                    boolean isAquatic;
+                    if (cachedTile != null) {
+                        isAquatic = com.warfront.region.terrain.RegionBiomeCache
+                                .getPaletteEntry(cachedTile.quartBiomeIndex(localQX, localQZ))
+                                .isAquaticOrBeach();
+                    } else {
+                        net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> biome =
+                                ProceduralRegionGenerator.sampleSurfaceBiomeFast(level, startBlockX + localQX * 4, startBlockZ + localQZ * 4);
+                        isAquatic = ProceduralRegionGenerator.isOceanBiome(biome)
+                                || ProceduralRegionGenerator.isRiverBiome(biome)
+                                || ProceduralRegionGenerator.isBeachBiome(biome);
+                    }
+                    if (isAquatic) {
+                        aquaticQuarts++;
                     }
                 }
             }
 
             int centerBlockX = startBlockX + 64;
             int centerBlockZ = startBlockZ + 64;
-            net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> centerBiome = ProceduralRegionGenerator.sampleBiomeFast(level, centerBlockX, 64, centerBlockZ);
+            net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> centerBiome =
+                    ProceduralRegionGenerator.sampleSurfaceBiomeFast(level, centerBlockX, centerBlockZ);
             com.warfront.region.terrain.TerrainType t = com.warfront.region.terrain.TerrainType.fromBiome(centerBiome);
             int terrainBonus = switch (t) {
                 case PLAINS, SAVANNA, DESERT -> 20;
@@ -211,7 +224,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
             }
             int neighborScore = (dryNeighbors * 10) - (waterNeighbors * 100);
 
-            return - (aquaticChunks * 50) + terrainBonus + neighborScore;
+            return - (aquaticQuarts * 12) + terrainBonus + neighborScore;
         };
 
         int finalSize = 0;
@@ -523,7 +536,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
 
         // 1. Center check: must be dry land (veto ocean, river, beach)
         net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> centerBiome =
-                ProceduralRegionGenerator.sampleBiomeFast(level, startBlockX + 64, 64, startBlockZ + 64);
+                ProceduralRegionGenerator.sampleSurfaceBiomeFast(level, startBlockX + 64, startBlockZ + 64);
         if (ProceduralRegionGenerator.isOceanBiome(centerBiome) ||
                 ProceduralRegionGenerator.isRiverBiome(centerBiome) ||
                 ProceduralRegionGenerator.isBeachBiome(centerBiome)) {
@@ -542,7 +555,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
         int cornerWater = 0;
         for (int[] c : corners) {
             net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> b =
-                    ProceduralRegionGenerator.sampleBiomeFast(level, c[0], 64, c[1]);
+                    ProceduralRegionGenerator.sampleSurfaceBiomeFast(level, c[0], c[1]);
             if (ProceduralRegionGenerator.isOceanBiome(b) || ProceduralRegionGenerator.isBeachBiome(b)) {
                 return false; // Zero ocean or beach at corners
             }
@@ -563,7 +576,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
         };
         for (int[] m : edgeMidpoints) {
             net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> b =
-                    ProceduralRegionGenerator.sampleBiomeFast(level, m[0], 64, m[1]);
+                    ProceduralRegionGenerator.sampleSurfaceBiomeFast(level, m[0], m[1]);
             if (ProceduralRegionGenerator.isOceanBiome(b) || ProceduralRegionGenerator.isBeachBiome(b)) {
                 return false;
             }
@@ -576,7 +589,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
             for (int oz = 14; oz <= 114; oz += 25) {
                 totalSamples++;
                 net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> b =
-                        ProceduralRegionGenerator.sampleBiomeFast(level, startBlockX + ox, 64, startBlockZ + oz);
+                        ProceduralRegionGenerator.sampleSurfaceBiomeFast(level, startBlockX + ox, startBlockZ + oz);
                 if (ProceduralRegionGenerator.isOceanBiome(b)) {
                     return false; // Zero ocean inside footprint
                 }
@@ -654,7 +667,7 @@ public class GridClusterFactionGenerator implements FactionGenerator {
         int startBlockX = centerX * RegionData.REGION_SIZE_BLOCKS;
         int startBlockZ = centerZ * RegionData.REGION_SIZE_BLOCKS;
         net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> centerBiome =
-                ProceduralRegionGenerator.sampleBiomeFast(level, startBlockX + 64, 64, startBlockZ + 64);
+                ProceduralRegionGenerator.sampleSurfaceBiomeFast(level, startBlockX + 64, startBlockZ + 64);
         if (ProceduralRegionGenerator.isOceanBiome(centerBiome) ||
                 ProceduralRegionGenerator.isRiverBiome(centerBiome) ||
                 ProceduralRegionGenerator.isBeachBiome(centerBiome)) {

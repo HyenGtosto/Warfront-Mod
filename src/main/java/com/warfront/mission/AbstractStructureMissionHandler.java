@@ -65,7 +65,9 @@ public abstract class AbstractStructureMissionHandler implements MissionObjectiv
 
         UUID instanceId = progress.missionInstanceId();
         long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
-        BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed);
+        BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
+                level, regionX, regionZ, subX, subZ, siteSeed, 10, 10,
+                com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
         if (anchor == null) {
             return;
         }

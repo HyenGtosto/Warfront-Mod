@@ -124,7 +124,8 @@ public final class WetlandAlchemicalCompoundMissionHandler implements MissionObj
         if (!progress.temporaryStructuresBuilt()) {
             long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
             BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 17, 14
+                    level, regionX, regionZ, subX, subZ, siteSeed, 17, 14,
+                    com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
             );
             if (anchor == null) {
                 return;
@@ -138,7 +139,8 @@ public final class WetlandAlchemicalCompoundMissionHandler implements MissionObj
             if (anchor == null) {
                 long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
                 anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 17, 14
+                        level, regionX, regionZ, subX, subZ, siteSeed, 17, 14,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
                 );
                 if (anchor == null) {
                     return;

@@ -2,12 +2,15 @@ package com.warfront.spawn;
 
 import com.warfront.mission.MissionType;
 import com.warfront.region.Faction;
+import com.warfront.region.terrain.TerrainClassifier;
 import com.warfront.region.terrain.TerrainType;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Authoritative tactical doctrine engine that determines enemy squad composition,
@@ -218,17 +221,24 @@ public final class TerrainSpawnDoctrine {
     }
 
     /**
-     * Resolves the mission selection weight multiplier for the given mission type in the specified terrain and elevation.
+     * Resolves the mission selection weight multiplier strictly from terrain/biome type (never elevation).
+     * Returns 0.0 when a biome-exclusive mission is forbidden in the given terrain.
      */
     public static double getMissionWeightMultiplier(MissionType type, TerrainType terrain, int elevation) {
+        return getMissionWeightMultiplier(type, terrain);
+    }
+
+    /**
+     * Resolves the mission selection weight multiplier strictly from terrain/biome type.
+     * Returns 0.0 when a biome-exclusive mission is forbidden in the given terrain.
+     */
+    public static double getMissionWeightMultiplier(MissionType type, TerrainType terrain) {
         if (terrain == null) terrain = TerrainType.PLAINS;
         double terrainMult = 1.0;
 
         switch (type) {
             case SUPPLY_CONVOY -> {
                 terrainMult = (terrain == TerrainType.PLAINS || terrain == TerrainType.SAVANNA) ? 2.5 : 0.0;
-                if (elevation >= 150) terrainMult = 0.0;
-                else if (elevation >= 115) terrainMult *= 0.2;
             }
             case WAR_HORN_RELAY -> {
                 terrainMult = switch (terrain) {
@@ -239,7 +249,6 @@ public final class TerrainSpawnDoctrine {
                     case JUNGLE -> 0.4;
                     default -> 1.0;
                 };
-                if (elevation >= 115) terrainMult *= 2.5;
             }
             case ARTILLERY_BATTERY -> {
                 terrainMult = switch (terrain) {
@@ -250,7 +259,6 @@ public final class TerrainSpawnDoctrine {
                     case SWAMP -> 0.5;
                     default -> 1.0;
                 };
-                if (elevation >= 105) terrainMult *= 1.3;
             }
             case STRONGPOINT_ASSAULT -> {
                 terrainMult = switch (terrain) {
@@ -260,7 +268,6 @@ public final class TerrainSpawnDoctrine {
                     case PLAINS -> 0.8;
                     default -> 1.0;
                 };
-                if (elevation >= 135) terrainMult *= 1.4;
             }
             case OFFICER_HUNT -> {
                 terrainMult = switch (terrain) {
@@ -270,7 +277,6 @@ public final class TerrainSpawnDoctrine {
                     case OCEAN -> 0.0;
                     default -> 1.0;
                 };
-                if (elevation >= 140) terrainMult *= 0.3;
             }
             case KILL_COUNT -> {
                 terrainMult = switch (terrain) {
@@ -279,13 +285,11 @@ public final class TerrainSpawnDoctrine {
                     case TAIGA -> 1.2;
                     default -> 1.0;
                 };
-                if (elevation < 64) terrainMult *= 1.3;
             }
 
             // --- Biome-Specific Tactical Missions (Highlands, Woodlands, Wetlands, Arid, Plains, Arctic) ---
             case MOUNTAIN_LOOKOUT_POST, MOUNTAIN_RIDGE_CAMP, MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY -> {
                 terrainMult = (terrain == TerrainType.MOUNTAIN || terrain == TerrainType.HILLS) ? 2.5 : 0.0;
-                if (terrainMult > 0 && elevation >= 95) terrainMult *= 1.2;
             }
             case FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH, FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER -> {
                 terrainMult = (terrain == TerrainType.FOREST || terrain == TerrainType.TAIGA) ? 2.5 : 0.0;
@@ -306,7 +310,48 @@ public final class TerrainSpawnDoctrine {
             }
         }
 
-        return Math.max(0.001, terrainMult);
+        return Math.max(0.0, terrainMult);
+    }
+
+    /**
+     * Resolves proportionally blended mission weight multiplier across a subregion's primary
+     * and qualifying secondary terrain composition. Returns 0.0 if forbidden in both.
+     */
+    public static double getMissionWeightMultiplier(MissionType type, TerrainClassifier.SubRegionMissionProfile profile) {
+        if (profile == null) {
+            return getMissionWeightMultiplier(type, TerrainType.PLAINS);
+        }
+        double primaryMult = getMissionWeightMultiplier(type, profile.primary());
+        if (profile.secondary() == null) {
+            return primaryMult;
+        }
+        double secondaryMult = getMissionWeightMultiplier(type, profile.secondary());
+        return (primaryMult * profile.primaryWeightPct() + secondaryMult * profile.secondaryWeightPct()) / 100.0D;
+    }
+
+    /**
+     * Returns the native biome/terrain family preferred for anchoring physical sites of the given mission type,
+     * or an empty set for universal missions.
+     */
+    public static Set<TerrainType> getPreferredTerrainsForMission(MissionType type) {
+        if (type == null) {
+            return Set.of();
+        }
+        return switch (type) {
+            case MOUNTAIN_LOOKOUT_POST, MOUNTAIN_RIDGE_CAMP, MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY ->
+                    EnumSet.of(TerrainType.MOUNTAIN, TerrainType.HILLS);
+            case FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH, FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER ->
+                    EnumSet.of(TerrainType.FOREST, TerrainType.TAIGA);
+            case WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE, STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND ->
+                    EnumSet.of(TerrainType.SWAMP, TerrainType.JUNGLE);
+            case DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT, BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT ->
+                    EnumSet.of(TerrainType.DESERT, TerrainType.BADLANDS);
+            case PLAINS_SCOUT_PADDOCK, PLAINS_TRENCH_REDOUBT, SUPPLY_CONVOY ->
+                    EnumSet.of(TerrainType.PLAINS, TerrainType.SAVANNA);
+            case TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST, TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT ->
+                    EnumSet.of(TerrainType.TUNDRA);
+            default -> Set.of();
+        };
     }
 
     /**

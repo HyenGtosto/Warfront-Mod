@@ -95,7 +95,8 @@ public final class StiltRedoubtMissionHandler implements MissionObjectiveHandler
         if (!progress.temporaryStructuresBuilt()) {
             long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
             BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 18, 22
+                    level, regionX, regionZ, subX, subZ, siteSeed, 18, 22,
+                    com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
             );
             if (anchor == null) {
                 return;
@@ -109,7 +110,8 @@ public final class StiltRedoubtMissionHandler implements MissionObjectiveHandler
             if (anchor == null) {
                 long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
                 anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 18, 22
+                        level, regionX, regionZ, subX, subZ, siteSeed, 18, 22,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
                 );
                 if (anchor == null) {
                     return;

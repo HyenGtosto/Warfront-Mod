@@ -1,18 +1,18 @@
 package com.warfront.network;
 
 import com.warfront.Warfront;
-import com.warfront.map.BiomeMapColors;
 import com.warfront.map.MapViewType;
 import com.warfront.region.RegionData;
+import com.warfront.region.terrain.RegionBiomeCache;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -20,12 +20,15 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record RequestRegionMapPayload(MapViewType viewType) implements CustomPacketPayload {
     private static final Map<UUID, MapViewType> ACTIVE_MAP_SESSIONS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_EXPLICIT_REQUEST_TICK = new ConcurrentHashMap<>();
+    private static final Map<UUID, Set<Long>> SENT_TERRAIN_REGIONS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> PLAYER_TERRAIN_SESSION = new ConcurrentHashMap<>();
     private static final long MIN_EXPLICIT_REQUEST_INTERVAL_TICKS = 10L;
 
     public RequestRegionMapPayload() {
@@ -53,9 +56,18 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
         }
     }
 
+    public static void clearPlayerTerrainCache(UUID playerId) {
+        if (playerId != null) {
+            SENT_TERRAIN_REGIONS.remove(playerId);
+            PLAYER_TERRAIN_SESSION.remove(playerId);
+        }
+    }
+
     public static void clearSessionsAndRateLimits() {
         ACTIVE_MAP_SESSIONS.clear();
         LAST_EXPLICIT_REQUEST_TICK.clear();
+        SENT_TERRAIN_REGIONS.clear();
+        PLAYER_TERRAIN_SESSION.clear();
     }
 
     public static boolean canUseDebugMap(ServerPlayer player) {
@@ -105,7 +117,7 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
             PacketDistributor.sendToPlayer(player, new RegionMapPayload(
                     centerX, centerZ,
                     centerX - diameter / 2, centerZ - diameter / 2,
-                    0, new int[0],
+                    0, 0L, new int[0], Collections.emptyList(),
                     java.util.Collections.emptyList(),
                     java.util.Collections.emptyList(),
                     java.util.Collections.emptyList(),
@@ -118,63 +130,6 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
             return;
         }
         buildAndSendSnapshot(player, viewType, isExplicitRequest);
-    }
-
-    private static final Map<Long, Integer> CHUNK_BIOME_COLOR_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-    private static long cachedWorldSeed = Long.MIN_VALUE;
-
-    public static void clearColorCache() {
-        CHUNK_BIOME_COLOR_CACHE.clear();
-        cachedWorldSeed = Long.MIN_VALUE;
-    }
-
-    public static int getOrComputeBiomeColor(ServerLevel level, int chunkX, int chunkZ) {
-        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) {
-            return 0xFF000000;
-        }
-
-        long currentSeed = level.getSeed();
-        if (cachedWorldSeed != currentSeed) {
-            cachedWorldSeed = currentSeed;
-            CHUNK_BIOME_COLOR_CACHE.clear();
-        }
-
-        long key = net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ);
-        Integer cached = CHUNK_BIOME_COLOR_CACHE.get(key);
-        if (cached != null) {
-            return cached;
-        }
-        int surfaceY;
-        if (level.hasChunk(chunkX, chunkZ)) {
-            surfaceY = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, chunkX * 16 + 8, chunkZ * 16 + 8);
-        } else {
-            surfaceY = com.warfront.region.terrain.BiomeElevation.getEstimatedSurfaceHeight(level, chunkX, chunkZ);
-        }
-        int sampleY = Math.clamp(surfaceY, level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
-        int quartX = (chunkX << 2) + 2;
-        int quartZ = (chunkZ << 2) + 2;
-        net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> biomeHolder = level.getNoiseBiome(quartX, sampleY >> 2, quartZ);
-
-        // Cave-Bypass: Prevent subterranean cave biomes (dripstone, lush, deep dark) from leaking onto surface map
-        if (com.warfront.region.terrain.BiomeElevation.isCaveBiome(biomeHolder)) {
-            int upwardY = Math.max(sampleY + 32, 120);
-            while (upwardY < level.getMaxBuildHeight() - 16) {
-                net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> candidate = level.getNoiseBiome(quartX, upwardY >> 2, quartZ);
-                if (!com.warfront.region.terrain.BiomeElevation.isCaveBiome(candidate)) {
-                    biomeHolder = candidate;
-                    break;
-                }
-                upwardY += 32;
-            }
-        }
-
-        int color = com.warfront.map.BiomeMapColors.colorFor(biomeHolder) & 0x00FFFFFF;
-        int elevation = com.warfront.region.terrain.BiomeElevation.getChunkElevation(level, chunkX, chunkZ, biomeHolder, surfaceY);
-        int clampedElevation = Math.clamp(elevation, 0, 255);
-        int packed = (clampedElevation << 24) | color;
-
-        CHUNK_BIOME_COLOR_CACHE.put(key, packed);
-        return packed;
     }
 
     private static void buildAndSendSnapshot(ServerPlayer player, MapViewType viewType, boolean isExplicitRequest) {
@@ -194,7 +149,15 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
         int maxRegionZ = Math.floorDiv(originChunkZ + diameter - 1, 8);
         int totalRegions = (maxRegionX - minRegionX + 1) * (maxRegionZ - minRegionZ + 1);
 
-        int[] chunkBiomeColors = new int[diameter * diameter];
+        long sessionId = RegionBiomeCache.getSessionId(level);
+        UUID playerId = player.getUUID();
+        if (!Long.valueOf(sessionId).equals(PLAYER_TERRAIN_SESSION.get(playerId))) {
+            SENT_TERRAIN_REGIONS.put(playerId, ConcurrentHashMap.newKeySet());
+            PLAYER_TERRAIN_SESSION.put(playerId, sessionId);
+        }
+        Set<Long> sentSet = SENT_TERRAIN_REGIONS.computeIfAbsent(playerId, k -> ConcurrentHashMap.newKeySet());
+
+        List<RegionMapPayload.RegionTerrainPacketData> terrainTiles = new ArrayList<>();
         List<RegionMapPayload.RegionTileData> regionTiles = new ArrayList<>(totalRegions);
         List<RegionMapPayload.RegionMarkerData> markers = new ArrayList<>();
 
@@ -212,7 +175,7 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
                 }
 
                 // Fog-of-war rule: DEBUG view is always visited; COMMAND view checks persistent visited state; SCOUT view is local
-                boolean isVisited = !viewType.hasFogOfWar() || regions.isRegionVisitedForPlayer(level, player.getUUID(), rx, rz);
+                boolean isVisited = !viewType.hasFogOfWar() || regions.isRegionVisitedForPlayer(level, playerId, rx, rz);
 
                 RegionData.SubRegionState s00 = regions.subRegionAt(rx, rz, 0, 0);
                 RegionData.SubRegionState s10 = regions.subRegionAt(rx, rz, 1, 0);
@@ -248,19 +211,18 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
                     if (state.baseTier() != com.warfront.region.BaseTier.BASE_TIER_0 || hasArmy) {
                         markers.add(new RegionMapPayload.RegionMarkerData(rx, rz, state.owner().id(), state.baseTier().id(), hasArmy));
                     }
-                    int startCx = Math.max(originChunkX, rx * 8);
-                    int endCx = Math.min(originChunkX + diameter - 1, rx * 8 + 7);
-                    int startCz = Math.max(originChunkZ, rz * 8);
-                    int endCz = Math.min(originChunkZ + diameter - 1, rz * 8 + 7);
-                    for (int cz = startCz; cz <= endCz; cz++) {
-                        int rowOffset = (cz - originChunkZ) * diameter;
-                        for (int cx = startCx; cx <= endCx; cx++) {
-                            chunkBiomeColors[rowOffset + (cx - originChunkX)] = getOrComputeBiomeColor(level, cx, cz);
-                        }
+                    long regKey = ChunkPos.asLong(rx, rz);
+                    if (!sentSet.contains(regKey)) {
+                        RegionBiomeCache.RegionBiomeTile tile = RegionBiomeCache.getOrComputeTile(level, rx, rz);
+                        terrainTiles.add(new RegionMapPayload.RegionTerrainPacketData(
+                                rx, rz, tile.quartBiomeIndices(), tile.chunkElevations()));
+                        sentSet.add(regKey);
                     }
                 }
             }
         }
+
+        int[] biomePaletteRgb = RegionBiomeCache.snapshotPaletteRgb();
 
         List<RegionMapPayload.SiegeArrowData> siegeArrows = new ArrayList<>();
         List<RegionMapPayload.ActiveWarData> activeWars = new ArrayList<>();
@@ -268,7 +230,7 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
             int trx = campaign.targetRegionX();
             int trz = campaign.targetRegionZ();
 
-            boolean warPermitted = !viewType.hasFogOfWar() || regions.isRegionVisitedForPlayer(level, player.getUUID(), trx, trz);
+            boolean warPermitted = !viewType.hasFogOfWar() || regions.isRegionVisitedForPlayer(level, playerId, trx, trz);
             if (warPermitted) {
                 RegionData.Region targetReg = regions.regionAt(trx, trz);
                 boolean isDefense = (campaign.attacker() != com.warfront.region.Faction.HUMANITY)
@@ -278,7 +240,7 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
 
             for (RegionData.SourcePos src : campaign.sources()) {
                 // Fog-of-war rule: Siege arrows ONLY included if DEBUG view OR if source or target region is VISITED by player (or player attack)
-                boolean arrowPermitted = !viewType.hasFogOfWar() || regions.isRegionVisitedForPlayer(level, player.getUUID(), src.x(), src.z()) || regions.isRegionVisitedForPlayer(level, player.getUUID(), trx, trz)
+                boolean arrowPermitted = !viewType.hasFogOfWar() || regions.isRegionVisitedForPlayer(level, playerId, src.x(), src.z()) || regions.isRegionVisitedForPlayer(level, playerId, trx, trz)
                         || (campaign.attacker() == com.warfront.region.Faction.HUMANITY);
                 if (arrowPermitted) {
                     siegeArrows.add(new RegionMapPayload.SiegeArrowData(
@@ -293,12 +255,13 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
         List<net.minecraft.network.chat.Component> logMessages = regions.getWarfrontLogs();
 
         long elapsedMs = (System.nanoTime() - startNano) / 1_000_000L;
-        Warfront.LOGGER.info("Map Snapshot ({}) built in {} ms: {} total regions ({} saved, {} procedural), {} chunks",
-                viewType.name(), elapsedMs, totalRegions, savedCount, proceduralCount, diameter * diameter);
+        Warfront.LOGGER.info("Map Snapshot ({}) built in {} ms: {} total regions ({} saved, {} procedural), {} new terrain tiles",
+                viewType.name(), elapsedMs, totalRegions, savedCount, proceduralCount, terrainTiles.size());
 
         PacketDistributor.sendToPlayer(player, new RegionMapPayload(
                 centerChunkX, centerChunkZ, originChunkX, originChunkZ, diameter,
-                chunkBiomeColors, regionTiles, markers, siegeArrows, activeWars, logMessages, isExplicitRequest, viewType, true));
+                sessionId, biomePaletteRgb, terrainTiles,
+                regionTiles, markers, siegeArrows, activeWars, logMessages, isExplicitRequest, viewType, true));
     }
 
     /**

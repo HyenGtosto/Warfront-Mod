@@ -95,7 +95,8 @@ public final class MountainLookoutPostMissionHandler implements MissionObjective
 
         if (!progress.temporaryStructuresBuilt()) {
             long siteSeed = level.getSeed() ^ ((long) regionX * 341873128712L) ^ ((long) regionZ * 132897987541L) ^ ((long) subX * 7919L) ^ (subZ * 492871L);
-            BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 14, 14);
+            BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 14, 14,
+                    com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
             if (anchor == null) return;
 
             buildAndPopulateLookoutPost(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
@@ -106,7 +107,8 @@ public final class MountainLookoutPostMissionHandler implements MissionObjective
             BlockPos anchor = progress.missionSiteAnchor();
             if (anchor == null) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 341873128712L) ^ ((long) regionZ * 132897987541L) ^ ((long) subX * 7919L) ^ (subZ * 492871L);
-                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 14, 14);
+                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 14, 14,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 progress.setMissionSiteAnchor(anchor);
             }

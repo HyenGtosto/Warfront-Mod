@@ -114,6 +114,28 @@ public final class MissionProfile {
 
     public static SubRegionMission[] generateForRegion(
             int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
+            BiomeCategory biomeCategory, com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles, int[] subElevations,
+            long seed, BlockPos baseAnchor, boolean isDefense, boolean hasArmy) {
+        if (hasArmy && baseTier == BaseTier.BASE_TIER_0 && faction != null && faction.isAI()) {
+            return generateFieldBattleMissions(regionX, regionZ, faction, resistance, stability, seed);
+        }
+        return getGenerator(faction).generateMissionsWithProfilesAndElevation(
+                regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, subProfiles, subElevations, seed, baseAnchor, isDefense);
+    }
+
+    public static SubRegionMission[] generateForRegion(
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
+            BiomeCategory biomeCategory, com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles, int[] subElevations,
+            long seed, long baseSeed, BlockPos baseAnchor, boolean isDefense, boolean hasArmy) {
+        if (hasArmy && baseTier == BaseTier.BASE_TIER_0 && faction != null && faction.isAI()) {
+            return generateFieldBattleMissions(regionX, regionZ, faction, resistance, stability, seed);
+        }
+        return getGenerator(faction).generateMissionsWithProfilesElevationAndBaseSeed(
+                regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, subProfiles, subElevations, seed, baseSeed, baseAnchor, isDefense);
+    }
+
+    public static SubRegionMission[] generateForRegion(
+            int regionX, int regionZ, Faction faction, BaseTier baseTier, float resistance, float stability,
             BiomeCategory biomeCategory, com.warfront.region.terrain.TerrainType[] subTerrains, int[] subElevations,
             long seed, BlockPos baseAnchor, boolean isDefense) {
         return generateForRegion(regionX, regionZ, faction, baseTier, resistance, stability, biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense, false);

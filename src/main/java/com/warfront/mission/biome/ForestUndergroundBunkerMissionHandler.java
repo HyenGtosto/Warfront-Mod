@@ -95,7 +95,8 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
                         ^ ((long) subX * 8191L)
                         ^ (subZ * 381721L);
                 BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 37, 40);
+                        level, regionX, regionZ, subX, subZ, siteSeed, 37, 40,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 buildAndPopulateBunker(level, regionX, regionZ, subX, subZ, progress, anchor, false);
                 return;
@@ -109,7 +110,8 @@ public final class ForestUndergroundBunkerMissionHandler implements MissionObjec
                         ^ ((long) subX * 8191L)
                         ^ (subZ * 381721L);
                 anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 37, 40);
+                        level, regionX, regionZ, subX, subZ, siteSeed, 37, 40,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 progress.setMissionSiteAnchor(anchor);
             }

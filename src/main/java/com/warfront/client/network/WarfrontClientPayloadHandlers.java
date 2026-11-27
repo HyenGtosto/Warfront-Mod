@@ -3,6 +3,7 @@ package com.warfront.client.network;
 import com.warfront.Warfront;
 import com.warfront.client.faction.FactionClientState;
 import com.warfront.client.hud.ActiveMissionHudOverlay;
+import com.warfront.client.map.ClientRegionTerrainCache;
 import com.warfront.client.map.RegionMapScreen;
 import com.warfront.client.renderer.BeaconSignalClientRenderer;
 import com.warfront.network.ActiveMissionHudPayload;
@@ -41,6 +42,7 @@ public final class WarfrontClientPayloadHandlers {
 
     public static void handleRegionMap(RegionMapPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
+            ClientRegionTerrainCache.ingest(payload);
             if (Minecraft.getInstance().screen instanceof RegionMapScreen screen) {
                 if (screen.getViewType() != payload.viewType()) {
                     return;

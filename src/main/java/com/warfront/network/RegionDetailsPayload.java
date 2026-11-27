@@ -28,7 +28,7 @@ public record RegionDetailsPayload(
                         Faction.UNCLAIMED.id(), "", false, 0L, false, false),
                 new FieldBattleStatus(false, 0.0F, 0.0F),
                 new ArmyInfo(false, 0, 0),
-                new TerrainInfo("Unknown", 0, 0)
+                new TerrainInfo("Unknown", 0, 0, 0L)
         );
     }
 
@@ -79,6 +79,7 @@ public record RegionDetailsPayload(
             String terrainName = ByteBufCodecs.STRING_UTF8.decode(buf);
             int subTerrainsPacked = ByteBufCodecs.VAR_INT.decode(buf);
             int subElevationsPacked = ByteBufCodecs.VAR_INT.decode(buf);
+            long subMissionProfilesPacked = buf.readLong();
 
             return new RegionDetailsPayload(
                     new RegionIdentity(rx, rz, sx, sz, factionId, stability, resistance, baseTierId,
@@ -88,7 +89,7 @@ public record RegionDetailsPayload(
                             isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, readyToCollapse),
                     new FieldBattleStatus(isFieldBattle, attackerProgress, defenderProgress),
                     new ArmyInfo(hasArmy, armyOrdinalIndex, armyEpithetIndex),
-                    new TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked)
+                    new TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked)
             );
         }
 
@@ -142,6 +143,7 @@ public record RegionDetailsPayload(
             ByteBufCodecs.STRING_UTF8.encode(buf, terrain.terrainName() != null ? terrain.terrainName() : "Plains");
             ByteBufCodecs.VAR_INT.encode(buf, terrain.subTerrainsPacked());
             ByteBufCodecs.VAR_INT.encode(buf, terrain.subElevationsPacked());
+            buf.writeLong(terrain.subMissionProfilesPacked());
         }
     };
 
@@ -198,6 +200,7 @@ public record RegionDetailsPayload(
     public record TerrainInfo(
             String terrainName,
             int subTerrainsPacked,
-            int subElevationsPacked
+            int subElevationsPacked,
+            long subMissionProfilesPacked
     ) {}
 }

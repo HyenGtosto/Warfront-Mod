@@ -88,7 +88,8 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             if (!progress.temporaryStructuresBuilt()) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
                 List<BlockPos> shackSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 3, 8, 8, 14, 34);
+                        level, regionX, regionZ, subX, subZ, siteSeed, 3, 8, 8, 14, 34,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (shackSpots.isEmpty()) return;
                 buildAndPopulateHuntingStash(level, regionX, regionZ, subX, subZ, progress, shackSpots, false, player);
                 return;
@@ -98,7 +99,8 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             if (progress.phaseIndex() == 0) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
                 List<BlockPos> shackSpots = MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 3, 8, 8, 14, 34);
+                        level, regionX, regionZ, subX, subZ, siteSeed, 3, 8, 8, 14, 34,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (shackSpots.isEmpty()) {
                     if (anchor == null) return;
                     shackSpots = List.of(anchor);
@@ -107,7 +109,8 @@ public final class ForestHuntingStashMissionHandler implements MissionObjectiveH
             } else {
                 if (anchor == null) {
                     long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                    anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 8, 8);
+                    anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 8, 8,
+                            com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                     if (anchor == null) return;
                     progress.setMissionSiteAnchor(anchor);
                 }

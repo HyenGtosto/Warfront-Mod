@@ -1,19 +1,15 @@
 package com.warfront.region.terrain;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.biome.Biome;
 
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Server-side tactical terrain classification engine.
  *
- * Samples Minecraft's Voronoi multi-noise climate at chunk centers via $O(1)$ lookups
+ * Consumes full 4x4 block (QuartPos) biome histograms from {@link RegionBiomeCache}
  * without triggering chunk generation or 3D noise router evaluations.
  * Computes subregion-level ground-truth terrain and averages across macro regions
  * to produce dual-element compound names (e.g. "Rivery Plains", "Mountainous Jungle").
@@ -23,9 +19,36 @@ public final class TerrainClassifier {
     public record SubRegionTerrainData(TerrainType primary, TerrainType secondary, String displayName) {
     }
 
+    /**
+     * Hidden internal subregion terrain composition used strictly for mixed-region mission
+     * selection weights without modifying player-facing map HUD readouts.
+     */
+    public record SubRegionMissionProfile(TerrainType primary, TerrainType secondary, int primaryWeightPct) {
+        public SubRegionMissionProfile {
+            if (primary == null) {
+                primary = TerrainType.PLAINS;
+            }
+            if (secondary == null || secondary == primary) {
+                secondary = null;
+                primaryWeightPct = 100;
+            } else {
+                primaryWeightPct = Math.clamp(primaryWeightPct, 1, 99);
+            }
+        }
+
+        public int secondaryWeightPct() {
+            return secondary != null ? Math.max(0, 100 - primaryWeightPct) : 0;
+        }
+    }
+
+    private static final int REGION_LAND_LOCK_PCT = 40;
+    private static final int REGION_RIVER_SECONDARY_PCT = 8;
+    private static final int SUBREGION_RIVER_SECONDARY_PCT = 12;
+    private static final int DEFAULT_SECONDARY_PCT = 20;
+
     private static final Map<Long, String> REGION_NAME_CACHE = new ConcurrentHashMap<>();
     private static final Map<Long, SubRegionTerrainData> SUBREGION_DATA_CACHE = new ConcurrentHashMap<>();
-    private static final Map<Long, TerrainType> CHUNK_TERRAIN_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Long, SubRegionMissionProfile> SUBREGION_MISSION_PROFILE_CACHE = new ConcurrentHashMap<>();
     private static volatile long cachedSeed = Long.MIN_VALUE;
 
     private TerrainClassifier() {
@@ -38,21 +61,9 @@ public final class TerrainClassifier {
                 cachedSeed = seed;
                 REGION_NAME_CACHE.clear();
                 SUBREGION_DATA_CACHE.clear();
-                CHUNK_TERRAIN_CACHE.clear();
+                SUBREGION_MISSION_PROFILE_CACHE.clear();
             }
         }
-    }
-
-    public static TerrainType getChunkTerrain(ServerLevel level, int cx, int cz, int seaLevel) {
-        long cKey = ChunkPos.asLong(cx, cz);
-        TerrainType cached = CHUNK_TERRAIN_CACHE.get(cKey);
-        if (cached != null) {
-            return cached;
-        }
-        Holder<Biome> biome = level.getNoiseBiome((cx << 2) + 2, seaLevel >> 2, (cz << 2) + 2);
-        TerrainType type = TerrainType.fromBiome(biome);
-        CHUNK_TERRAIN_CACHE.put(cKey, type);
-        return type;
     }
 
     /**
@@ -69,34 +80,26 @@ public final class TerrainClassifier {
             return cached;
         }
 
-        Map<TerrainType, Integer> regionHistogram = new EnumMap<>(TerrainType.class);
-
-        // Populate all 4 subregions first (which also warms CHUNK_TERRAIN_CACHE for all 64 chunks)
-        for (int sx = 0; sx <= 1; sx++) {
-            for (int sz = 0; sz <= 1; sz++) {
-                getSubRegionTerrain(level, rx, rz, sx, sz);
+        RegionBiomeCache.RegionBiomeTile tile = RegionBiomeCache.getOrComputeTile(level, rx, rz);
+        int[] counts = new int[TerrainType.values().length];
+        for (int qz = 0; qz < RegionBiomeCache.QUARTS_PER_REGION; qz++) {
+            for (int qx = 0; qx < RegionBiomeCache.QUARTS_PER_REGION; qx++) {
+                TerrainType t = RegionBiomeCache.getPaletteEntry(tile.quartBiomeIndex(qx, qz)).terrainType();
+                counts[t.ordinal()]++;
             }
         }
 
-        // Tally full 64 chunk counts across the region from CHUNK_TERRAIN_CACHE in O(1)
-        int minCX = rx * 8;
-        int minCZ = rz * 8;
-        int seaLevel = level.getSeaLevel();
-
-        for (int cx = minCX; cx < minCX + 8; cx++) {
-            for (int cz = minCZ; cz < minCZ + 8; cz++) {
-                TerrainType type = getChunkTerrain(level, cx, cz, seaLevel);
-                regionHistogram.merge(type, 1, Integer::sum);
-            }
-        }
-
-        String compoundName = buildCompoundName(regionHistogram, 64, 13); // 13 / 64 = ~20% threshold
+        String compoundName = classifyHistogram(
+                counts,
+                RegionBiomeCache.QUARTS_PER_REGION_SQ,
+                REGION_RIVER_SECONDARY_PCT,
+                DEFAULT_SECONDARY_PCT).displayName();
         REGION_NAME_CACHE.put(key, compoundName);
         return compoundName;
     }
 
     /**
-     * Resolves the tactical terrain classification for a $64 \times 64$ block subregion.
+     * Resolves the tactical terrain classification for a 64 x 64 block subregion.
      */
     public static SubRegionTerrainData getSubRegionTerrain(ServerLevel level, int rx, int rz, int sx, int sz) {
         ensureSeed(level);
@@ -107,76 +110,171 @@ public final class TerrainClassifier {
         }
 
         if (level == null) {
-            SubRegionTerrainData fallback = new SubRegionTerrainData(TerrainType.PLAINS, null, "Plains");
+            SubRegionTerrainData fallback = new SubRegionTerrainData(TerrainType.PLAINS, null, "PLAINS");
             SUBREGION_DATA_CACHE.put(subKey, fallback);
             return fallback;
         }
 
-        Map<TerrainType, Integer> subHistogram = new EnumMap<>(TerrainType.class);
-        int subMinCX = (rx * 8) + (sx * 4);
-        int subMinCZ = (rz * 8) + (sz * 4);
-        int seaLevel = level.getSeaLevel();
+        RegionBiomeCache.RegionBiomeTile tile = RegionBiomeCache.getOrComputeTile(level, rx, rz);
+        int[] counts = countSubRegionTerrainQuarts(tile, sx, sz);
 
-        for (int cx = subMinCX; cx < subMinCX + 4; cx++) {
-            for (int cz = subMinCZ; cz < subMinCZ + 4; cz++) {
-                TerrainType type = getChunkTerrain(level, cx, cz, seaLevel);
-                subHistogram.merge(type, 1, Integer::sum);
-            }
-        }
-
-        TerrainType primary = TerrainType.PLAINS;
-        int primaryCount = -1;
-        TerrainType secondary = null;
-        int secondaryCount = -1;
-
-        for (Map.Entry<TerrainType, Integer> entry : subHistogram.entrySet()) {
-            int count = entry.getValue();
-            if (count > primaryCount) {
-                secondary = primary;
-                secondaryCount = primaryCount;
-                primary = entry.getKey();
-                primaryCount = count;
-            } else if (count > secondaryCount) {
-                secondary = entry.getKey();
-                secondaryCount = count;
-            }
-        }
-
-        String displayName;
-        if (secondary != null && secondaryCount >= 3) { // 3 / 16 = ~19% threshold
-            displayName = secondary.name() + ":" + primary.name();
-        } else {
-            displayName = primary.name();
-        }
-
-        SubRegionTerrainData data = new SubRegionTerrainData(primary, secondary, displayName);
+        SubRegionTerrainData data = classifyHistogram(
+                counts,
+                256,
+                SUBREGION_RIVER_SECONDARY_PCT,
+                DEFAULT_SECONDARY_PCT);
         SUBREGION_DATA_CACHE.put(subKey, data);
         return data;
     }
 
-    private static String buildCompoundName(Map<TerrainType, Integer> histogram, int totalChunks, int secondaryThreshold) {
+    /**
+     * Resolves the hidden internal mission terrain profile (primary + optional >=20% non-aquatic
+     * secondary terrain and proportional share) for a 64 x 64 block subregion.
+     */
+    public static SubRegionMissionProfile getSubRegionMissionProfile(ServerLevel level, int rx, int rz, int sx, int sz) {
+        ensureSeed(level);
+        long subKey = subRegionKey(rx, rz, sx, sz);
+        SubRegionMissionProfile cached = SUBREGION_MISSION_PROFILE_CACHE.get(subKey);
+        if (cached != null) {
+            return cached;
+        }
+        if (level == null) {
+            SubRegionMissionProfile fallback = new SubRegionMissionProfile(TerrainType.PLAINS, null, 100);
+            SUBREGION_MISSION_PROFILE_CACHE.put(subKey, fallback);
+            return fallback;
+        }
+
+        RegionBiomeCache.RegionBiomeTile tile = RegionBiomeCache.getOrComputeTile(level, rx, rz);
+        int[] counts = countSubRegionTerrainQuarts(tile, sx, sz);
+        TerrainType[] types = TerrainType.values();
+        int totalQuarts = 256;
+        int aquaticTotal = counts[TerrainType.RIVER.ordinal()] + counts[TerrainType.OCEAN.ordinal()];
+        int landTotal = totalQuarts - aquaticTotal;
+        boolean lockPrimaryToLand = (landTotal * 100) >= (totalQuarts * REGION_LAND_LOCK_PCT);
+
         TerrainType primary = TerrainType.PLAINS;
         int primaryCount = -1;
+        for (TerrainType t : types) {
+            if (lockPrimaryToLand && (t == TerrainType.RIVER || t == TerrainType.OCEAN)) {
+                continue;
+            }
+            int count = counts[t.ordinal()];
+            if (count > primaryCount) {
+                primary = t;
+                primaryCount = count;
+            }
+        }
+
         TerrainType secondary = null;
         int secondaryCount = -1;
-
-        for (Map.Entry<TerrainType, Integer> entry : histogram.entrySet()) {
-            int count = entry.getValue();
-            if (count > primaryCount) {
-                secondary = primary;
-                secondaryCount = primaryCount;
-                primary = entry.getKey();
-                primaryCount = count;
-            } else if (count > secondaryCount) {
-                secondary = entry.getKey();
+        for (TerrainType t : types) {
+            if (t == primary || t == TerrainType.RIVER || t == TerrainType.OCEAN) {
+                continue;
+            }
+            int count = counts[t.ordinal()];
+            if ((count * 100) >= (totalQuarts * DEFAULT_SECONDARY_PCT) && count > secondaryCount) {
+                secondary = t;
                 secondaryCount = count;
             }
         }
 
-        if (secondary != null && secondaryCount >= secondaryThreshold) {
-            return secondary.name() + ":" + primary.name();
+        int primaryWeightPct = 100;
+        if (secondary != null && (primaryCount + secondaryCount) > 0) {
+            primaryWeightPct = Math.clamp(Math.round((primaryCount * 100.0f) / (primaryCount + secondaryCount)), 1, 99);
         }
-        return primary.name();
+
+        SubRegionMissionProfile profile = new SubRegionMissionProfile(primary, secondary, primaryWeightPct);
+        SUBREGION_MISSION_PROFILE_CACHE.put(subKey, profile);
+        return profile;
+    }
+
+    public static long packSubRegionMissionProfiles(SubRegionMissionProfile[] profiles) {
+        long packed = 0L;
+        for (int i = 0; i < 4; i++) {
+            SubRegionMissionProfile p = (profiles != null && i < profiles.length && profiles[i] != null)
+                    ? profiles[i]
+                    : new SubRegionMissionProfile(TerrainType.PLAINS, null, 100);
+            int primOrd = p.primary().ordinal() & 0xF;
+            int secOrd = (p.secondary() != null ? p.secondary().ordinal() : 15) & 0xF;
+            int pct = Math.clamp(p.primaryWeightPct(), 0, 100) & 0xFF;
+            long slot = (long) (primOrd | (secOrd << 4) | (pct << 8));
+            packed |= (slot << (i * 16));
+        }
+        return packed;
+    }
+
+    public static SubRegionMissionProfile[] unpackSubRegionMissionProfiles(long packed) {
+        TerrainType[] types = TerrainType.values();
+        SubRegionMissionProfile[] profiles = new SubRegionMissionProfile[4];
+        for (int i = 0; i < 4; i++) {
+            int slot = (int) ((packed >>> (i * 16)) & 0xFFFFL);
+            int primOrd = slot & 0xF;
+            int secOrd = (slot >>> 4) & 0xF;
+            int pct = (slot >>> 8) & 0xFF;
+            TerrainType primary = primOrd < types.length ? types[primOrd] : TerrainType.PLAINS;
+            TerrainType secondary = (secOrd != 15 && secOrd < types.length && types[secOrd] != primary) ? types[secOrd] : null;
+            int weightPct = (secondary != null && pct >= 1 && pct <= 99) ? pct : 100;
+            profiles[i] = new SubRegionMissionProfile(primary, secondary, weightPct);
+        }
+        return profiles;
+    }
+
+    private static int[] countSubRegionTerrainQuarts(RegionBiomeCache.RegionBiomeTile tile, int sx, int sz) {
+        int startQX = (sx & 1) * 16;
+        int startQZ = (sz & 1) * 16;
+        int[] counts = new int[TerrainType.values().length];
+
+        for (int qz = startQZ; qz < startQZ + 16; qz++) {
+            for (int qx = startQX; qx < startQX + 16; qx++) {
+                TerrainType t = RegionBiomeCache.getPaletteEntry(tile.quartBiomeIndex(qx, qz)).terrainType();
+                counts[t.ordinal()]++;
+            }
+        }
+        return counts;
+    }
+
+    private static SubRegionTerrainData classifyHistogram(
+            int[] counts,
+            int totalQuarts,
+            int riverSecondaryPct,
+            int defaultSecondaryPct
+    ) {
+        TerrainType[] types = TerrainType.values();
+        int aquaticTotal = counts[TerrainType.RIVER.ordinal()] + counts[TerrainType.OCEAN.ordinal()];
+        int landTotal = totalQuarts - aquaticTotal;
+        boolean lockPrimaryToLand = (landTotal * 100) >= (totalQuarts * REGION_LAND_LOCK_PCT);
+
+        TerrainType primary = TerrainType.PLAINS;
+        int primaryCount = -1;
+        for (TerrainType t : types) {
+            if (lockPrimaryToLand && (t == TerrainType.RIVER || t == TerrainType.OCEAN)) {
+                continue;
+            }
+            int count = counts[t.ordinal()];
+            if (count > primaryCount) {
+                primary = t;
+                primaryCount = count;
+            }
+        }
+
+        TerrainType secondary = null;
+        int secondaryCount = -1;
+        for (TerrainType t : types) {
+            if (t == primary) {
+                continue;
+            }
+            int count = counts[t.ordinal()];
+            int thresholdPct = (t == TerrainType.RIVER) ? riverSecondaryPct : defaultSecondaryPct;
+            if ((count * 100) >= (totalQuarts * thresholdPct) && count > secondaryCount) {
+                secondary = t;
+                secondaryCount = count;
+            }
+        }
+
+        String displayName = (secondary != null)
+                ? (secondary.name() + ":" + primary.name())
+                : primary.name();
+        return new SubRegionTerrainData(primary, secondary, displayName);
     }
 
     /**
@@ -243,7 +341,7 @@ public final class TerrainClassifier {
     public static void clearCaches() {
         REGION_NAME_CACHE.clear();
         SUBREGION_DATA_CACHE.clear();
-        CHUNK_TERRAIN_CACHE.clear();
+        SUBREGION_MISSION_PROFILE_CACHE.clear();
         cachedSeed = Long.MIN_VALUE;
     }
 }

@@ -4,7 +4,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 
 import java.util.Map;
@@ -146,6 +145,20 @@ public final class BiomeElevation {
     }
 
     /**
+     * Combines a calibrated biome baseline elevation with a climate offset using the
+     * unified global topographic relief clamping.
+     */
+    public static int combineBaseAndClimateOffset(int baseElevation, int climateOffset) {
+        int adjustedOffset = climateOffset;
+        if (baseElevation >= 170) {
+            adjustedOffset = Math.max(0, adjustedOffset / 2);
+        } else if (baseElevation <= 50) {
+            adjustedOffset = Math.min(0, adjustedOffset / 2);
+        }
+        return Math.clamp(baseElevation + adjustedOffset, 20, 255);
+    }
+
+    /**
      * Resolves the authoritative surface elevation for a chunk.
      * Unified Global Topographic Model evaluates the exact same continuous multi-noise climate model
      * across ALL chunks uniformly, completely eliminating loaded-chunk square borders, moving halos, and contour cutoffs.
@@ -153,41 +166,27 @@ public final class BiomeElevation {
     public static int getChunkElevation(ServerLevel level, int chunkX, int chunkZ, Holder<Biome> biomeHolder, int surfaceY) {
         int base = getCalibratedElevation(biomeHolder);
         int climateOffset = getClimateElevationOffset(level, chunkX, chunkZ);
-        if (base >= 170) {
-            climateOffset = Math.max(0, climateOffset / 2);
-        } else if (base <= 50) {
-            climateOffset = Math.min(0, climateOffset / 2);
-        }
-        return Math.clamp(base + climateOffset, 20, 255);
+        return combineBaseAndClimateOffset(base, climateOffset);
     }
 
     /**
-     * Resolves the authoritative surface elevation for a subregion center via O(1) quart-coordinate
-     * multi-noise lookup with subterranean cave bypass, matching map elevation sampling.
+     * Resolves the authoritative surface elevation for a subregion as the rounded mean of all 16 chunks
+     * in that subregion from the unified {@link RegionBiomeCache}.
      */
     public static int getSubRegionElevation(ServerLevel level, int rx, int rz, int sx, int sz) {
         if (level == null) {
             return 68;
         }
-        int subCenterCX = (rx * 8) + (sx * 4) + 2;
-        int subCenterCZ = (rz * 8) + (sz * 4) + 2;
-        int surfaceY = getEstimatedSurfaceHeight(level, subCenterCX, subCenterCZ);
-        int sampleY = Math.clamp(surfaceY, level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
-        int quartX = (subCenterCX << 2) + 2;
-        int quartZ = (subCenterCZ << 2) + 2;
-        Holder<Biome> biomeHolder = level.getNoiseBiome(quartX, sampleY >> 2, quartZ);
-        if (isCaveBiome(biomeHolder)) {
-            int upwardY = Math.max(sampleY + 32, 120);
-            while (upwardY < level.getMaxBuildHeight() - 16) {
-                Holder<Biome> candidate = level.getNoiseBiome(quartX, upwardY >> 2, quartZ);
-                if (!isCaveBiome(candidate)) {
-                    biomeHolder = candidate;
-                    break;
-                }
-                upwardY += 32;
+        RegionBiomeCache.RegionBiomeTile tile = RegionBiomeCache.getOrComputeTile(level, rx, rz);
+        int baseLocalCX = (sx & 1) * 4;
+        int baseLocalCZ = (sz & 1) * 4;
+        int sum = 0;
+        for (int dz = 0; dz < 4; dz++) {
+            for (int dx = 0; dx < 4; dx++) {
+                sum += tile.chunkElevation(baseLocalCX + dx, baseLocalCZ + dz);
             }
         }
-        return getChunkElevation(level, subCenterCX, subCenterCZ, biomeHolder, surfaceY);
+        return Math.round(sum / 16.0f);
     }
 
     /**
@@ -200,6 +199,44 @@ public final class BiomeElevation {
         if (elevation < 135) return net.minecraft.network.chat.Component.translatable("elevation.warfront.hills");
         if (elevation < 170) return net.minecraft.network.chat.Component.translatable("elevation.warfront.high_slopes");
         return net.minecraft.network.chat.Component.translatable("elevation.warfront.alpine_peaks");
+    }
+
+    /**
+     * Lock-free climate elevation offset computed directly from a {@link Climate.Sampler}.
+     */
+    public static int computeClimateOffset(Climate.Sampler sampler, int chunkX, int chunkZ) {
+        if (sampler == null) {
+            return 0;
+        }
+        Climate.TargetPoint target = sampler.sample(chunkX * 4 + 2, 16, chunkZ * 4 + 2);
+        float c = Climate.unquantizeCoord(target.continentalness());
+        float e = Climate.unquantizeCoord(target.erosion());
+        float w = Climate.unquantizeCoord(target.weirdness());
+
+        float offset = 0.0f;
+        // 1. Continentalness (inland altitude rise across plateaus & mountain roots)
+        if (c > 0.05f) {
+            offset += Math.min(42.0f, (c - 0.05f) * 45.0f);
+        } else if (c < -0.1f) {
+            offset += Math.max(-25.0f, (c + 0.1f) * 25.0f);
+        }
+
+        // 2. Weighted erosion contribution (steep un-eroded uplands vs flat eroded valleys)
+        if (e < 0.0f) {
+            offset += Math.min(30.0f, (-e) * 30.0f);
+        } else if (e > 0.2f) {
+            offset -= Math.min(14.0f, (e - 0.2f) * 15.0f);
+        }
+
+        // 3. Weighted weirdness contribution (Peaks & Valleys local ridges)
+        float weirdMagnitude = Math.abs(w);
+        if (weirdMagnitude > 0.2f) {
+            offset += Math.min(25.0f, (weirdMagnitude - 0.2f) * 30.0f);
+        } else {
+            offset -= (0.2f - weirdMagnitude) * 10.0f;
+        }
+
+        return Math.round(offset);
     }
 
     /**
@@ -223,35 +260,7 @@ public final class BiomeElevation {
             if (randomState == null) return 0;
             Climate.Sampler sampler = randomState.sampler();
             if (sampler == null) return 0;
-            Climate.TargetPoint target = sampler.sample(chunkX * 4 + 2, 16, chunkZ * 4 + 2);
-            float c = Climate.unquantizeCoord(target.continentalness());
-            float e = Climate.unquantizeCoord(target.erosion());
-            float w = Climate.unquantizeCoord(target.weirdness());
-
-            float offset = 0.0f;
-            // 1. Continentalness (inland altitude rise across plateaus & mountain roots)
-            if (c > 0.05f) {
-                offset += Math.min(42.0f, (c - 0.05f) * 45.0f);
-            } else if (c < -0.1f) {
-                offset += Math.max(-25.0f, (c + 0.1f) * 25.0f);
-            }
-
-            // 2. Weighted erosion contribution (steep un-eroded uplands vs flat eroded valleys)
-            if (e < 0.0f) {
-                offset += Math.min(30.0f, (-e) * 30.0f);
-            } else if (e > 0.2f) {
-                offset -= Math.min(14.0f, (e - 0.2f) * 15.0f);
-            }
-
-            // 3. Weighted weirdness contribution (Peaks & Valleys local ridges)
-            float weirdMagnitude = Math.abs(w);
-            if (weirdMagnitude > 0.2f) {
-                offset += Math.min(25.0f, (weirdMagnitude - 0.2f) * 30.0f);
-            } else {
-                offset -= (0.2f - weirdMagnitude) * 10.0f;
-            }
-
-            int result = Math.round(offset);
+            int result = computeClimateOffset(sampler, chunkX, chunkZ);
             CLIMATE_OFFSET_CACHE.put(key, result);
             return result;
         } catch (Exception ignored) {

@@ -160,17 +160,14 @@ public final class ActiveCampaignMissionManager {
             }
         }
 
-        com.warfront.region.terrain.TerrainType[] subTerrains = new com.warfront.region.terrain.TerrainType[4];
+        com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles =
+                new com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[4];
         int[] subElevations = new int[4];
         for (int i = 0; i < 4; i++) {
             int sx = i % 2;
             int sz = i / 2;
-            com.warfront.region.terrain.TerrainClassifier.SubRegionTerrainData subData =
-                    com.warfront.region.terrain.TerrainClassifier.getSubRegionTerrain(level, regionX, regionZ, sx, sz);
-            subTerrains[i] = subData.primary();
-
-            subElevations[i] = com.warfront.region.terrain.BiomeElevation.getSubRegionElevation(
-                    level, regionX, regionZ, sx, sz);
+            subProfiles[i] = com.warfront.region.terrain.TerrainClassifier.getSubRegionMissionProfile(level, regionX, regionZ, sx, sz);
+            subElevations[i] = com.warfront.region.terrain.BiomeElevation.getSubRegionElevation(level, regionX, regionZ, sx, sz);
         }
 
         boolean hasArmy = (regions != null) && regions.hasArmyAt(regionX, regionZ);
@@ -178,7 +175,7 @@ public final class ActiveCampaignMissionManager {
         long baseSeed = MissionProfile.calculateBaseSeed(worldSeed, regionX, regionZ, baseAnchor);
         SubRegionMission[] generatedMissions = MissionProfile.generateForRegion(
                 regionX, regionZ, targetFaction, baseTier, resistance, stability,
-                BiomeCategory.STANDARD, subTerrains, subElevations, missionSeed, baseSeed, baseAnchor, isDefense, hasArmy);
+                BiomeCategory.STANDARD, subProfiles, subElevations, missionSeed, baseSeed, baseAnchor, isDefense, hasArmy);
 
         Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.computeIfAbsent(regionKey, k -> new HashMap<>());
 

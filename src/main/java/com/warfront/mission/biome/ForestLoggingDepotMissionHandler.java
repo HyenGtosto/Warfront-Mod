@@ -93,7 +93,8 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
         if (data == null) {
             if (!progress.temporaryStructuresBuilt()) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 21, 18);
+                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 21, 18,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 buildAndPopulateLoggingDepot(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
                 return;
@@ -102,7 +103,8 @@ public final class ForestLoggingDepotMissionHandler implements MissionObjectiveH
             BlockPos anchor = progress.missionSiteAnchor();
             if (anchor == null) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 187236128L) ^ ((long) regionZ * 492817231L) ^ ((long) subX * 8191L) ^ (subZ * 381721L);
-                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 21, 18);
+                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 21, 18,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 progress.setMissionSiteAnchor(anchor);
             }

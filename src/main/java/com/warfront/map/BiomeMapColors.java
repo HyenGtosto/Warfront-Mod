@@ -23,6 +23,13 @@ public final class BiomeMapColors {
                 .orElse(DEFAULT_COLOR));
     }
 
+    public static int colorForId(ResourceLocation id) {
+        if (id == null) {
+            return DEFAULT_COLOR;
+        }
+        return colors.getOrDefault(id, DEFAULT_COLOR);
+    }
+
     static void replace(Map<ResourceLocation, Integer> loadedColors) {
         colors = Map.copyOf(loadedColors);
         holderCache.clear();

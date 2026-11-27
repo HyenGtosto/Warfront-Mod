@@ -82,7 +82,8 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
 
         if (!progress.temporaryStructuresBuilt()) {
             long siteSeed = level.getSeed() ^ ((long) regionX * 341873128712L) ^ ((long) regionZ * 132897987541L) ^ ((long) subX * 7919L) ^ (subZ * 492871L);
-            BlockPos anchor = MissionSiteAnchorResolver.resolveHighElevationDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 17, 17);
+            BlockPos anchor = MissionSiteAnchorResolver.resolveHighElevationDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 17, 17,
+                    com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
             if (anchor == null) return;
 
             buildAndPopulateRidgeCamp(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
@@ -93,7 +94,8 @@ public final class MountainRidgeCampMissionHandler implements MissionObjectiveHa
             BlockPos anchor = progress.missionSiteAnchor();
             if (anchor == null) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 341873128712L) ^ ((long) regionZ * 132897987541L) ^ ((long) subX * 7919L) ^ (subZ * 492871L);
-                anchor = MissionSiteAnchorResolver.resolveHighElevationDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 17, 17);
+                anchor = MissionSiteAnchorResolver.resolveHighElevationDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 17, 17,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 progress.setMissionSiteAnchor(anchor);
             }

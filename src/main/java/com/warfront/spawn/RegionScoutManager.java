@@ -283,10 +283,7 @@ public final class RegionScoutManager {
             }
             long scoutCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, SCOUT_SPAWN_COOLDOWN_TICKS);
             TerrainClassifier.SubRegionTerrainData subTerrain = TerrainClassifier.getSubRegionTerrain(level, rx, rz, sx, sz);
-            int subCenterCX = (rx * 8) + (sx * 4) + 2;
-            int subCenterCZ = (rz * 8) + (sz * 4) + 2;
-            int elevation = BiomeElevation.getChunkElevation(
-                    level, subCenterCX, subCenterCZ, ProceduralRegionGenerator.sampleBiomeFast(level, subCenterCX * 16 + 8, level.getSeaLevel(), subCenterCZ * 16 + 8));
+            int elevation = BiomeElevation.getSubRegionElevation(level, rx, rz, sx, sz);
             if (TerrainSpawnDoctrine.isScoutAcceleratedTerrain(subTerrain.primary(), elevation)) {
                 scoutCooldown = minCooldown;
             }

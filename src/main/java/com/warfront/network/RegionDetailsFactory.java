@@ -117,16 +117,20 @@ public final class RegionDetailsFactory {
         String terrainName = TerrainClassifier.getRegionTerrainName(level, region.x(), region.z());
         int subTerrainsPacked = 0;
         int subElevationsPacked = 0;
+        TerrainClassifier.SubRegionMissionProfile[] subProfiles = new TerrainClassifier.SubRegionMissionProfile[4];
         for (int i = 0; i < 4; i++) {
             int sx = i % 2;
             int sz = i / 2;
-            TerrainClassifier.SubRegionTerrainData subData = TerrainClassifier.getSubRegionTerrain(level, region.x(), region.z(), sx, sz);
-            int tOrd = subData.primary().ordinal();
+            TerrainClassifier.SubRegionMissionProfile subProfile =
+                    TerrainClassifier.getSubRegionMissionProfile(level, region.x(), region.z(), sx, sz);
+            subProfiles[i] = subProfile;
+            int tOrd = subProfile.primary().ordinal();
             subTerrainsPacked |= ((tOrd & 0xF) << (i * 4));
 
             int elev = BiomeElevation.getSubRegionElevation(level, region.x(), region.z(), sx, sz);
             subElevationsPacked |= ((Math.clamp(elev, 0, 255) & 0xFF) << (i * 8));
         }
+        long subMissionProfilesPacked = TerrainClassifier.packSubRegionMissionProfiles(subProfiles);
 
         Warfront.LOGGER.debug("Sending details for sub-region ({}, {}, sub: {}, {})", region.x(), region.z(), subX, subZ);
         ClusterArmy stationedArmy = regions.getArmyAt(region.x(), region.z());
@@ -152,7 +156,7 @@ public final class RegionDetailsFactory {
                         isAwaitingReinf, reinfRemainingTicks, isEncircled, readyToCollapse),
                 new RegionDetailsPayload.FieldBattleStatus(isFieldBattle, attackerProgress, defenderProgress),
                 new RegionDetailsPayload.ArmyInfo(hasArmy, armyOrdinal, armyEpithet),
-                new RegionDetailsPayload.TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked)
+                new RegionDetailsPayload.TerrainInfo(terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked)
         );
     }
 }

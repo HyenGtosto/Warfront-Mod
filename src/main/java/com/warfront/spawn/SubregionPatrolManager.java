@@ -582,10 +582,7 @@ public final class SubregionPatrolManager {
 
         com.warfront.region.terrain.TerrainClassifier.SubRegionTerrainData subTerrain =
                 com.warfront.region.terrain.TerrainClassifier.getSubRegionTerrain(level, rx, rz, sx, sz);
-        int subCenterCX = (rx * 8) + (sx * 4) + 2;
-        int subCenterCZ = (rz * 8) + (sz * 4) + 2;
-        int elevation = com.warfront.region.terrain.BiomeElevation.getChunkElevation(
-                level, subCenterCX, subCenterCZ, com.warfront.region.generator.ProceduralRegionGenerator.sampleBiomeFast(level, subCenterCX * 16 + 8, level.getSeaLevel(), subCenterCZ * 16 + 8));
+        int elevation = com.warfront.region.terrain.BiomeElevation.getSubRegionElevation(level, rx, rz, sx, sz);
 
         List<Object> rolePool = TerrainSpawnDoctrine.buildPatrolRolePool(
                 faction, tier, subTerrain.primary(), subTerrain.secondary(), elevation);

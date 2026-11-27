@@ -128,4 +128,55 @@ public interface FactionMissionGenerator {
                 regionX, regionZ, faction, baseTier, resistance, stability,
                 biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense);
     }
+
+    default SubRegionMission[] generateMissionsWithProfilesAndElevation(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseTier baseTier,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles,
+            int[] subElevations,
+            long seed,
+            BlockPos baseAnchor,
+            boolean isDefense
+    ) {
+        com.warfront.region.terrain.TerrainType[] subTerrains = null;
+        if (subProfiles != null) {
+            subTerrains = new com.warfront.region.terrain.TerrainType[subProfiles.length];
+            for (int i = 0; i < subProfiles.length; i++) {
+                subTerrains[i] = subProfiles[i] != null ? subProfiles[i].primary() : null;
+            }
+        }
+        return generateMissionsWithTerrainAndElevation(
+                regionX, regionZ, faction, baseTier, resistance, stability,
+                biomeCategory, subTerrains, subElevations, seed, baseAnchor, isDefense);
+    }
+
+    default SubRegionMission[] generateMissionsWithProfilesElevationAndBaseSeed(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseTier baseTier,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles,
+            int[] subElevations,
+            long seed,
+            long baseSeed,
+            BlockPos baseAnchor,
+            boolean isDefense
+    ) {
+        com.warfront.region.terrain.TerrainType[] subTerrains = null;
+        if (subProfiles != null) {
+            subTerrains = new com.warfront.region.terrain.TerrainType[subProfiles.length];
+            for (int i = 0; i < subProfiles.length; i++) {
+                subTerrains[i] = subProfiles[i] != null ? subProfiles[i].primary() : null;
+            }
+        }
+        return generateMissionsWithTerrainElevationAndBaseSeed(
+                regionX, regionZ, faction, baseTier, resistance, stability,
+                biomeCategory, subTerrains, subElevations, seed, baseSeed, baseAnchor, isDefense);
+    }
 }

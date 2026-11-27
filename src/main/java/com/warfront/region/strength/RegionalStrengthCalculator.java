@@ -4,10 +4,7 @@ import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.region.generator.ProceduralRegionGenerator;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.biome.Biome;
 
 public final class RegionalStrengthCalculator {
 
@@ -109,26 +106,6 @@ public final class RegionalStrengthCalculator {
             case BASE_TIER_1 -> 35.0F;
             case BASE_TIER_0 -> 20.0F;
         };
-    }
-
-    private static boolean isMountainBiome(String path) {
-        return path.contains("mountain") || path.contains("peaks") || path.contains("windswept") || path.contains("hills");
-    }
-
-    private static boolean isSwampOrJungleBiome(String path) {
-        return path.contains("swamp") || path.contains("jungle");
-    }
-
-    private static boolean isDesertOrBadlandsBiome(String path) {
-        return path.contains("desert") || path.contains("badlands");
-    }
-
-    private static boolean isPlainsOrForestBiome(String path) {
-        return path.contains("plains") || path.contains("forest") || path.contains("taiga") || path.contains("meadow");
-    }
-
-    private static boolean isSnowOrIceBiome(String path) {
-        return path.contains("snow") || path.contains("ice") || path.contains("frozen") || path.contains("grove");
     }
 
     private static long hashRegion(long worldSeed, int regionX, int regionZ, long clusterId, long salt) {

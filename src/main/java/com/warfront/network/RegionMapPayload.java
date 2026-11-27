@@ -9,17 +9,22 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.ChunkPos;
 
-import java.util.HashSet;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
 
 public record RegionMapPayload(
         int centerChunkX, int centerChunkZ,
         int originChunkX, int originChunkZ,
         int diameter,
-        int[] chunkBiomeColors,
+        long terrainSessionId,
+        int[] biomePaletteRgb,
+        List<RegionTerrainPacketData> terrainTiles,
         List<RegionTileData> regions,
         List<RegionMarkerData> markers,
         List<SiegeArrowData> siegeArrows,
@@ -31,6 +36,12 @@ public record RegionMapPayload(
 ) implements CustomPacketPayload {
 
     private static final int MAX_DIAMETER = 512;
+    private static final int MAX_PALETTE_SIZE = 256;
+    private static final int MAX_TERRAIN_TILES = 1024;
+    private static final int MAX_COMPRESSED_BYTES = 2_000_000;
+    private static final int QUART_BIOME_BYTES = 1024;
+    private static final int CHUNK_ELEV_BYTES = 64;
+    private static final int TILE_BYTE_SIZE = 4 + 4 + QUART_BIOME_BYTES + CHUNK_ELEV_BYTES;
 
     public boolean isCommandTerminalMap() {
         return viewType == MapViewType.COMMAND;
@@ -134,26 +145,63 @@ public record RegionMapPayload(
 
             List<RegionTileData> regions = TILES_CODEC.decode(buf);
 
-            int[] colors;
-            if (hasIntel && diameter > 0) {
-                colors = new int[diameter * diameter];
-                Set<Long> visitedRegionKeys = new HashSet<>(regions.size());
-                for (RegionTileData tile : regions) {
-                    if (tile.visited()) {
-                        visitedRegionKeys.add(ChunkPos.asLong(tile.regionX(), tile.regionZ()));
-                    }
-                }
-                for (int dz = 0; dz < diameter; dz++) {
-                    int rz = Math.floorDiv(originChunkZ + dz, 8);
-                    for (int dx = 0; dx < diameter; dx++) {
-                        int rx = Math.floorDiv(originChunkX + dx, 8);
-                        if (visitedRegionKeys.contains(ChunkPos.asLong(rx, rz))) {
-                            colors[dz * diameter + dx] = buf.readInt();
-                        }
-                    }
-                }
+            long terrainSessionId = buf.readLong();
+            int paletteLen = ByteBufCodecs.VAR_INT.decode(buf);
+            if (paletteLen < 0 || paletteLen > MAX_PALETTE_SIZE) {
+                throw new IllegalArgumentException("Invalid biome palette size: " + paletteLen);
+            }
+            int[] biomePaletteRgb = new int[paletteLen];
+            for (int i = 0; i < paletteLen; i++) {
+                biomePaletteRgb[i] = buf.readInt();
+            }
+
+            int tileCount = ByteBufCodecs.VAR_INT.decode(buf);
+            if (tileCount < 0 || tileCount > MAX_TERRAIN_TILES) {
+                throw new IllegalArgumentException("Invalid terrain tile count: " + tileCount);
+            }
+            List<RegionTerrainPacketData> terrainTiles;
+            if (tileCount == 0) {
+                terrainTiles = List.of();
             } else {
-                colors = new int[0];
+                int compressedLen = ByteBufCodecs.VAR_INT.decode(buf);
+                if (compressedLen <= 0 || compressedLen > MAX_COMPRESSED_BYTES) {
+                    throw new IllegalArgumentException("Invalid compressed terrain payload size: " + compressedLen);
+                }
+                byte[] compressed = new byte[compressedLen];
+                buf.readBytes(compressed);
+
+                byte[] raw = new byte[tileCount * TILE_BYTE_SIZE];
+                Inflater inflater = new Inflater();
+                try {
+                    inflater.setInput(compressed);
+                    int total = 0;
+                    while (total < raw.length && !inflater.finished()) {
+                        int n = inflater.inflate(raw, total, raw.length - total);
+                        if (n == 0 && (inflater.needsDictionary() || inflater.needsInput())) {
+                            break;
+                        }
+                        total += n;
+                    }
+                    if (total != raw.length || !inflater.finished()) {
+                        throw new IllegalArgumentException("Corrupt compressed region terrain payload: " + total + "/" + raw.length);
+                    }
+                } catch (DataFormatException e) {
+                    throw new IllegalArgumentException("Failed to decompress region terrain payload", e);
+                } finally {
+                    inflater.end();
+                }
+
+                ByteBuffer bb = ByteBuffer.wrap(raw);
+                terrainTiles = new ArrayList<>(tileCount);
+                for (int i = 0; i < tileCount; i++) {
+                    int rx = bb.getInt();
+                    int rz = bb.getInt();
+                    byte[] quartBiomes = new byte[QUART_BIOME_BYTES];
+                    byte[] chunkElevs = new byte[CHUNK_ELEV_BYTES];
+                    bb.get(quartBiomes);
+                    bb.get(chunkElevs);
+                    terrainTiles.add(new RegionTerrainPacketData(rx, rz, quartBiomes, chunkElevs));
+                }
             }
 
             List<RegionMarkerData> markers = MARKERS_CODEC.decode(buf);
@@ -164,7 +212,7 @@ public record RegionMapPayload(
             return new RegionMapPayload(
                     centerChunkX, centerChunkZ,
                     originChunkX, originChunkZ,
-                    diameter, colors, regions,
+                    diameter, terrainSessionId, biomePaletteRgb, terrainTiles, regions,
                     markers, arrows, wars, logs,
                     isExplicitRequest, viewType, hasIntel
             );
@@ -185,25 +233,53 @@ public record RegionMapPayload(
             List<RegionTileData> regions = payload.regions();
             TILES_CODEC.encode(buf, regions);
 
-            if (payload.hasIntel() && diameter > 0) {
-                int[] colors = payload.chunkBiomeColors();
-                Set<Long> visitedRegionKeys = new HashSet<>(regions.size());
-                for (RegionTileData tile : regions) {
-                    if (tile.visited()) {
-                        visitedRegionKeys.add(ChunkPos.asLong(tile.regionX(), tile.regionZ()));
+            buf.writeLong(payload.terrainSessionId());
+            int[] palette = payload.biomePaletteRgb() != null ? payload.biomePaletteRgb() : new int[0];
+            ByteBufCodecs.VAR_INT.encode(buf, palette.length);
+            for (int rgb : palette) {
+                buf.writeInt(rgb);
+            }
+
+            List<RegionTerrainPacketData> terrainTiles = payload.terrainTiles() != null ? payload.terrainTiles() : List.of();
+            int tileCount = terrainTiles.size();
+            ByteBufCodecs.VAR_INT.encode(buf, tileCount);
+            if (tileCount > 0) {
+                byte[] raw = new byte[tileCount * TILE_BYTE_SIZE];
+                ByteBuffer bb = ByteBuffer.wrap(raw);
+                for (RegionTerrainPacketData tile : terrainTiles) {
+                    bb.putInt(tile.regionX());
+                    bb.putInt(tile.regionZ());
+                    byte[] q = tile.quartBiomes();
+                    if (q != null && q.length == QUART_BIOME_BYTES) {
+                        bb.put(q);
+                    } else {
+                        bb.put(new byte[QUART_BIOME_BYTES]);
+                    }
+                    byte[] e = tile.chunkElevations();
+                    if (e != null && e.length == CHUNK_ELEV_BYTES) {
+                        bb.put(e);
+                    } else {
+                        bb.put(new byte[CHUNK_ELEV_BYTES]);
                     }
                 }
-                int originX = payload.originChunkX();
-                int originZ = payload.originChunkZ();
-                for (int dz = 0; dz < diameter; dz++) {
-                    int rz = Math.floorDiv(originZ + dz, 8);
-                    for (int dx = 0; dx < diameter; dx++) {
-                        int rx = Math.floorDiv(originX + dx, 8);
-                        if (visitedRegionKeys.contains(ChunkPos.asLong(rx, rz))) {
-                            int idx = dz * diameter + dx;
-                            buf.writeInt(idx < colors.length ? colors[idx] : 0);
+                Deflater deflater = new Deflater(Deflater.BEST_SPEED);
+                try {
+                    deflater.setInput(raw);
+                    deflater.finish();
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream(raw.length / 2 + 64);
+                    byte[] tmp = new byte[4096];
+                    while (!deflater.finished()) {
+                        int n = deflater.deflate(tmp);
+                        if (n == 0 && deflater.needsInput()) {
+                            break;
                         }
+                        baos.write(tmp, 0, n);
                     }
+                    byte[] compressed = baos.toByteArray();
+                    ByteBufCodecs.VAR_INT.encode(buf, compressed.length);
+                    buf.writeBytes(compressed);
+                } finally {
+                    deflater.end();
                 }
             }
 
@@ -217,6 +293,9 @@ public record RegionMapPayload(
     @Override
     public Type<RegionMapPayload> type() {
         return TYPE;
+    }
+
+    public record RegionTerrainPacketData(int regionX, int regionZ, byte[] quartBiomes, byte[] chunkElevations) {
     }
 
     public record RegionTileData(

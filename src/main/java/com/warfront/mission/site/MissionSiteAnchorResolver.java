@@ -3,6 +3,8 @@ package com.warfront.mission.site;
 import com.warfront.mission.WeightedMissionSelector;
 import com.warfront.region.RegionData;
 import com.warfront.region.SubRegionPos;
+import com.warfront.region.terrain.RegionBiomeCache;
+import com.warfront.region.terrain.TerrainType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -14,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Deterministic bounded search algorithm for resolving dry-land temporary mission site anchor coordinates.
@@ -30,6 +33,8 @@ public final class MissionSiteAnchorResolver {
 
     private static final int SUBREGION_SIZE = SubRegionPos.SUBREGION_SIZE_BLOCKS; // 64
     private static final int BORDER_MARGIN = 12;
+    private static final int GENTLE_BIOME_MISMATCH_PENALTY = 220;
+    private static final int GENTLE_HIGH_ELEV_MISMATCH_PENALTY = 14;
 
     private MissionSiteAnchorResolver() {
     }
@@ -129,7 +134,18 @@ public final class MissionSiteAnchorResolver {
             long missionSeed,
             int footprintWidth, int footprintLength
     ) {
-        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false);
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false, Set.of());
+    }
+
+    public static BlockPos resolveDryLandAnchor(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int footprintWidth, int footprintLength,
+            Set<TerrainType> preferredTerrains
+    ) {
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false, preferredTerrains);
     }
 
     /**
@@ -143,7 +159,18 @@ public final class MissionSiteAnchorResolver {
             long missionSeed,
             int footprintWidth, int footprintLength
     ) {
-        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true);
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true, Set.of());
+    }
+
+    public static BlockPos resolveHighElevationDryLandAnchor(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int footprintWidth, int footprintLength,
+            Set<TerrainType> preferredTerrains
+    ) {
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true, preferredTerrains);
     }
 
     public static List<BlockPos> resolveMultipleDryLandAnchors(
@@ -155,6 +182,22 @@ public final class MissionSiteAnchorResolver {
             int footprintWidth, int footprintLength,
             int minSeparationBlocks,
             int maxSeparationBlocks
+    ) {
+        return resolveMultipleDryLandAnchors(
+                level, regionX, regionZ, subX, subZ, missionSeed,
+                count, footprintWidth, footprintLength, minSeparationBlocks, maxSeparationBlocks, Set.of());
+    }
+
+    public static List<BlockPos> resolveMultipleDryLandAnchors(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int count,
+            int footprintWidth, int footprintLength,
+            int minSeparationBlocks,
+            int maxSeparationBlocks,
+            Set<TerrainType> preferredTerrains
     ) {
         int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE;
         int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE;
@@ -183,12 +226,15 @@ public final class MissionSiteAnchorResolver {
                 }
                 long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (worldX * 7919L) ^ (worldZ * 104729L));
                 int penalty = eval.variance() * 100 + eval.roughness() * 10 + eval.maxLocalStep() * 40;
+                if (!matchesPreferredTerrain(level, worldX, worldZ, preferredTerrains)) {
+                    penalty += GENTLE_BIOME_MISMATCH_PENALTY;
+                }
                 candidates.add(new Candidate(new BlockPos(worldX, eval.medianY(), worldZ), penalty, tieHash));
             }
         }
 
         if (candidates.isEmpty()) {
-            BlockPos fallback = resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength);
+            BlockPos fallback = resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, preferredTerrains);
             return fallback != null ? List.of(fallback) : List.of();
         }
 
@@ -254,13 +300,22 @@ public final class MissionSiteAnchorResolver {
         return dx * dx + dz * dz;
     }
 
+    private static boolean matchesPreferredTerrain(ServerLevel level, int worldX, int worldZ, Set<TerrainType> preferredTerrains) {
+        if (preferredTerrains == null || preferredTerrains.isEmpty() || level == null) {
+            return true;
+        }
+        TerrainType spotTerrain = TerrainType.fromBiome(RegionBiomeCache.sampleSurfaceBiomeAtBlock(level, worldX, worldZ));
+        return preferredTerrains.contains(spotTerrain);
+    }
+
     private static BlockPos resolveAnchorInternal(
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
             long missionSeed,
             int footprintWidth, int footprintLength,
-            boolean preferHighElevation
+            boolean preferHighElevation,
+            Set<TerrainType> preferredTerrains
     ) {
         int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE;
         int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE;
@@ -306,11 +361,14 @@ public final class MissionSiteAnchorResolver {
                 }
 
                 long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (worldX * 7919L) ^ (worldZ * 104729L));
-                int penalty = eval.variance() * 100 + eval.roughness() * 10 + eval.maxLocalStep() * 40;
+                boolean terrainMatches = matchesPreferredTerrain(level, worldX, worldZ, preferredTerrains);
+                int penalty = eval.variance() * 100 + eval.roughness() * 10 + eval.maxLocalStep() * 40
+                        + (terrainMatches ? 0 : GENTLE_BIOME_MISMATCH_PENALTY);
 
                 if (preferHighElevation) {
                     if (eval.variance() <= 5) {
-                        int score = eval.medianY() * 4 - eval.variance() * 6 - eval.roughness() - eval.maxLocalStep() * 4;
+                        int score = eval.medianY() * 4 - eval.variance() * 6 - eval.roughness() - eval.maxLocalStep() * 4
+                                - (terrainMatches ? 0 : GENTLE_HIGH_ELEV_MISMATCH_PENALTY);
                         if (score > bestHighScore || (score == bestHighScore && tieHash > bestHighTieHash)) {
                             bestHighScore = score;
                             bestHighTieHash = tieHash;

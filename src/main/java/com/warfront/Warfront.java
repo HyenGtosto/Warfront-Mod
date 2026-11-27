@@ -123,7 +123,13 @@ public final class Warfront {
                 int centerRegionZ = Math.floorDiv(ownerCenter.z, 8);
                 int regionRadius = 12; // 25x25 regions (200x200 chunks) centered on world owner's last location
 
-                // Pass 1: Pre-bake raw procedural region states, initialize HQ armies, terrain classification, and chunk biome map colors
+                // Pass 0: Parallel lock-free pre-bake of 4x4 quart biome & elevation tiles across the 25x25 strategic theatre
+                com.warfront.region.terrain.RegionBiomeCache.preBakeRegions(
+                        overworld,
+                        centerRegionX - regionRadius, centerRegionX + regionRadius,
+                        centerRegionZ - regionRadius, centerRegionZ + regionRadius);
+
+                // Pass 1: Pre-bake raw procedural region states, initialize HQ armies, and warm terrain classification
                 for (int rx = centerRegionX - regionRadius; rx <= centerRegionX + regionRadius; rx++) {
                     for (int rz = centerRegionZ - regionRadius; rz <= centerRegionZ + regionRadius; rz++) {
                         com.warfront.region.RegionData.RegionState rawState = regionData.getRawOrSavedRegionState(rx, rz);
@@ -132,13 +138,6 @@ public final class Warfront {
                             com.warfront.region.army.ClusterArmyManager.ensureBaseTier2ArmyInitialized(overworld, regionData, rx, rz, rawState);
                         }
                         com.warfront.region.terrain.TerrainClassifier.getRegionTerrainName(overworld, rx, rz);
-                        int baseCx = rx * 8;
-                        int baseCz = rz * 8;
-                        for (int dx = 0; dx < 8; dx++) {
-                            for (int dz = 0; dz < 8; dz++) {
-                                com.warfront.network.RequestRegionMapPayload.getOrComputeBiomeColor(overworld, baseCx + dx, baseCz + dz);
-                            }
-                        }
                     }
                 }
 

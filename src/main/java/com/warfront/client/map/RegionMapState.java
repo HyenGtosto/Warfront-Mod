@@ -37,13 +37,13 @@ public final class RegionMapState {
 
     private final int playerChunkX;
     private final int playerChunkZ;
+    private final float playerYawOnOpen;
     private int originChunkX;
     private int originChunkZ;
     private int diameter;
     private final MapViewType viewType;
     private boolean hasIntel = true;
 
-    private int[] chunkBiomeColors = new int[0];
     private final Map<Long, RegionMapPayload.RegionTileData> regionTiles = new HashMap<>();
     private final Set<Long> visitedRegions = new HashSet<>();
     private final Map<Long, BaseTier> regionBases = new HashMap<>();
@@ -72,7 +72,8 @@ public final class RegionMapState {
             net.minecraft.core.BlockPos baseAnchor,
             boolean isDefense,
             com.warfront.region.Faction faction,
-            com.warfront.region.BaseTier baseTier
+            com.warfront.region.BaseTier baseTier,
+            long subMissionProfilesPacked
     ) {}
 
     /**
@@ -88,6 +89,8 @@ public final class RegionMapState {
     public RegionMapState(RegionMapPayload payload) {
         this.playerChunkX = payload.centerChunkX();
         this.playerChunkZ = payload.centerChunkZ();
+        net.minecraft.client.player.LocalPlayer localPlayer = net.minecraft.client.Minecraft.getInstance().player;
+        this.playerYawOnOpen = localPlayer != null ? localPlayer.getYRot() : 0.0F;
         this.viewType = payload.viewType();
         this.originChunkX = payload.originChunkX();
         this.originChunkZ = payload.originChunkZ();
@@ -127,7 +130,6 @@ public final class RegionMapState {
         this.regionArmies.clear();
 
         if (!this.hasIntel) {
-            this.chunkBiomeColors = new int[0];
             this.markers.clear();
             this.siegeArrows.clear();
             this.activeWars.clear();
@@ -139,7 +141,6 @@ public final class RegionMapState {
             return false;
         }
 
-        this.chunkBiomeColors = payload.chunkBiomeColors() != null ? payload.chunkBiomeColors() : new int[0];
         if (payload.regions() != null) {
             for (RegionMapPayload.RegionTileData tile : payload.regions()) {
                 long regKey = ChunkPos.asLong(tile.regionX(), tile.regionZ());
@@ -306,6 +307,10 @@ public final class RegionMapState {
         return playerChunkZ;
     }
 
+    public float getPlayerYawOnOpen() {
+        return playerYawOnOpen;
+    }
+
     public int getOriginChunkX() {
         return originChunkX;
     }
@@ -315,7 +320,7 @@ public final class RegionMapState {
     }
 
     public boolean hasChunkAt(int chunkX, int chunkZ) {
-        if (!hasIntel || diameter <= 0 || chunkBiomeColors.length < diameter * diameter) {
+        if (!hasIntel || diameter <= 0) {
             return false;
         }
         int dx = chunkX - originChunkX;
@@ -337,21 +342,48 @@ public final class RegionMapState {
         return tile != null && tile.visited();
     }
 
-    public int getChunkBiomeColor(int chunkX, int chunkZ) {
-        if (!hasChunkAt(chunkX, chunkZ)) {
-            return 0;
-        }
-        int dx = chunkX - originChunkX;
-        int dz = chunkZ - originChunkZ;
-        return chunkBiomeColors[dz * diameter + dx];
+    public RegionMapPayload.RegionTerrainPacketData getRegionTerrainTile(int rx, int rz) {
+        return ClientRegionTerrainCache.getTile(rx, rz);
     }
 
-    public int getChunkRawRgb(int chunkX, int chunkZ) {
-        return getChunkBiomeColor(chunkX, chunkZ) & 0x00FFFFFF;
+    public int getQuartPaletteEntry(RegionMapPayload.RegionTerrainPacketData tile, int localQX, int localQZ) {
+        if (tile == null || tile.quartBiomes() == null || tile.quartBiomes().length < 1024) {
+            return 0x666666;
+        }
+        int pIdx = tile.quartBiomes()[(localQZ << 5) | localQX] & 0xFF;
+        return ClientRegionTerrainCache.getPaletteEntry(pIdx);
+    }
+
+    public int getQuartPaletteEntryWorld(int quartX, int quartZ) {
+        int rx = Math.floorDiv(quartX, 32);
+        int rz = Math.floorDiv(quartZ, 32);
+        RegionMapPayload.RegionTileData regTile = regionTiles.get(ChunkPos.asLong(rx, rz));
+        if (regTile == null || !regTile.visited()) {
+            return -1;
+        }
+        RegionMapPayload.RegionTerrainPacketData tile = ClientRegionTerrainCache.getTile(rx, rz);
+        if (tile == null || tile.quartBiomes() == null || tile.quartBiomes().length < 1024) {
+            return -1;
+        }
+        int localQX = Math.floorMod(quartX, 32);
+        int localQZ = Math.floorMod(quartZ, 32);
+        int pIdx = tile.quartBiomes()[(localQZ << 5) | localQX] & 0xFF;
+        return ClientRegionTerrainCache.getPaletteEntry(pIdx);
     }
 
     public int getChunkElevation(int chunkX, int chunkZ) {
-        return (getChunkBiomeColor(chunkX, chunkZ) >>> 24) & 0xFF;
+        if (!hasChunkAt(chunkX, chunkZ) || !isChunkVisited(chunkX, chunkZ)) {
+            return 0;
+        }
+        int rx = Math.floorDiv(chunkX, 8);
+        int rz = Math.floorDiv(chunkZ, 8);
+        RegionMapPayload.RegionTerrainPacketData tile = ClientRegionTerrainCache.getTile(rx, rz);
+        if (tile == null || tile.chunkElevations() == null || tile.chunkElevations().length < 64) {
+            return 68;
+        }
+        int localCX = Math.floorMod(chunkX, 8);
+        int localCZ = Math.floorMod(chunkZ, 8);
+        return tile.chunkElevations()[(localCZ << 3) | localCX] & 0xFF;
     }
 
     public int getChunkFactionId(int chunkX, int chunkZ) {
@@ -541,25 +573,27 @@ public final class RegionMapState {
             long seed, Long explicitBaseSeed, net.minecraft.core.BlockPos baseAnchor,
             boolean isDefense) {
         long key = ChunkPos.asLong(regionX, regionZ);
-        MissionCacheKey cacheKey = new MissionCacheKey(seed, explicitBaseSeed, baseAnchor, isDefense, faction, baseTier);
+        boolean hasSelected = selectedRegion != null && selectedRegion.regionX() == regionX && selectedRegion.regionZ() == regionZ;
+        long profilesPacked = hasSelected ? selectedRegion.subMissionProfilesPacked() : 0L;
+        MissionCacheKey cacheKey = new MissionCacheKey(seed, explicitBaseSeed, baseAnchor, isDefense, faction, baseTier, profilesPacked);
         SubRegionMission[] cached = missionCache.get(key);
         if (cached != null && cacheKey.equals(missionCacheKeys.get(key))) {
             return cached;
         }
-        com.warfront.region.terrain.TerrainType[] subTerrains = (selectedRegion != null && selectedRegion.regionX() == regionX && selectedRegion.regionZ() == regionZ)
-                ? selectedRegion.getSubRegionTerrains()
+        com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles = hasSelected
+                ? selectedRegion.getSubRegionMissionProfiles()
                 : null;
-        int[] subElevations = (selectedRegion != null && selectedRegion.regionX() == regionX && selectedRegion.regionZ() == regionZ)
+        int[] subElevations = hasSelected
                 ? selectedRegion.getSubRegionElevations()
                 : null;
         boolean hasArmy = hasRegionArmy(regionX, regionZ);
         SubRegionMission[] missions = (explicitBaseSeed != null)
                 ? MissionProfile.generateForRegion(
                         regionX, regionZ, faction, baseTier, resistance, stability,
-                        com.warfront.region.BiomeCategory.STANDARD, subTerrains, subElevations, seed, explicitBaseSeed, baseAnchor, isDefense, hasArmy)
+                        com.warfront.region.BiomeCategory.STANDARD, subProfiles, subElevations, seed, explicitBaseSeed, baseAnchor, isDefense, hasArmy)
                 : MissionProfile.generateForRegion(
                         regionX, regionZ, faction, baseTier, resistance, stability,
-                        com.warfront.region.BiomeCategory.STANDARD, subTerrains, subElevations, seed, baseAnchor, isDefense, hasArmy);
+                        com.warfront.region.BiomeCategory.STANDARD, subProfiles, subElevations, seed, baseAnchor, isDefense, hasArmy);
         missionCache.put(key, missions);
         missionCacheKeys.put(key, cacheKey);
         return missions;

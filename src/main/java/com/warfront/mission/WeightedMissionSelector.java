@@ -3,6 +3,8 @@ package com.warfront.mission;
 import com.warfront.region.BaseTier;
 import com.warfront.region.BiomeCategory;
 import com.warfront.region.Faction;
+import com.warfront.region.terrain.TerrainClassifier;
+import com.warfront.region.terrain.TerrainType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -142,7 +144,7 @@ public final class WeightedMissionSelector {
                 baseTier,
                 resistance,
                 biomeCategory,
-                null,
+                (TerrainClassifier.SubRegionMissionProfile) null,
                 68,
                 seed,
                 regionTypeCounts
@@ -162,7 +164,45 @@ public final class WeightedMissionSelector {
             BaseTier baseTier,
             float resistance,
             BiomeCategory biomeCategory,
-            com.warfront.region.terrain.TerrainType terrain,
+            TerrainType terrain,
+            int elevation,
+            long seed,
+            Map<MissionType, Integer> regionTypeCounts
+    ) {
+        TerrainClassifier.SubRegionMissionProfile profile = (terrain != null)
+                ? new TerrainClassifier.SubRegionMissionProfile(terrain, null, 100)
+                : null;
+        return selectAndGenerate(
+                candidatePool,
+                fallbackDefinition,
+                regionX, regionZ,
+                subX, subZ,
+                faction,
+                baseTier,
+                resistance,
+                biomeCategory,
+                profile,
+                elevation,
+                seed,
+                regionTypeCounts
+        );
+    }
+
+    /**
+     * Generates a deterministic {@link SubRegionMission} from a candidate pool of definitions,
+     * incorporating hidden subregion terrain composition (primary + secondary blend) for selection
+     * weights while keeping elevation exclusively for objective quota scaling.
+     */
+    public static SubRegionMission selectAndGenerate(
+            List<MissionDefinition> candidatePool,
+            MissionDefinition fallbackDefinition,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            Faction faction,
+            BaseTier baseTier,
+            float resistance,
+            BiomeCategory biomeCategory,
+            TerrainClassifier.SubRegionMissionProfile terrainProfile,
             int elevation,
             long seed,
             Map<MissionType, Integer> regionTypeCounts
@@ -194,27 +234,41 @@ public final class WeightedMissionSelector {
             eligible.add(fallbackDefinition);
         }
 
-        // 2. Calculate cumulative weights including terrain, elevation modifiers, and repeat dampening
+        // 2. Filter out biome-forbidden (weight <= 0.0) missions and calculate cumulative weights
+        List<MissionDefinition> weightedCandidates = new ArrayList<>(eligible.size());
+        double[] rawCumulativeWeights = new double[eligible.size()];
         double totalWeight = 0.0;
-        double[] cumulativeWeights = new double[eligible.size()];
         for (int i = 0; i < eligible.size(); i++) {
             MissionDefinition def = eligible.get(i);
-            double baseWeight = (terrain != null)
-                    ? def.calculateWeight(terrain, elevation)
+            double baseWeight = (terrainProfile != null)
+                    ? def.calculateWeight(terrainProfile)
                     : def.calculateWeight(biomeCategory);
+            if (baseWeight <= 0.0) {
+                continue;
+            }
             int count = (regionTypeCounts != null) ? regionTypeCounts.getOrDefault(def.type(), 0) : 0;
             double adjustedWeight = (count == 1) ? (baseWeight * REPEAT_DAMPENING_FACTOR) : baseWeight;
-            totalWeight += Math.max(0.001, adjustedWeight);
-            cumulativeWeights[i] = totalWeight;
+            if (adjustedWeight <= 0.0) {
+                continue;
+            }
+            totalWeight += adjustedWeight;
+            rawCumulativeWeights[weightedCandidates.size()] = totalWeight;
+            weightedCandidates.add(def);
+        }
+
+        if (weightedCandidates.isEmpty()) {
+            weightedCandidates.add(fallbackDefinition);
+            rawCumulativeWeights[0] = 1.0;
+            totalWeight = 1.0;
         }
 
         // 3. High-entropy deterministic weighted roll
         long rollHash = mix64(seed ^ 0x5DEECE66DL);
         double roll = ((rollHash & 0x7FFFFFFFFFFFFFFFL) % 100000) / 100000.0 * totalWeight;
-        MissionDefinition selected = eligible.get(0);
-        for (int i = 0; i < eligible.size(); i++) {
-            if (roll <= cumulativeWeights[i]) {
-                selected = eligible.get(i);
+        MissionDefinition selected = weightedCandidates.get(0);
+        for (int i = 0; i < weightedCandidates.size(); i++) {
+            if (roll <= rawCumulativeWeights[i]) {
+                selected = weightedCandidates.get(i);
                 break;
             }
         }
@@ -231,9 +285,10 @@ public final class WeightedMissionSelector {
         long varHash = mix64(seed ^ 0x987654321L);
         int subVariation = (int) ((varHash & 0x7FFFFFFFFFFFFFFFL) % 3); // 0, 1, or 2
 
+        TerrainType primaryTerrain = (terrainProfile != null) ? terrainProfile.primary() : null;
         int finalTargetCount = com.warfront.spawn.TerrainSpawnDoctrine.calculateTargetCount(
                 selected.type(),
-                terrain,
+                primaryTerrain,
                 elevation,
                 selected.baseCountMin(),
                 selected.baseCountMax(),

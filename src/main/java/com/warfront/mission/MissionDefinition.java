@@ -97,14 +97,23 @@ public record MissionDefinition(
     }
 
     /**
-     * Calculates the selection weight for this definition considering terrain and elevation multipliers.
+     * Calculates the selection weight for this definition considering terrain multiplier.
      *
      * @param terrain   the subregion's primary tactical terrain type
-     * @param elevation the subregion's surface elevation (Y)
-     * @return positive weight value
+     * @param elevation unused for selection (kept for signature compatibility)
+     * @return non-negative weight value (0.0 excludes the mission)
      */
     public double calculateWeight(com.warfront.region.terrain.TerrainType terrain, int elevation) {
-        double multiplier = com.warfront.spawn.TerrainSpawnDoctrine.getMissionWeightMultiplier(type, terrain, elevation);
-        return Math.max(0.001, baseWeight * multiplier);
+        double multiplier = com.warfront.spawn.TerrainSpawnDoctrine.getMissionWeightMultiplier(type, terrain);
+        return multiplier <= 0.0 ? 0.0 : baseWeight * multiplier;
+    }
+
+    /**
+     * Calculates the selection weight for this definition across a mixed subregion's
+     * proportional primary/secondary terrain profile.
+     */
+    public double calculateWeight(com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile profile) {
+        double multiplier = com.warfront.spawn.TerrainSpawnDoctrine.getMissionWeightMultiplier(type, profile);
+        return multiplier <= 0.0 ? 0.0 : baseWeight * multiplier;
     }
 }

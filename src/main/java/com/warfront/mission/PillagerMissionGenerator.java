@@ -522,7 +522,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
     ) {
         return generateMissionsInternal(
                 regionX, regionZ, faction, baseTier, resistance, stability,
-                biomeCategory, subTerrains, subElevations, seed, null, baseAnchor, isDefense);
+                biomeCategory, subTerrains, null, subElevations, seed, null, baseAnchor, isDefense);
     }
 
     @Override
@@ -542,7 +542,46 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
     ) {
         return generateMissionsInternal(
                 regionX, regionZ, faction, baseTier, resistance, stability,
-                biomeCategory, subTerrains, subElevations, seed, Long.valueOf(baseSeed), baseAnchor, isDefense);
+                biomeCategory, subTerrains, null, subElevations, seed, Long.valueOf(baseSeed), baseAnchor, isDefense);
+    }
+
+    @Override
+    public SubRegionMission[] generateMissionsWithProfilesAndElevation(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseTier baseTier,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles,
+            int[] subElevations,
+            long seed,
+            BlockPos baseAnchor,
+            boolean isDefense
+    ) {
+        return generateMissionsInternal(
+                regionX, regionZ, faction, baseTier, resistance, stability,
+                biomeCategory, null, subProfiles, subElevations, seed, null, baseAnchor, isDefense);
+    }
+
+    @Override
+    public SubRegionMission[] generateMissionsWithProfilesElevationAndBaseSeed(
+            int regionX, int regionZ,
+            Faction faction,
+            BaseTier baseTier,
+            float resistance,
+            float stability,
+            BiomeCategory biomeCategory,
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles,
+            int[] subElevations,
+            long seed,
+            long baseSeed,
+            BlockPos baseAnchor,
+            boolean isDefense
+    ) {
+        return generateMissionsInternal(
+                regionX, regionZ, faction, baseTier, resistance, stability,
+                biomeCategory, null, subProfiles, subElevations, seed, Long.valueOf(baseSeed), baseAnchor, isDefense);
     }
 
     private SubRegionMission[] generateMissionsInternal(
@@ -553,6 +592,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             float stability,
             BiomeCategory biomeCategory,
             com.warfront.region.terrain.TerrainType[] subTerrains,
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles,
             int[] subElevations,
             long seed,
             Long explicitBaseSeed,
@@ -577,7 +617,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                         ^ faction.id() ^ 0xDEFE1234ABCDL;
 
                 MissionDefinition def = ((subSeed & 1) == 0) ? DEFEAT_INVADING_FORCES_DEF : HOLD_THE_CHOKEPOINT_DEF;
-                com.warfront.region.terrain.TerrainType subTerrain = (subTerrains != null && i < subTerrains.length) ? subTerrains[i] : null;
+                com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile subProfile = resolveSubProfile(subProfiles, subTerrains, i);
                 int subElevation = (subElevations != null && i < subElevations.length) ? subElevations[i] : 68;
 
                 missions[i] = WeightedMissionSelector.selectAndGenerate(
@@ -589,7 +629,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                         BaseTier.BASE_TIER_0,
                         clampedRes,
                         biomeCategory,
-                        subTerrain,
+                        subProfile,
                         subElevation,
                         subSeed,
                         regionTypeCounts
@@ -661,7 +701,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 baseDef = OUTPOST_BASE_DEF;
             }
 
-            com.warfront.region.terrain.TerrainType subTerrain = (subTerrains != null && i < subTerrains.length) ? subTerrains[i] : null;
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile subProfile = resolveSubProfile(subProfiles, subTerrains, i);
             int subElevation = (subElevations != null && i < subElevations.length) ? subElevations[i] : 68;
 
             missions[i] = WeightedMissionSelector.selectAndGenerate(
@@ -673,7 +713,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                     baseTier,
                     clampedRes,
                     biomeCategory,
-                    subTerrain,
+                    subProfile,
                     subElevation,
                     subSeed,
                     regionTypeCounts
@@ -696,7 +736,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             List<MissionDefinition> candidatePool = isHardTier ? HARD_DEFINITIONS : EASY_DEFINITIONS;
             MissionDefinition fallbackDef = isHardTier ? FALLBACK_HARD_DEF : FALLBACK_EASY_DEF;
 
-            com.warfront.region.terrain.TerrainType subTerrain = (subTerrains != null && i < subTerrains.length) ? subTerrains[i] : null;
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile subProfile = resolveSubProfile(subProfiles, subTerrains, i);
             int subElevation = (subElevations != null && i < subElevations.length) ? subElevations[i] : 68;
 
             missions[i] = WeightedMissionSelector.selectAndGenerate(
@@ -708,7 +748,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                     baseTier,
                     clampedRes,
                     biomeCategory,
-                    subTerrain,
+                    subProfile,
                     subElevation,
                     subSeed,
                     regionTypeCounts
@@ -716,5 +756,19 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         }
 
         return missions;
+    }
+
+    private static com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile resolveSubProfile(
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile[] subProfiles,
+            com.warfront.region.terrain.TerrainType[] subTerrains,
+            int index
+    ) {
+        if (subProfiles != null && index < subProfiles.length && subProfiles[index] != null) {
+            return subProfiles[index];
+        }
+        if (subTerrains != null && index < subTerrains.length && subTerrains[index] != null) {
+            return new com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile(subTerrains[index], null, 100);
+        }
+        return null;
     }
 }

@@ -109,7 +109,8 @@ public final class WetlandScoutAmbushMissionHandler implements MissionObjectiveH
                 ^ ((long) subZ * 3571L);
 
         List<BlockPos> anchors = new ArrayList<>(MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
-                level, regionX, regionZ, subX, subZ, siteSeed, TOTAL_AMBUSH_SCOUTS, 3, 3, 18, 42
+                level, regionX, regionZ, subX, subZ, siteSeed, TOTAL_AMBUSH_SCOUTS, 3, 3, 18, 42,
+                com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(com.warfront.mission.MissionType.WETLAND_SCOUT_AMBUSH)
         ));
 
         if (anchors.size() < TOTAL_AMBUSH_SCOUTS) {
@@ -140,7 +141,8 @@ public final class WetlandScoutAmbushMissionHandler implements MissionObjectiveH
 
         if (anchors.isEmpty()) {
             BlockPos single = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 3, 3
+                    level, regionX, regionZ, subX, subZ, siteSeed, 3, 3,
+                    com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(com.warfront.mission.MissionType.WETLAND_SCOUT_AMBUSH)
             );
             if (single != null) {
                 anchors.add(single);

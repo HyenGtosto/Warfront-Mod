@@ -75,7 +75,8 @@ public final class MountainRidgeBatteryMissionHandler implements MissionObjectiv
         if (data == null) {
             if (!progress.temporaryStructuresBuilt()) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 341873128712L) ^ ((long) regionZ * 132897987541L) ^ ((long) subX * 7919L) ^ (subZ * 492871L);
-                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 15, 15);
+                BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 15, 15,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 buildAndPopulateRidgeBattery(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
                 return;
@@ -84,7 +85,8 @@ public final class MountainRidgeBatteryMissionHandler implements MissionObjectiv
             BlockPos anchor = progress.missionSiteAnchor();
             if (anchor == null) {
                 long siteSeed = level.getSeed() ^ ((long) regionX * 341873128712L) ^ ((long) regionZ * 132897987541L) ^ ((long) subX * 7919L) ^ (subZ * 492871L);
-                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 15, 15);
+                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, siteSeed, 15, 15,
+                        com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType()));
                 if (anchor == null) return;
                 progress.setMissionSiteAnchor(anchor);
             }

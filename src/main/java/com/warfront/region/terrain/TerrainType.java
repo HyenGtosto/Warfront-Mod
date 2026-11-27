@@ -18,7 +18,7 @@ public enum TerrainType {
     BADLANDS("Badlands", "Canyon"),
     FOREST("Forest", "Wooded"),
     TAIGA("Taiga", "Boreal"),
-    TUNDRA("Tundra", "Glacial"),
+    TUNDRA("Tundra", "Snowy"),
     SAVANNA("Savanna", "Dry"),
     OCEAN("Coast", "Coastal");
 

@@ -157,7 +157,8 @@ public final class WetlandSupplyCacheMissionHandler implements MissionObjectiveH
             long siteSeed
     ) {
         List<BlockPos> anchors = new ArrayList<>(MissionSiteAnchorResolver.resolveMultipleDryLandAnchors(
-                level, regionX, regionZ, subX, subZ, siteSeed, TOTAL_CACHES, 5, 5, 16, 40
+                level, regionX, regionZ, subX, subZ, siteSeed, TOTAL_CACHES, 5, 5, 16, 40,
+                com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(com.warfront.mission.MissionType.WETLAND_SUPPLY_CACHE)
         ));
 
         if (anchors.size() < TOTAL_CACHES) {
@@ -188,7 +189,8 @@ public final class WetlandSupplyCacheMissionHandler implements MissionObjectiveH
 
         if (anchors.isEmpty()) {
             BlockPos single = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 5, 5
+                    level, regionX, regionZ, subX, subZ, siteSeed, 5, 5,
+                    com.warfront.spawn.TerrainSpawnDoctrine.getPreferredTerrainsForMission(com.warfront.mission.MissionType.WETLAND_SUPPLY_CACHE)
             );
             if (single != null) {
                 anchors.add(single);

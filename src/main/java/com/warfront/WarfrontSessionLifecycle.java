@@ -17,6 +17,7 @@ import com.warfront.region.base.hq.HQGatePortcullisController;
 import com.warfront.region.base.hq.HQSquadPatrolManager;
 import com.warfront.region.generator.ProceduralRegionGenerator;
 import com.warfront.region.terrain.BiomeElevation;
+import com.warfront.region.terrain.RegionBiomeCache;
 import com.warfront.region.terrain.TerrainClassifier;
 import com.warfront.spawn.AttackRoamerManager;
 import com.warfront.spawn.MissionEntityTracker;
@@ -39,9 +40,9 @@ public final class WarfrontSessionLifecycle {
      * Preserves NBT-persisted campaign and salvage collections loaded with RegionData.
      */
     public static void resetTransientSessionCaches() {
-        RequestRegionMapPayload.clearColorCache();
         RequestRegionMapPayload.clearSessionsAndRateLimits();
         ProceduralRegionGenerator.getInstance().clearAllCaches();
+        RegionBiomeCache.clearAll();
         BiomeElevation.clearCache();
         TerrainClassifier.clearCaches();
         RegionData.clearSessionCaches();
@@ -81,6 +82,7 @@ public final class WarfrontSessionLifecycle {
             return;
         }
         RequestRegionMapPayload.clearActiveSession(player);
+        RequestRegionMapPayload.clearPlayerTerrainCache(player.getUUID());
         RegionTriggerEvents.removePlayer(player.getUUID());
         FieldBattleManager.removePlayer(player.getUUID());
     }
