@@ -297,7 +297,7 @@ public final class TerrainSpawnDoctrine {
             case WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE, STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND -> {
                 terrainMult = (terrain == TerrainType.SWAMP || terrain == TerrainType.JUNGLE) ? 2.5 : 0.0;
             }
-            case DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT, BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT -> {
+            case DESERT_ROAD_CHECKPOINT, DESERT_WATER_WELLS, ARID_BALLISTA_BATTERY, ARID_EXCAVATION_SITE -> {
                 terrainMult = (terrain == TerrainType.DESERT || terrain == TerrainType.BADLANDS) ? 2.5 : 0.0;
             }
             case PLAINS_SCOUT_PADDOCK, PLAINS_TRENCH_REDOUBT -> {
@@ -344,7 +344,7 @@ public final class TerrainSpawnDoctrine {
                     EnumSet.of(TerrainType.FOREST, TerrainType.TAIGA);
             case WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE, STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND ->
                     EnumSet.of(TerrainType.SWAMP, TerrainType.JUNGLE);
-            case DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT, BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT ->
+            case DESERT_ROAD_CHECKPOINT, DESERT_WATER_WELLS, ARID_BALLISTA_BATTERY, ARID_EXCAVATION_SITE ->
                     EnumSet.of(TerrainType.DESERT, TerrainType.BADLANDS);
             case PLAINS_SCOUT_PADDOCK, PLAINS_TRENCH_REDOUBT, SUPPLY_CONVOY ->
                     EnumSet.of(TerrainType.PLAINS, TerrainType.SAVANNA);

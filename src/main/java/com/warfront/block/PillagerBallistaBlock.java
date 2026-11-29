@@ -4,11 +4,9 @@ import com.warfront.block.entity.PillagerBallistaBlockEntity;
 import com.warfront.block.entity.WarfrontBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
@@ -32,8 +30,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * Characteristics:
  * - 3x3 block footprint matching the Heavy Mortar.
- * - Immune to mining damage (hardness -1.0F / 0 destroy progress).
- * - Vulnerable to explosives (TNT / heavy explosions break it).
+ * - Vulnerable to explosives and fast to chop with axes (slow with pickaxes / unpreferred tools).
  * - Automatically slews and fires supersonic piercing bolts at players in line of sight.
  */
 public class PillagerBallistaBlock extends Block implements EntityBlock {
@@ -46,7 +43,7 @@ public class PillagerBallistaBlock extends Block implements EntityBlock {
     public PillagerBallistaBlock() {
         super(BlockBehaviour.Properties.of()
                 .mapColor(MapColor.WOOD)
-                .strength(-1.0F, 1.5F) // Unbreakable by mining (-1.0F), weak to explosives (1.5F)
+                .strength(5.0F, 1.5F) // Fast with axes, slow with pickaxes/unpreferred tools, vulnerable to explosives
                 .sound(SoundType.WOOD)
                 .noOcclusion());
     }
@@ -59,24 +56,6 @@ public class PillagerBallistaBlock extends Block implements EntityBlock {
     @Override
     public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
-    }
-
-    @Override
-    public float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
-        return 0.0F;
-    }
-
-    @Override
-    public void attack(BlockState state, Level level, BlockPos pos, Player player) {
-        if (!level.isClientSide()) {
-            player.displayClientMessage(
-                    Component.translatable("chat.warfront.ballista.immune_to_mining"),
-                    true
-            );
-            if (level instanceof ServerLevel serverLevel) {
-                serverLevel.sendParticles(ParticleTypes.CRIT, pos.getX() + 0.5D, pos.getY() + 0.8D, pos.getZ() + 0.5D, 5, 0.2D, 0.2D, 0.2D, 0.1D);
-            }
-        }
     }
 
     @Override

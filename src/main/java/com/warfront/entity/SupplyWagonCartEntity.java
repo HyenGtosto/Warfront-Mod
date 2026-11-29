@@ -18,6 +18,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.BodyRotationControl;
 import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -27,6 +28,8 @@ import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -92,6 +95,11 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
     private boolean isWaitingAtWaypoint = false;
     private int waitTicksRemaining = 0;
     private int repathCooldown = 0;
+    private boolean stationaryMode = false;
+    private boolean customEscapeMission = false;
+    private boolean skipWaypointWait = false;
+    private final List<BlockPos> customWaypoints = new ArrayList<>();
+    private int customWaypointIndex = 0;
 
     public SupplyWagonCartEntity(EntityType<? extends PathfinderMob> entityType, Level level) {
         super(entityType, level);
@@ -152,6 +160,71 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
 
     public UUID getExtensionWagonUuid() {
         return this.extensionWagonUuid;
+    }
+
+    public UUID getLeftHorseUuid() {
+        return this.leftHorseUuid;
+    }
+
+    public UUID getRightHorseUuid() {
+        return this.rightHorseUuid;
+    }
+
+    public void setStationaryMode(boolean stationaryMode) {
+        this.stationaryMode = stationaryMode;
+    }
+
+    public boolean isStationaryMode() {
+        return this.stationaryMode;
+    }
+
+    public void setCustomEscapeMission(boolean customEscapeMission) {
+        this.customEscapeMission = customEscapeMission;
+    }
+
+    public boolean isCustomEscapeMission() {
+        return this.customEscapeMission;
+    }
+
+    public void setSkipWaypointWait(boolean skipWaypointWait) {
+        this.skipWaypointWait = skipWaypointWait;
+    }
+
+    public void setCustomWaypoints(List<BlockPos> waypoints) {
+        this.customWaypoints.clear();
+        if (waypoints != null) {
+            this.customWaypoints.addAll(waypoints);
+        }
+        this.customWaypointIndex = 0;
+        this.currentTargetWaypoint = this.customWaypoints.isEmpty() ? null : this.customWaypoints.get(0);
+        this.isWaitingAtWaypoint = false;
+        this.waitTicksRemaining = 0;
+        this.repathCooldown = 0;
+    }
+
+    /**
+     * Finds walkable surface ground Y near {@code refY} so the cart, harnessed horses,
+     * and extension trailer pass under overhead archways/gates instead of snapping onto roofs.
+     */
+    public static int findLocalGroundY(ServerLevel level, int x, int z, int refY) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, refY, z);
+        for (int y = refY + 2; y >= refY - 3; y--) {
+            pos.setY(y - 1);
+            BlockState below = level.getBlockState(pos);
+            if (!below.blocksMotion()) {
+                continue;
+            }
+            pos.setY(y);
+            if (level.getBlockState(pos).blocksMotion()) {
+                continue;
+            }
+            pos.setY(y + 1);
+            if (!level.getBlockState(pos).blocksMotion()) {
+                return y;
+            }
+        }
+        int hm = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        return Math.abs(hm - refY) <= 4 ? hm : refY;
     }
 
     public void setConvoySubregion(int rx, int rz, int sx, int sz) {
@@ -232,7 +305,14 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
         updateHarnessedHorse(leftHorse, -0.95D);
         updateHarnessedHorse(rightHorse, 0.95D);
 
-        // 3. Convoy Waypoint Navigation (3 Border Goals)
+        if (this.stationaryMode) {
+            this.getNavigation().stop();
+            this.setDeltaMovement(0.0D, Math.min(0.0D, this.getDeltaMovement().y), 0.0D);
+            this.setMoving(false);
+            return;
+        }
+
+        // 3. Convoy Waypoint Navigation
         tickConvoyNavigation(serverLevel);
     }
 
@@ -248,7 +328,9 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
 
         double targetX = this.getX() + fwdX * 3.6D + rightX * sideOffset;
         double targetZ = this.getZ() + fwdZ * 3.6D + rightZ * sideOffset;
-        int targetY = this.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.round(targetX), (int) Math.round(targetZ));
+        int targetY = (this.level() instanceof ServerLevel sl)
+                ? findLocalGroundY(sl, (int) Math.round(targetX), (int) Math.round(targetZ), this.getBlockY())
+                : this.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.round(targetX), (int) Math.round(targetZ));
 
         // Lock position and rotations to prevent violent spinning
         horse.setPos(targetX, targetY, targetZ);
@@ -278,6 +360,54 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
     }
 
     private void tickConvoyNavigation(ServerLevel serverLevel) {
+        if (this.customEscapeMission) {
+            if (this.customWaypoints.isEmpty()) {
+                return;
+            }
+            this.currentTargetWaypoint = this.customWaypoints.get(
+                    Math.min(this.customWaypointIndex, this.customWaypoints.size() - 1));
+            double dx = this.currentTargetWaypoint.getX() + 0.5D - this.getX();
+            double dz = this.currentTargetWaypoint.getZ() + 0.5D - this.getZ();
+            double distSq = dx * dx + dz * dz;
+            boolean isFinalGoal = (this.customWaypointIndex >= this.customWaypoints.size() - 1);
+            double arriveDistSq = isFinalGoal ? 36.0D : 4.0D;
+
+            if (distSq <= arriveDistSq) {
+                this.customWaypointIndex++;
+                if (this.customWaypointIndex >= this.customWaypoints.size()) {
+                    if (onEscapedCallback != null) {
+                        onEscapedCallback.run();
+                    }
+                    if (extensionWagonUuid != null) {
+                        Entity ext = serverLevel.getEntity(extensionWagonUuid);
+                        if (ext instanceof SupplyWagonExtensionEntity extWagon) {
+                            extWagon.getInventory().clearContent();
+                        }
+                        if (ext != null) ext.discard();
+                    }
+                    if (leftHorseUuid != null) {
+                        Entity lh = serverLevel.getEntity(leftHorseUuid);
+                        if (lh != null) lh.discard();
+                    }
+                    if (rightHorseUuid != null) {
+                        Entity rh = serverLevel.getEntity(rightHorseUuid);
+                        if (rh != null) rh.discard();
+                    }
+                    this.discard();
+                    return;
+                }
+                this.currentTargetWaypoint = this.customWaypoints.get(this.customWaypointIndex);
+                this.repathCooldown = 0;
+            } else if (--this.repathCooldown <= 0 || this.getNavigation().isDone()) {
+                this.repathCooldown = 12;
+                int targetY = isFinalGoal
+                        ? this.currentTargetWaypoint.getY()
+                        : findLocalGroundY(serverLevel, this.currentTargetWaypoint.getX(), this.currentTargetWaypoint.getZ(), this.getBlockY());
+                this.getNavigation().moveTo(this.currentTargetWaypoint.getX() + 0.5D, targetY, this.currentTargetWaypoint.getZ() + 0.5D, 1.0D);
+            }
+            return;
+        }
+
         // Initialize first border waypoint if null
         if (currentTargetWaypoint == null) {
             currentTargetWaypoint = resolveNextWaypoint(serverLevel, this.blockPosition());
@@ -370,6 +500,17 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
         if (currentTargetWaypoint != null) {
             tag.putLong("TargetWaypoint", currentTargetWaypoint.asLong());
         }
+        tag.putBoolean("StationaryMode", stationaryMode);
+        tag.putBoolean("CustomEscapeMission", customEscapeMission);
+        tag.putBoolean("SkipWaypointWait", skipWaypointWait);
+        tag.putInt("CustomWaypointIndex", customWaypointIndex);
+        if (!customWaypoints.isEmpty()) {
+            long[] packed = new long[customWaypoints.size()];
+            for (int i = 0; i < customWaypoints.size(); i++) {
+                packed[i] = customWaypoints.get(i).asLong();
+            }
+            tag.putLongArray("CustomWaypoints", packed);
+        }
     }
 
     @Override
@@ -387,6 +528,16 @@ public class SupplyWagonCartEntity extends PathfinderMob implements GeoEntity {
         waitTicksRemaining = tag.getInt("WaitTicksRemaining");
         if (tag.contains("TargetWaypoint")) {
             currentTargetWaypoint = BlockPos.of(tag.getLong("TargetWaypoint"));
+        }
+        stationaryMode = tag.getBoolean("StationaryMode");
+        customEscapeMission = tag.getBoolean("CustomEscapeMission");
+        skipWaypointWait = tag.getBoolean("SkipWaypointWait");
+        customWaypointIndex = tag.getInt("CustomWaypointIndex");
+        customWaypoints.clear();
+        if (tag.contains("CustomWaypoints")) {
+            for (long packed : tag.getLongArray("CustomWaypoints")) {
+                customWaypoints.add(BlockPos.of(packed));
+            }
         }
     }
 

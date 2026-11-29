@@ -305,6 +305,24 @@ public final class WeightedMissionSelector {
             selectedRole = selected.targetRoles().get(roleIdx);
         }
 
+        String resolvedNameKey = selected.nameKey();
+        String resolvedDescKey = selected.descriptionKey();
+        if (com.warfront.mission.site.AridMissionStructures.isBadlandsMissionProfile(terrainProfile)) {
+            if (selected.type() == MissionType.DESERT_ROAD_CHECKPOINT) {
+                resolvedNameKey = "mission.warfront.badlands_road_checkpoint.name";
+                resolvedDescKey = "mission.warfront.badlands_road_checkpoint.desc";
+            } else if (selected.type() == MissionType.DESERT_WATER_WELLS) {
+                resolvedNameKey = "mission.warfront.badlands_water_wells.name";
+                resolvedDescKey = "mission.warfront.badlands_water_wells.desc";
+            } else if (selected.type() == MissionType.ARID_BALLISTA_BATTERY) {
+                resolvedNameKey = "mission.warfront.badlands_ballista_battery.name";
+                resolvedDescKey = "mission.warfront.badlands_ballista_battery.desc";
+            } else if (selected.type() == MissionType.ARID_EXCAVATION_SITE) {
+                resolvedNameKey = "mission.warfront.badlands_excavation_site.name";
+                resolvedDescKey = "mission.warfront.badlands_excavation_site.desc";
+            }
+        }
+
         return new SubRegionMission(
                 selected.type(),
                 selected.objectiveType(),
@@ -313,8 +331,8 @@ public final class WeightedMissionSelector {
                 subZ,
                 finalTargetCount,
                 selectedRole,
-                selected.nameKey(),
-                selected.descriptionKey(),
+                resolvedNameKey,
+                resolvedDescKey,
                 baseTier,
                 biomeCategory,
                 seed,

@@ -153,7 +153,7 @@ public final class HardMissionStructures {
     }
 
     private static final ResourceLocation COMMANDER_CAMP_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "pillager_commander_camp");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "universal/pillager_commander_camp");
 
     public record OfficerCampResult(
             List<BlockPos> structureBlocks,
@@ -292,7 +292,7 @@ public final class HardMissionStructures {
     ) {}
 
     private static final ResourceLocation MORTAR_EMPLACEMENT_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "pillager_mortar_emplacement");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "universal/pillager_mortar_emplacement");
 
     /**
      * Places the native NBT Pillager Heavy Mortar Emplacement structure template.
@@ -367,7 +367,7 @@ public final class HardMissionStructures {
     }
 
     private static final ResourceLocation BROADCAST_TOWER_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "pillager_broadcast_tower");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "universal/pillager_broadcast_tower");
 
     public record WarHornTowerResult(
             List<BlockPos> structureBlocks,

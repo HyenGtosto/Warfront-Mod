@@ -46,9 +46,9 @@ public final class ForestMissionStructures {
             Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/logging_depot_timber"));
 
     private static final ResourceLocation FOREST_LOGGING_DEPOT_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_logging_depot");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest/forest_logging_depot");
     private static final ResourceLocation FOREST_HUNTING_STASH_SHACK_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_hunting_stash_shack");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest/forest_hunting_stash_shack");
 
     public record ForestLoggingDepotResult(
             BlockPos anchor,
@@ -539,7 +539,7 @@ public final class ForestMissionStructures {
         }
     }
 
-    private static final ResourceLocation FOREST_SNIPING_BLIND_TOWER_TEMPLATE = ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_sniping_blind_tower");
+    private static final ResourceLocation FOREST_SNIPING_BLIND_TOWER_TEMPLATE = ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest/forest_sniping_blind_tower");
 
     public record ForestCanopyBlindsResult(
             BlockPos anchor,
@@ -666,7 +666,7 @@ public final class ForestMissionStructures {
     }
 
     private static final ResourceLocation FOREST_UNDERGROUND_BUNKER_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest_underground_bunker");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "forest/forest_underground_bunker");
 
     public record ForestUndergroundBunkerResult(
             BlockPos anchor,

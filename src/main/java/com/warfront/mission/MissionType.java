@@ -45,11 +45,11 @@ public enum MissionType {
     /** Overgrown Supply Cache: Concealed stationary supply wagons overgrown by swamp and jungle foliage. */
     WETLAND_SUPPLY_CACHE(ObjectiveType.DESTROY_OBJECTIVES),
 
-    /** Sand Road Checkpoint: Desert road sandstone barrier gate. */
-    DESERT_ROAD_CHECKPOINT(ObjectiveType.DESTROY_STRUCTURE),
+    /** Sand / Badlands Road Checkpoint: Twin facing sandstone or red-sandstone guardhouses with 2-phase defense. */
+    DESERT_ROAD_CHECKPOINT(ObjectiveType.MULTI_PHASE),
 
-    /** Desert Cistern Depot: Arid cistern and terracotta water caches. */
-    DESERT_CISTERN_DEPOT(ObjectiveType.DESTROY_OBJECTIVES),
+    /** Desert / Badlands Water Wells: Camel stable + tower and open-arch water well pavilion (50% well destruction). */
+    DESERT_WATER_WELLS(ObjectiveType.DESTROY_STRUCTURE),
 
     /** Forward Scout Paddock: Plains scout staging paddock and logistics carts. */
     PLAINS_SCOUT_PADDOCK(ObjectiveType.DESTROY_OBJECTIVES),
@@ -99,11 +99,11 @@ public enum MissionType {
     /** Alchemical Brewing Compound: Shady wetland two-story lab with patrol guards and Alchemists. */
     WETLAND_ALCHEMICAL_COMPOUND(ObjectiveType.MULTI_OBJECTIVE),
 
-    /** Mesa Ballista Battery: High mesa redoubt with heavy rapidbow ballistas. */
-    BADLANDS_MESA_BATTERY(ObjectiveType.DESTROY_OBJECTIVES),
+    /** Desert / Badlands Ballista Battery: Walled compound with twin hollow Ballista towers. */
+    ARID_BALLISTA_BATTERY(ObjectiveType.MULTI_OBJECTIVE),
 
-    /** Canyon Dugout Strongpoint: Desert canyon sandstone bunker and commander. */
-    DESERT_CANYON_STRONGPOINT(ObjectiveType.ELIMINATE_LEADER),
+    /** Desert / Badlands Excavation Dig Site: Walled ore dig camp with 2-stage clear & hold-ground siege. */
+    ARID_EXCAVATION_SITE(ObjectiveType.MULTI_PHASE),
 
     /** Trenched Field Redoubt: Plains zig-zag trench system with mortar dugout. */
     PLAINS_TRENCH_REDOUBT(ObjectiveType.DESTROY_STRUCTURE),
@@ -217,7 +217,7 @@ public enum MissionType {
                  MOUNTAIN_LOOKOUT_POST, MOUNTAIN_RIDGE_CAMP,
                  FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH,
                  WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE,
-                 DESERT_ROAD_CHECKPOINT, DESERT_CISTERN_DEPOT,
+                 DESERT_ROAD_CHECKPOINT, DESERT_WATER_WELLS,
                  PLAINS_SCOUT_PADDOCK,
                  TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST -> true;
             default -> false;
@@ -233,7 +233,7 @@ public enum MissionType {
                  MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY,
                  FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER,
                  STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND,
-                 BADLANDS_MESA_BATTERY, DESERT_CANYON_STRONGPOINT,
+                 ARID_BALLISTA_BATTERY, ARID_EXCAVATION_SITE,
                  PLAINS_TRENCH_REDOUBT,
                  TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT -> true;
             default -> false;

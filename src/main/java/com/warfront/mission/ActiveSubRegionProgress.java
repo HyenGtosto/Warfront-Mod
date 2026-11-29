@@ -254,7 +254,9 @@ public class ActiveSubRegionProgress {
         if (missionType == MissionType.FOREST_CANOPY_BLINDS) {
             return Component.translatable("hud.warfront.mission.riflemen_eliminated", currentProgress, targetProgress);
         }
-        if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER || missionType == MissionType.STILT_REDOUBT) {
+        if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER
+                || missionType == MissionType.STILT_REDOUBT
+                || missionType == MissionType.ARID_BALLISTA_BATTERY) {
             return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.WETLAND_SCOUT_AMBUSH) {
@@ -265,6 +267,26 @@ public class ActiveSubRegionProgress {
         }
         if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
             return Component.translatable("hud.warfront.mission.alchemists_eliminated", currentProgress, targetProgress);
+        }
+        if (missionType == MissionType.DESERT_ROAD_CHECKPOINT) {
+            if (phaseIndex <= 1) {
+                return Component.translatable("hud.warfront.mission.checkpoint_phase1", currentProgress, targetProgress);
+            }
+            return Component.translatable("hud.warfront.mission.checkpoint_phase2", currentProgress, targetProgress);
+        }
+        if (missionType == MissionType.ARID_EXCAVATION_SITE) {
+            if (phaseIndex <= 1) {
+                return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
+            }
+            if (phaseIndex == 2) {
+                return Component.translatable("hud.warfront.mission.excavation_grace", currentProgress);
+            }
+            return Component.translatable("hud.warfront.mission.excavation_integrity", currentProgress);
+        }
+        if (missionType == MissionType.DESERT_WATER_WELLS) {
+            int totalWellBlocks = trackedBlockPositions.size() + currentProgress;
+            int pct = totalWellBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalWellBlocks) : 0;
+            return Component.translatable("hud.warfront.mission.water_well_destroyed_pct", pct, 50);
         }
         if (missionType == MissionType.OUTPOST_DESTROY_BUILDING || objectiveType == ObjectiveType.DESTROY_STRUCTURE) {
             int totalBlocks = trackedBlockPositions.size() + currentProgress;
@@ -331,6 +353,12 @@ public class ActiveSubRegionProgress {
         }
         if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
             return Component.translatable("hud.warfront.mission.alchemy_gear_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.ARID_BALLISTA_BATTERY) {
+            return Component.translatable("hud.warfront.mission.ballistas_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.ARID_EXCAVATION_SITE) {
+            return Component.translatable("hud.warfront.mission.excavation_time_remaining", secondaryCurrentProgress);
         }
         return Component.translatable("hud.warfront.mission.progress_ratio", secondaryCurrentProgress, secondaryTargetProgress);
     }

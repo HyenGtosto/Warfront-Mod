@@ -37,9 +37,9 @@ public final class WetlandMissionStructures {
             Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/alchemical_compound_loot"));
 
     private static final ResourceLocation STILT_REDOUBT_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "wetlands_stilt_redoubt");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "wetlands/wetlands_stilt_redoubt");
     private static final ResourceLocation ALCHEMICAL_COMPOUND_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "wetlands_alchemical_compound");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "wetlands/wetlands_alchemical_compound");
 
     public record AlchemicalCompoundResult(
             BlockPos anchor,

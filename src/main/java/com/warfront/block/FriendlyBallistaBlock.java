@@ -47,9 +47,8 @@ public class FriendlyBallistaBlock extends Block implements EntityBlock {
     public FriendlyBallistaBlock() {
         super(BlockBehaviour.Properties.of()
                 .mapColor(MapColor.WOOD)
-                .strength(5.0F, 6.0F)
+                .strength(5.0F, 1.5F) // Fast with axes, slow with pickaxes/unpreferred tools, vulnerable to explosives
                 .sound(SoundType.WOOD)
-                .requiresCorrectToolForDrops()
                 .noOcclusion());
     }
 

@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
@@ -146,15 +147,50 @@ public final class MissionTemplatePlacer {
             MissionSiteSnapshot snapshot,
             boolean ignoreEntities
     ) {
-        recordPreExistingVolume(level, origin, template.getSize(), snapshot);
+        return placeRotatedTemplate(level, template, origin, Rotation.NONE, snapshot, ignoreEntities) != null;
+    }
+
+    public static BlockPos computeOriginForMinCorner(BlockPos targetMinCorner, Vec3i size, Rotation rotation) {
+        return switch (rotation) {
+            case NONE -> targetMinCorner;
+            case CLOCKWISE_90 -> targetMinCorner.offset(size.getZ() - 1, 0, 0);
+            case CLOCKWISE_180 -> targetMinCorner.offset(size.getX() - 1, 0, size.getZ() - 1);
+            case COUNTERCLOCKWISE_90 -> targetMinCorner.offset(0, 0, size.getX() - 1);
+        };
+    }
+
+    public static BoundingBox placeRotatedTemplate(
+            ServerLevel level,
+            StructureTemplate template,
+            BlockPos placeOrigin,
+            Rotation rotation,
+            MissionSiteSnapshot snapshot,
+            boolean ignoreEntities
+    ) {
         StructurePlaceSettings settings = new StructurePlaceSettings()
-                .setRotation(Rotation.NONE)
+                .setRotation(rotation)
                 .setMirror(Mirror.NONE)
                 .setIgnoreEntities(ignoreEntities);
-        boolean placed = template.placeInWorld(level, origin, origin, settings, level.getRandom(), Block.UPDATE_ALL);
-        if (!placed) {
-            Warfront.LOGGER.error("[Warfront] Failed to place structure template at {}", origin);
+        BoundingBox box = template.getBoundingBox(settings, placeOrigin);
+        if (snapshot != null) {
+            for (int x = box.minX(); x <= box.maxX(); x++) {
+                for (int y = box.minY(); y <= box.maxY(); y++) {
+                    for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                        BlockPos p = new BlockPos(x, y, z);
+                        if (!level.hasChunkAt(p)) continue;
+                        BlockState existing = level.getBlockState(p);
+                        if (!existing.isAir()) {
+                            snapshot.recordOriginalState(p, existing);
+                        }
+                    }
+                }
+            }
         }
-        return placed;
+        boolean placed = template.placeInWorld(level, placeOrigin, placeOrigin, settings, level.getRandom(), Block.UPDATE_ALL);
+        if (!placed) {
+            Warfront.LOGGER.error("[Warfront] Failed to place rotated structure template ({}) at {}", rotation, placeOrigin);
+            return null;
+        }
+        return box;
     }
 }

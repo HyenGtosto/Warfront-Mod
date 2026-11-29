@@ -250,11 +250,8 @@ public final class HoldTheChokepointMissionHandler implements MissionObjectiveHa
             }
 
             if (invadersInsidePerimeter > 0) {
-                if (!playerContesting) {
-                    // Uncontested penetration: Decay -1% per second per unengaged hostile
-                    data.defenseIntegrity = Math.max(0, data.defenseIntegrity - invadersInsidePerimeter);
-                }
-                // When player IS contesting the perimeter, integrity is stabilized (no decay)
+                // Penetration: Decay -1% per second per hostile inside the perimeter
+                data.defenseIntegrity = Math.max(0, data.defenseIntegrity - invadersInsidePerimeter);
             } else if (playerContesting && data.defenseIntegrity < 100) {
                 // Passive recovery when perimeter is secure (+1% per second)
                 data.defenseIntegrity = Math.min(100, data.defenseIntegrity + 1);

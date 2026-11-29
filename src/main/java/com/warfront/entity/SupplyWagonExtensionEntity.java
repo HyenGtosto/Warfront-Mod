@@ -276,14 +276,12 @@ public class SupplyWagonExtensionEntity extends PathfinderMob implements GeoEnti
                 // Follow position 4.4 blocks directly behind the front cart
                 double targetX = cartWagon.getX() - fwdX * 4.4D;
                 double targetZ = cartWagon.getZ() - fwdZ * 4.4D;
-                int targetY = this.level().getHeight(
-                        Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                int targetY = SupplyWagonCartEntity.findLocalGroundY(
+                        serverLevel,
                         (int) Math.round(targetX),
-                        (int) Math.round(targetZ)
+                        (int) Math.round(targetZ),
+                        cartWagon.getBlockY()
                 );
-                if (targetY <= this.level().getMinBuildHeight() + 5 || Math.abs(targetY - cartWagon.getBlockY()) > 8) {
-                    targetY = cartWagon.getBlockY();
-                }
 
                 double dx = targetX - this.getX();
                 double dz = targetZ - this.getZ();

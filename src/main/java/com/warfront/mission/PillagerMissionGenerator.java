@@ -101,12 +101,12 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.wetland_supply_cache.name", "mission.warfront.wetland_supply_cache.desc"));
 
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_road_checkpoint", MissionType.DESERT_ROAD_CHECKPOINT, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("WARRIOR", "MARKSMAN"),
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_road_checkpoint", MissionType.DESERT_ROAD_CHECKPOINT, ObjectiveType.MULTI_PHASE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 9, 9, 0.0f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.desert_road_checkpoint.name", "mission.warfront.desert_road_checkpoint.desc"));
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_cistern_depot", MissionType.DESERT_CISTERN_DEPOT, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
-                "mission.warfront.desert_cistern_depot.name", "mission.warfront.desert_cistern_depot.desc"));
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_desert_water_wells", MissionType.DESERT_WATER_WELLS, ObjectiveType.DESTROY_STRUCTURE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 50, 50, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT"),
+                "mission.warfront.desert_water_wells.name", "mission.warfront.desert_water_wells.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_plains_scout_paddock", MissionType.PLAINS_SCOUT_PADDOCK, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "SCOUT"),
@@ -229,12 +229,14 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("ALCHEMIST", "IRONCLAD", "WARRIOR", "MARKSMAN"),
                 "mission.warfront.wetland_alchemical_compound.name", "mission.warfront.wetland_alchemical_compound.desc"));
 
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_badlands_mesa_battery", MissionType.BADLANDS_MESA_BATTERY, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("RAPIDBOW", "IRONCLAD"),
-                "mission.warfront.badlands_mesa_battery.name", "mission.warfront.badlands_mesa_battery.desc"));
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_desert_canyon_strongpoint", MissionType.DESERT_CANYON_STRONGPOINT, ObjectiveType.ELIMINATE_LEADER,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "IRONCLAD"),
-                "mission.warfront.desert_canyon_strongpoint.name", "mission.warfront.desert_canyon_strongpoint.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_arid_ballista_battery", MissionType.ARID_BALLISTA_BATTERY, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 17, 17, 0.02f,
+                List.of("ARMORED_ELITE", "COMMANDER", "CANNONEER", "MARKSMAN", "WARRIOR"),
+                "mission.warfront.desert_ballista_battery.name", "mission.warfront.desert_ballista_battery.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_arid_excavation_site", MissionType.ARID_EXCAVATION_SITE, ObjectiveType.MULTI_PHASE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 19, 19, 0.02f,
+                List.of("COMMANDER", "ARMORED_ELITE", "CANNONEER", "RAPIDBOW", "MARKSMAN", "WARRIOR"),
+                "mission.warfront.desert_excavation_site.name", "mission.warfront.desert_excavation_site.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_plains_trench_redoubt", MissionType.PLAINS_TRENCH_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("CANNONEER", "IRONCLAD"),

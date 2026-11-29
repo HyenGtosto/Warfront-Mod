@@ -47,7 +47,7 @@ public final class MountainMissionStructures {
     }
 
     private static final ResourceLocation MOUNTAIN_LOOKOUT_POST_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain_lookout_post");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain/mountain_lookout_post");
 
     /**
      * Places the native NBT Summit Observation Post structure template (13x24x13) with stepped
@@ -193,7 +193,7 @@ public final class MountainMissionStructures {
     }
 
     private static final ResourceLocation MOUNTAIN_RIDGE_CAMP_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain_ridge_camp");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain/mountain_ridge_camp");
 
     /**
      * Places the native NBT Highland Ridge Camp structure template (17x9x17) with stepped
@@ -337,7 +337,7 @@ public final class MountainMissionStructures {
     }
 
     private static final ResourceLocation MOUNTAIN_BEACON_BASTION_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain_beacon_bastion");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain/mountain_beacon_bastion");
 
     /**
      * Places the native NBT Summit Signal Beacon bastion structure template (17x27x15)
@@ -514,7 +514,7 @@ public final class MountainMissionStructures {
     }
 
     private static final ResourceLocation MOUNTAIN_RIDGE_BATTERY_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain_ridge_battery");
+            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain/mountain_ridge_battery");
 
     /**
      * Places the native NBT Mountain Ridge Battery template (15x6x15) at origin.y = anchorY - 2,

@@ -1,6 +1,9 @@
 package com.warfront.mission;
 
-import com.warfront.mission.biome.DesertMissionsHandler;
+import com.warfront.mission.biome.AridBallistaBatteryMissionHandler;
+import com.warfront.mission.biome.AridExcavationSiteMissionHandler;
+import com.warfront.mission.biome.DesertRoadCheckpointMissionHandler;
+import com.warfront.mission.biome.DesertWaterWellsMissionHandler;
 import com.warfront.mission.biome.ForestCanopyBlindsMissionHandler;
 import com.warfront.mission.biome.ForestHuntingStashMissionHandler;
 import com.warfront.mission.biome.ForestLoggingDepotMissionHandler;
@@ -73,10 +76,10 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.STILT_REDOUBT, StiltRedoubtMissionHandler.getInstance());
         HANDLERS.put(MissionType.WETLAND_ALCHEMICAL_COMPOUND, WetlandAlchemicalCompoundMissionHandler.getInstance());
 
-        HANDLERS.put(MissionType.DESERT_ROAD_CHECKPOINT, DesertMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.DESERT_CISTERN_DEPOT, DesertMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.BADLANDS_MESA_BATTERY, DesertMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.DESERT_CANYON_STRONGPOINT, DesertMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.DESERT_ROAD_CHECKPOINT, DesertRoadCheckpointMissionHandler.getInstance());
+        HANDLERS.put(MissionType.DESERT_WATER_WELLS, DesertWaterWellsMissionHandler.getInstance());
+        HANDLERS.put(MissionType.ARID_BALLISTA_BATTERY, AridBallistaBatteryMissionHandler.getInstance());
+        HANDLERS.put(MissionType.ARID_EXCAVATION_SITE, AridExcavationSiteMissionHandler.getInstance());
 
         HANDLERS.put(MissionType.PLAINS_SCOUT_PADDOCK, PlainsMissionsHandler.getInstance());
         HANDLERS.put(MissionType.PLAINS_TRENCH_REDOUBT, PlainsMissionsHandler.getInstance());
