@@ -51,8 +51,8 @@ public enum MissionType {
     /** Desert / Badlands Water Wells: Camel stable + tower and open-arch water well pavilion (50% well destruction). */
     DESERT_WATER_WELLS(ObjectiveType.DESTROY_STRUCTURE),
 
-    /** Forward Scout Paddock: Plains scout staging paddock and logistics carts. */
-    PLAINS_SCOUT_PADDOCK(ObjectiveType.DESTROY_OBJECTIVES),
+    /** Forward Scout Paddock: Plains wooden horse stable, feeding grounds, and 1-story Wild West tavern (50% destruction). */
+    PLAINS_SCOUT_PADDOCK(ObjectiveType.DESTROY_STRUCTURE),
 
     /** Icefield Supply Cache: Snow-covered arctic supply depot. */
     TUNDRA_SUPPLY_CACHE(ObjectiveType.DESTROY_OBJECTIVES),
@@ -105,8 +105,11 @@ public enum MissionType {
     /** Desert / Badlands Excavation Dig Site: Walled ore dig camp with 2-stage clear & hold-ground siege. */
     ARID_EXCAVATION_SITE(ObjectiveType.MULTI_PHASE),
 
-    /** Trenched Field Redoubt: Plains zig-zag trench system with mortar dugout. */
-    PLAINS_TRENCH_REDOUBT(ObjectiveType.DESTROY_STRUCTURE),
+    /** Trenched Field Redoubt: Plains modular branching trench system, bunker, MG & mortar pits with holdout siege. */
+    PLAINS_TRENCH_REDOUBT(ObjectiveType.MULTI_PHASE),
+
+    /** Circular Ballista Outpost: Three outward-facing Ballista bunkers in a 120-deg circle with enclosed courtyard. */
+    PLAINS_BALLISTA_LINE(ObjectiveType.MULTI_OBJECTIVE),
 
     /** Frostbite Mortar Pit: Arctic snow revetment mortar pit. */
     TUNDRA_MORTAR_PIT(ObjectiveType.DESTROY_OBJECTIVES),
@@ -234,7 +237,7 @@ public enum MissionType {
                  FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER,
                  STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND,
                  ARID_BALLISTA_BATTERY, ARID_EXCAVATION_SITE,
-                 PLAINS_TRENCH_REDOUBT,
+                 PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE,
                  TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT -> true;
             default -> false;
         };

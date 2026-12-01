@@ -37,6 +37,7 @@ public class ActiveSubRegionProgress {
     private final List<UUID> trackedEntityUuids;
     private final List<BlockPos> trackedBlockPositions;
     private final List<BlockPos> structureBlockPositions;
+    private CompoundTag siteLayoutData = null;
     private transient HorizontalFootprintCache cachedFootprint = null;
 
     public static final int STRUCTURE_FOOTPRINT_PADDING = 2;
@@ -221,6 +222,8 @@ public class ActiveSubRegionProgress {
     }
 
     public void setMissionSiteAnchor(BlockPos anchor) { this.missionSiteAnchor = anchor; }
+    public CompoundTag siteLayoutData() { return siteLayoutData; }
+    public void setSiteLayoutData(CompoundTag data) { this.siteLayoutData = (data != null) ? data.copy() : null; }
     public void setPhaseIndex(int phaseIndex) { this.phaseIndex = phaseIndex; }
     public void setTargetProgress(int targetProgress) { this.targetProgress = targetProgress; }
     public void setSecondaryTargetProgress(int secondaryTargetProgress) { this.secondaryTargetProgress = secondaryTargetProgress; }
@@ -256,7 +259,8 @@ public class ActiveSubRegionProgress {
         }
         if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER
                 || missionType == MissionType.STILT_REDOUBT
-                || missionType == MissionType.ARID_BALLISTA_BATTERY) {
+                || missionType == MissionType.ARID_BALLISTA_BATTERY
+                || missionType == MissionType.PLAINS_BALLISTA_LINE) {
             return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.WETLAND_SCOUT_AMBUSH) {
@@ -283,10 +287,24 @@ public class ActiveSubRegionProgress {
             }
             return Component.translatable("hud.warfront.mission.excavation_integrity", currentProgress);
         }
+        if (missionType == MissionType.PLAINS_TRENCH_REDOUBT) {
+            if (phaseIndex <= 1) {
+                return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
+            }
+            if (phaseIndex == 2) {
+                return Component.translatable("hud.warfront.mission.trench_grace", currentProgress);
+            }
+            return Component.translatable("hud.warfront.mission.trench_integrity", currentProgress);
+        }
         if (missionType == MissionType.DESERT_WATER_WELLS) {
             int totalWellBlocks = trackedBlockPositions.size() + currentProgress;
             int pct = totalWellBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalWellBlocks) : 0;
             return Component.translatable("hud.warfront.mission.water_well_destroyed_pct", pct, 50);
+        }
+        if (missionType == MissionType.PLAINS_SCOUT_PADDOCK) {
+            int totalPaddockBlocks = trackedBlockPositions.size() + currentProgress;
+            int pct = totalPaddockBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalPaddockBlocks) : 0;
+            return Component.translatable("hud.warfront.mission.paddock_destroyed_pct", pct, 50);
         }
         if (missionType == MissionType.OUTPOST_DESTROY_BUILDING || objectiveType == ObjectiveType.DESTROY_STRUCTURE) {
             int totalBlocks = trackedBlockPositions.size() + currentProgress;
@@ -354,11 +372,18 @@ public class ActiveSubRegionProgress {
         if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
             return Component.translatable("hud.warfront.mission.alchemy_gear_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
         }
-        if (missionType == MissionType.ARID_BALLISTA_BATTERY) {
+        if (missionType == MissionType.ARID_BALLISTA_BATTERY
+                || missionType == MissionType.PLAINS_BALLISTA_LINE) {
             return Component.translatable("hud.warfront.mission.ballistas_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
         }
         if (missionType == MissionType.ARID_EXCAVATION_SITE) {
             return Component.translatable("hud.warfront.mission.excavation_time_remaining", secondaryCurrentProgress);
+        }
+        if (missionType == MissionType.PLAINS_TRENCH_REDOUBT) {
+            if (phaseIndex <= 1) {
+                return Component.translatable("hud.warfront.mission.mortars_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
+            }
+            return Component.translatable("hud.warfront.mission.trench_time_remaining", secondaryCurrentProgress);
         }
         return Component.translatable("hud.warfront.mission.progress_ratio", secondaryCurrentProgress, secondaryTargetProgress);
     }
@@ -391,6 +416,9 @@ public class ActiveSubRegionProgress {
             tag.putInt("anchor_x", missionSiteAnchor.getX());
             tag.putInt("anchor_y", missionSiteAnchor.getY());
             tag.putInt("anchor_z", missionSiteAnchor.getZ());
+        }
+        if (siteLayoutData != null && !siteLayoutData.isEmpty()) {
+            tag.put("site_layout_data", siteLayoutData.copy());
         }
 
         ListTag entitiesTag = new ListTag();
@@ -504,6 +532,9 @@ public class ActiveSubRegionProgress {
         );
         loaded.setSecondaryTargetProgress(tag.getInt("sec_target_progress"));
         loaded.setSecondaryCurrentProgress(tag.getInt("sec_current_progress"));
+        if (tag.contains("site_layout_data", Tag.TAG_COMPOUND)) {
+            loaded.setSiteLayoutData(tag.getCompound("site_layout_data"));
+        }
         return loaded;
     }
 }

@@ -12,6 +12,7 @@ import com.warfront.mission.site.AridMissionStructures;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
+import com.warfront.mission.site.MissionTemplatePlacer;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.EnemyEntityResolver;
@@ -19,6 +20,7 @@ import com.warfront.spawn.PillagerEnemyRole;
 import com.warfront.spawn.SquadUpgradeTracker;
 import com.warfront.spawn.TerrainSpawnDoctrine;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -118,38 +120,32 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
 
         UUID instanceId = progress.missionInstanceId();
         WaterWellsSiteData siteData = siteMap.get(instanceId);
+        long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
 
         if (!progress.temporaryStructuresBuilt()) {
-            long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
-            BlockPos anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                    level, regionX, regionZ, subX, subZ, siteSeed, 34, 16,
-                    TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
-            );
-            if (anchor == null) {
+            MissionSiteAnchorResolver.CrossSitePlacement placement =
+                    resolveWellsPlacement(level, regionX, regionZ, subX, subZ, progress, siteSeed);
+            if (placement == null) {
                 return;
             }
-            buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, false, player);
+            buildAndPopulateSite(level, regionX, regionZ, subX, subZ, placement, progress, false, player);
             return;
         }
 
         if (siteData == null) {
-            BlockPos anchor = progress.missionSiteAnchor();
-            if (anchor == null) {
-                long siteSeed = computeSiteSeed(level.getSeed(), regionX, regionZ, subX, subZ);
-                anchor = MissionSiteAnchorResolver.resolveDryLandAnchor(
-                        level, regionX, regionZ, subX, subZ, siteSeed, 34, 16,
-                        TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType())
-                );
-                if (anchor == null) {
+            MissionSiteAnchorResolver.CrossSitePlacement placement =
+                    MissionSiteAnchorResolver.CrossSitePlacement.fromCompoundTag(progress.siteLayoutData());
+            if (placement == null) {
+                placement = resolveWellsPlacement(level, regionX, regionZ, subX, subZ, progress, siteSeed);
+                if (placement == null) {
                     return;
                 }
-                progress.setMissionSiteAnchor(anchor);
             }
 
             if (progress.phaseIndex() == 0) {
-                buildAndPopulateSite(level, regionX, regionZ, subX, subZ, progress, anchor, true, player);
+                buildAndPopulateSite(level, regionX, regionZ, subX, subZ, placement, progress, true, player);
             } else {
-                siteData = rehydrateSiteData(level, anchor, progress);
+                siteData = rehydrateSiteData(level, placement, progress);
                 siteMap.put(instanceId, siteData);
             }
             return;
@@ -188,6 +184,23 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
         }
     }
 
+    private MissionSiteAnchorResolver.CrossSitePlacement resolveWellsPlacement(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            ActiveSubRegionProgress progress,
+            long siteSeed
+    ) {
+        var preferred = TerrainSpawnDoctrine.getPreferredTerrainsForMission(progress.missionType());
+        return MissionSiteAnchorResolver.resolveCrossSitePlacement(
+                level, regionX, regionZ, subX, subZ, siteSeed,
+                AridMissionStructures.WELLS_HUB_HALF,
+                AridMissionStructures.WELLS_STABLE_SIZE, Direction.SOUTH, true,
+                AridMissionStructures.WELLS_PAVILION_SIZE, Direction.SOUTH, false,
+                preferred
+        );
+    }
+
     private long computeSiteSeed(long worldSeed, int rx, int rz, int sx, int sz) {
         return worldSeed ^ ((long) rx * 38271821L) ^ ((long) rz * 192837465L) ^ ((long) sx * 5281L) ^ ((long) sz * 619283L);
     }
@@ -196,8 +209,8 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
             ServerLevel level,
             int regionX, int regionZ,
             int subX, int subZ,
+            MissionSiteAnchorResolver.CrossSitePlacement placement,
             ActiveSubRegionProgress progress,
-            BlockPos anchor,
             boolean isRetryRepair,
             ServerPlayer player
     ) {
@@ -206,13 +219,15 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
             ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
         }
 
+        BlockPos anchor = placement.centerGround().above();
         progress.setMissionSiteAnchor(anchor);
+        progress.setSiteLayoutData(placement.toCompoundTag());
         MissionSiteSnapshot snapshot = isRetryRepair
                 ? MissionSiteSnapshotManager.get(instanceId)
                 : MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
 
         AridMissionStructures.WaterWellsResult res = AridMissionStructures.buildDesertWaterWellsDetailed(
-                level, regionX, regionZ, subX, subZ, anchor, snapshot);
+                level, regionX, regionZ, subX, subZ, placement, snapshot);
 
         progress.trackedBlockPositions().clear();
         progress.trackedBlockPositions().addAll(res.wellDestructibleBlocks());
@@ -280,11 +295,11 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
             }
         }
 
-        // 2. Camel Stables Front Marksmen (3) facing outward (South)
+        // 2. Camel Stables Front Marksmen (3) facing outward toward center plaza
         for (BlockPos spot : res.stableFrontMarksmanSpawns()) {
             Entity created = EnemyEntityResolver.resolvePillagerRole(PillagerEnemyRole.RANGED, level, resistance, upgradeTracker);
             if (created instanceof Mob mob) {
-                spawnPostMob(level, mob, instanceId, rx, rz, sx, sz, progress, spot, 10.0D, 0.0F);
+                spawnPostMob(level, mob, instanceId, rx, rz, sx, sz, progress, spot, 10.0D, res.stableFacingYaw());
             }
         }
 
@@ -309,8 +324,11 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
         for (BlockPos camelPos : res.camelSpawns()) {
             Camel camel = EntityType.CAMEL.create(level);
             if (camel != null) {
-                camel.moveTo(camelPos.getX() + 0.5D, camelPos.getY(), camelPos.getZ() + 0.5D, 0.0F, 0.0F);
+                camel.moveTo(camelPos.getX() + 0.5D, camelPos.getY(), camelPos.getZ() + 0.5D, res.stableFacingYaw(), 0.0F);
                 EventHooks.finalizeMobSpawn(camel, level, level.getCurrentDifficultyAt(camelPos), MobSpawnType.EVENT, null);
+                camel.setYRot(res.stableFacingYaw());
+                camel.setYHeadRot(res.stableFacingYaw());
+                camel.yBodyRot = res.stableFacingYaw();
                 camel.setPersistenceRequired();
                 camel.addTag(TAG_AMBIENT_CAMEL);
                 if (level.addFreshEntity(camel)) {
@@ -344,48 +362,62 @@ public final class DesertWaterWellsMissionHandler implements MissionObjectiveHan
 
     private WaterWellsSiteData rehydrateSiteData(
             ServerLevel level,
-            BlockPos anchor,
+            MissionSiteAnchorResolver.CrossSitePlacement placement,
             ActiveSubRegionProgress progress
     ) {
-        int bx = anchor.getX();
-        int groundY = anchor.getY() - 1;
-        int bz = anchor.getZ();
+        BlockPos anchor = placement.centerGround().above();
+        AridMissionStructures.WaterWellsLayout layout = AridMissionStructures.computeWaterWellsLayout(placement);
+        BlockPos stableOrigin = layout.stablePlaceOrigin();
+        var stableRot = layout.stableRotation();
+        BlockPos wellOrigin = layout.wellOrigin();
 
-        BlockPos stableOrigin = new BlockPos(bx - 20, groundY, bz - 5);
-        List<BlockPos> rewardChestPositions = List.of(
-                stableOrigin.offset(18, 2, 2).immutable(),
-                stableOrigin.offset(18, 2, 3).immutable()
-        );
-        BlockPos towerRoofCenter = stableOrigin.offset(16, 9, 4);
-        List<BlockPos> towerRoofCorners = List.of(
-                stableOrigin.offset(15, 9, 3),
-                stableOrigin.offset(17, 9, 3),
-                stableOrigin.offset(17, 9, 5),
-                stableOrigin.offset(15, 9, 5)
-        );
-
+        Set<BlockPos> chestSet = new LinkedHashSet<>();
         Set<BlockPos> mergedBlocks = new LinkedHashSet<>(progress.structureBlockPositions());
-        for (int dx = -21; dx <= 18; dx++) {
-            for (int dz = -7; dz <= 8; dz++) {
-                for (int dy = 0; dy <= 13; dy++) {
-                    BlockPos p = new BlockPos(bx + dx, groundY + dy, bz + dz);
+
+        // Scan rotated Camel Stable volume
+        int sRotW = layout.stableRotatedSize().getX();
+        int sRotD = layout.stableRotatedSize().getZ();
+        for (int dx = 0; dx < sRotW; dx++) {
+            for (int dz = 0; dz < sRotD; dz++) {
+                for (int dy = 0; dy < AridMissionStructures.WELLS_STABLE_SIZE.getY(); dy++) {
+                    BlockPos p = layout.stableMinCorner().offset(dx, dy, dz);
+                    if (level.hasChunkAt(p)) {
+                        BlockState bs = level.getBlockState(p);
+                        if (!bs.isAir()) {
+                            BlockPos imm = p.immutable();
+                            mergedBlocks.add(imm);
+                            if (bs.is(Blocks.CHEST)) {
+                                chestSet.add(imm);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Scan symmetrical Water Well Pavilion (skipping untouched exterior subsurface cells below groundY)
+        for (int lx = 0; lx < AridMissionStructures.WELLS_PAVILION_SIZE.getX(); lx++) {
+            for (int lz = 0; lz < AridMissionStructures.WELLS_PAVILION_SIZE.getZ(); lz++) {
+                boolean inShaft = (lx >= 4 && lx <= 8 && lz >= 4 && lz <= 8);
+                for (int ly = 0; ly < AridMissionStructures.WELLS_PAVILION_SIZE.getY(); ly++) {
+                    if (ly < 3 && !inShaft) continue;
+                    BlockPos p = wellOrigin.offset(lx, ly, lz);
                     if (level.hasChunkAt(p) && !level.getBlockState(p).isAir()) {
                         mergedBlocks.add(p.immutable());
                     }
                 }
             }
         }
-        // Targeted sweep for the 5x5 underground water well shaft (wellOrigin = bx+5, groundY-3, bz-6; local x,z in 4..8, y in 0..2)
-        for (int dx = 9; dx <= 13; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                for (int dy = -3; dy <= -1; dy++) {
-                    BlockPos p = new BlockPos(bx + dx, groundY + dy, bz + dz);
-                    if (level.hasChunkAt(p) && !level.getBlockState(p).isAir()) {
-                        mergedBlocks.add(p.immutable());
-                    }
-                }
-            }
-        }
+
+        List<BlockPos> rewardChestPositions = new ArrayList<>(chestSet);
+        BlockPos towerRoofCenter = MissionTemplatePlacer.transformLocalPos(stableOrigin, 16, 9, 4, stableRot);
+        List<BlockPos> towerRoofCorners = List.of(
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 15, 9, 3, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 17, 9, 3, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 17, 9, 5, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 15, 9, 5, stableRot)
+        );
+
         List<BlockPos> allBlocks = new ArrayList<>(mergedBlocks);
         progress.structureBlockPositions().clear();
         progress.structureBlockPositions().addAll(allBlocks);

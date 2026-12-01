@@ -63,6 +63,7 @@ public class PatrolSquad {
     private long waypointElapsedMarchTicks = 0L;
     private long waypointExpectedTicks = PatrolNavigationHelper.MIN_EXPECTED_MARCH_TICKS;
     private UUID homingPlayerUuid = null;
+    private BlockPos occupationHub = null;
 
     public PatrolSquad(UUID squadId, int regionX, int regionZ, int subX, int subZ, BlockPos initialWaypoint) {
         this.squadId = squadId;
@@ -120,6 +121,26 @@ public class PatrolSquad {
         this.arrivedMembers.clear();
         this.lastCentroidRefreshGameTime = Long.MIN_VALUE;
         resetWaypointReachTimer(prev);
+    }
+
+    /**
+     * Binds or refreshes an occupation hub (e.g. Forward Scout Paddock courtyard) so this squad
+     * alternates waypoints between the hub and the subregion borders:
+     * middle of structure -> border -> middle of structure.
+     */
+    public synchronized void setOccupationHub(ServerLevel level, BlockPos hubPos) {
+        if (hubPos == null) {
+            return;
+        }
+        boolean isNewHub = this.occupationHub == null || this.occupationHub.distSqr(hubPos) > 16.0D;
+        this.occupationHub = hubPos.immutable();
+        if (isNewHub) {
+            redirectToWaypoint(level, this.occupationHub);
+        }
+    }
+
+    public synchronized void clearOccupationHub() {
+        this.occupationHub = null;
     }
 
     public synchronized void resetWaypointReachTimer(BlockPos fromPos) {
@@ -508,7 +529,17 @@ public class PatrolSquad {
                 arrivedMembers.clear();
                 lastCentroidRefreshGameTime = Long.MIN_VALUE;
                 BlockPos prevWaypoint = currentWaypoint;
-                BlockPos nextWaypoint = PatrolNavigationHelper.pickNextBorderWaypoint(level, regionX, regionZ, subX, subZ, currentWaypoint);
+                BlockPos nextWaypoint = null;
+                if (this.occupationHub != null) {
+                    boolean atHub = prevWaypoint != null && prevWaypoint.distSqr(this.occupationHub) <= 64.0D;
+                    if (atHub) {
+                        nextWaypoint = PatrolNavigationHelper.pickNextBorderWaypoint(level, regionX, regionZ, subX, subZ, prevWaypoint);
+                    } else {
+                        nextWaypoint = this.occupationHub;
+                    }
+                } else {
+                    nextWaypoint = PatrolNavigationHelper.pickNextBorderWaypoint(level, regionX, regionZ, subX, subZ, currentWaypoint);
+                }
                 if (nextWaypoint != null && !nextWaypoint.equals(currentWaypoint)) {
                     currentWaypoint = nextWaypoint;
                     resetWaypointReachTimer(prevWaypoint);

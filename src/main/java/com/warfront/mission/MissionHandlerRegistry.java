@@ -12,7 +12,9 @@ import com.warfront.mission.biome.MountainBeaconBastionMissionHandler;
 import com.warfront.mission.biome.MountainLookoutPostMissionHandler;
 import com.warfront.mission.biome.MountainRidgeBatteryMissionHandler;
 import com.warfront.mission.biome.MountainRidgeCampMissionHandler;
-import com.warfront.mission.biome.PlainsMissionsHandler;
+import com.warfront.mission.biome.PlainsBallistaLineMissionHandler;
+import com.warfront.mission.biome.PlainsScoutPaddockMissionHandler;
+import com.warfront.mission.biome.PlainsTrenchRedoubtMissionHandler;
 import com.warfront.mission.biome.StiltRedoubtMissionHandler;
 import com.warfront.mission.biome.TundraMissionsHandler;
 import com.warfront.mission.biome.WetlandAlchemicalCompoundMissionHandler;
@@ -81,8 +83,9 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.ARID_BALLISTA_BATTERY, AridBallistaBatteryMissionHandler.getInstance());
         HANDLERS.put(MissionType.ARID_EXCAVATION_SITE, AridExcavationSiteMissionHandler.getInstance());
 
-        HANDLERS.put(MissionType.PLAINS_SCOUT_PADDOCK, PlainsMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.PLAINS_TRENCH_REDOUBT, PlainsMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.PLAINS_SCOUT_PADDOCK, PlainsScoutPaddockMissionHandler.getInstance());
+        HANDLERS.put(MissionType.PLAINS_TRENCH_REDOUBT, PlainsTrenchRedoubtMissionHandler.getInstance());
+        HANDLERS.put(MissionType.PLAINS_BALLISTA_LINE, PlainsBallistaLineMissionHandler.getInstance());
 
         HANDLERS.put(MissionType.TUNDRA_SUPPLY_CACHE, TundraMissionsHandler.getInstance());
         HANDLERS.put(MissionType.TUNDRA_FROZEN_WATCHPOST, TundraMissionsHandler.getInstance());

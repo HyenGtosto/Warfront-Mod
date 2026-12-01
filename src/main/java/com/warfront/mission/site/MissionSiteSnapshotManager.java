@@ -1,11 +1,14 @@
 package com.warfront.mission.site;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BiomeTags;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -212,9 +215,8 @@ public final class MissionSiteSnapshotManager {
             List<MissionSiteSnapshot.BlockRestoreEntry> rawEntries = snapshot.getSortedRestoreEntries();
             if (!rawEntries.isEmpty()) {
                 BlockPos center = centerPos != null ? centerPos : rawEntries.get(0).pos();
-                int floorY = center.getY();
-                // Filter out entries where current world block and target state are already both AIR,
-                // and ensure sub-surface foundation and basement positions are never left as hollow AIR
+                // Priority 1: Restore structure and stepped foundations uniformly from RAM snapshot
+                // without overriding sub-floor AIR entries into synthetic stone/dirt/grass blocks.
                 List<MissionSiteSnapshot.BlockRestoreEntry> entries = rawEntries.stream()
                         .filter(entry -> {
                             BlockPos p = entry.pos();
@@ -227,19 +229,11 @@ public final class MissionSiteSnapshotManager {
                             }
                             return true;
                         })
-                        .map(entry -> {
-                            BlockPos p = entry.pos();
-                            BlockState s = entry.targetState();
-                            if (p.getY() < floorY && (s == null || s.isAir())) {
-                                return new MissionSiteSnapshot.BlockRestoreEntry(p, buildBackfillState(p, floorY));
-                            }
-                            return entry;
-                        })
                         .toList();
                 if (!entries.isEmpty()) {
                     ACTIVE_TASKS.add(new ActiveDemolitionTask(level, entries, center));
-                    return;
                 }
+                return;
             }
         }
         if (fallbackPositions != null && !fallbackPositions.isEmpty()) {
@@ -248,19 +242,24 @@ public final class MissionSiteSnapshotManager {
     }
 
     /**
-     * Queues an arbitrary set of block positions (e.g. remaining outpost structure blocks)
-     * for gradual top-to-bottom demolition with POOF particles, followed by bottom-to-top backfill.
-     * Prevents crater formation by backfilling sub-surface foundation blocks with solid ground.
+     * Fallback demolition when no RAM snapshot exists (e.g. post-restart salvage or conquered base cleanup).
+     * Rebuilds strictly a single biome-appropriate surface layer at {@code floorY - 1}; all structure blocks
+     * and deeper foundation columns revert to AIR.
      */
     public static void queueGradualDemolition(ServerLevel level, Collection<BlockPos> positions, BlockPos centerPos) {
         if (level == null || positions == null || positions.isEmpty()) return;
         int floorY = centerPos != null ? centerPos.getY() : Integer.MIN_VALUE;
+        Set<BlockPos> positionSet = new HashSet<>(positions.size());
+        for (BlockPos pos : positions) {
+            positionSet.add(pos.immutable());
+        }
         List<MissionSiteSnapshot.BlockRestoreEntry> entries = positions.stream()
                 .map(pos -> {
-                    if (floorY != Integer.MIN_VALUE && pos.getY() < floorY) {
-                        return new MissionSiteSnapshot.BlockRestoreEntry(pos, buildBackfillState(pos, floorY));
+                    BlockPos imm = pos.immutable();
+                    if (floorY != Integer.MIN_VALUE && imm.getY() == floorY - 1) {
+                        return new MissionSiteSnapshot.BlockRestoreEntry(imm, resolveFallbackSurfaceBlock(level, imm, positionSet));
                     }
-                    return new MissionSiteSnapshot.BlockRestoreEntry(pos, Blocks.AIR.defaultBlockState());
+                    return new MissionSiteSnapshot.BlockRestoreEntry(imm, Blocks.AIR.defaultBlockState());
                 })
                 .toList();
         if (!entries.isEmpty()) {
@@ -269,14 +268,41 @@ public final class MissionSiteSnapshotManager {
         }
     }
 
-    private static BlockState buildBackfillState(BlockPos pos, int floorY) {
-        if (pos.getY() == floorY - 1) {
-            return Blocks.GRASS_BLOCK.defaultBlockState();
-        } else if (pos.getY() >= floorY - 4) {
-            return Blocks.DIRT.defaultBlockState();
-        } else {
+    public static BlockState resolveFallbackSurfaceBlock(ServerLevel level, BlockPos pos) {
+        return resolveFallbackSurfaceBlock(level, pos, null);
+    }
+
+    public static BlockState resolveFallbackSurfaceBlock(ServerLevel level, BlockPos pos, Set<BlockPos> positionsBeingCleared) {
+        BlockPos below = pos.below();
+        boolean supportedBelow = (positionsBeingCleared == null || !positionsBeingCleared.contains(below))
+                && level.hasChunkAt(below)
+                && level.getBlockState(below).blocksMotion();
+
+        Holder<Biome> biome = level.getNoiseBiome(pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2);
+        String biomePath = biome.unwrapKey().map(k -> k.location().getPath()).orElse("");
+
+        if (biome.is(BiomeTags.IS_BADLANDS)) {
+            return supportedBelow ? Blocks.RED_SAND.defaultBlockState() : Blocks.RED_SANDSTONE.defaultBlockState();
+        }
+        if (biome.is(BiomeTags.IS_BEACH) || biomePath.contains("desert")) {
+            return supportedBelow ? Blocks.SAND.defaultBlockState() : Blocks.SANDSTONE.defaultBlockState();
+        }
+        if (biomePath.contains("stony_peaks") || biomePath.contains("stony_shore")) {
             return Blocks.STONE.defaultBlockState();
         }
+        if (biomePath.contains("frozen_peaks")
+                || biomePath.contains("jagged_peaks")
+                || biomePath.contains("snowy_slopes")
+                || biomePath.contains("ice_spikes")) {
+            return Blocks.SNOW_BLOCK.defaultBlockState();
+        }
+        if (biomePath.contains("mushroom_fields")) {
+            return Blocks.MYCELIUM.defaultBlockState();
+        }
+        if (biomePath.contains("old_growth_pine_taiga") || biomePath.contains("old_growth_spruce_taiga")) {
+            return Blocks.PODZOL.defaultBlockState();
+        }
+        return Blocks.GRASS_BLOCK.defaultBlockState();
     }
 
     /**

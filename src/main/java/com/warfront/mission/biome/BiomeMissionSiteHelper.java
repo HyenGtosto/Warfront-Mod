@@ -56,10 +56,19 @@ public final class BiomeMissionSiteHelper {
     }
 
     public static void stripWanderGoals(Mob mob) {
-        mob.goalSelector.getAvailableGoals().removeIf(w ->
-                w.getGoal() instanceof WaterAvoidingRandomStrollGoal
-                        || w.getGoal() instanceof RandomStrollGoal
-                        || w.getGoal() instanceof RandomLookAroundGoal);
+        mob.goalSelector.getAvailableGoals().removeIf(w -> {
+            var goal = w.getGoal();
+            if (goal instanceof WaterAvoidingRandomStrollGoal
+                    || goal instanceof RandomStrollGoal
+                    || goal instanceof RandomLookAroundGoal) {
+                return true;
+            }
+            String simpleName = goal.getClass().getSimpleName();
+            return "LongDistancePatrolGoal".equals(simpleName)
+                    || "HoldGroundAttackGoal".equals(simpleName)
+                    || "PathfindToRaidGoal".equals(simpleName)
+                    || "RaiderMoveThroughVillageGoal".equals(simpleName);
+        });
     }
 
     public static List<ItemStack> snapshotChestItems(ServerLevel level, BlockPos chestPos) {

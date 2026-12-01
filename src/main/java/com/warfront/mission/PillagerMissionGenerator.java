@@ -108,8 +108,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 50, 50, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT"),
                 "mission.warfront.desert_water_wells.name", "mission.warfront.desert_water_wells.desc"));
 
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_plains_scout_paddock", MissionType.PLAINS_SCOUT_PADDOCK, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "SCOUT"),
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_plains_scout_paddock", MissionType.PLAINS_SCOUT_PADDOCK, ObjectiveType.DESTROY_STRUCTURE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 50, 50, 0.0f, List.of("SCOUT", "WARRIOR", "ALCHEMIST"),
                 "mission.warfront.plains_scout_paddock.name", "mission.warfront.plains_scout_paddock.desc"));
         MissionDefinition supplyConvoy = new MissionDefinition(
                 "pillager_supply_convoy",
@@ -238,9 +238,14 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 List.of("COMMANDER", "ARMORED_ELITE", "CANNONEER", "RAPIDBOW", "MARKSMAN", "WARRIOR"),
                 "mission.warfront.desert_excavation_site.name", "mission.warfront.desert_excavation_site.desc"));
 
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_plains_trench_redoubt", MissionType.PLAINS_TRENCH_REDOUBT, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("CANNONEER", "IRONCLAD"),
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_plains_trench_redoubt", MissionType.PLAINS_TRENCH_REDOUBT, ObjectiveType.MULTI_PHASE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 17, 17, 0.02f,
+                List.of("COMMANDER", "ARMORED_ELITE", "CANNONEER", "RAPIDBOW", "MARKSMAN"),
                 "mission.warfront.plains_trench_redoubt.name", "mission.warfront.plains_trench_redoubt.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_plains_ballista_line", MissionType.PLAINS_BALLISTA_LINE, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 12, 12, 0.02f,
+                List.of("IRONCLAD", "CANNONEER", "RAPIDBOW", "WARRIOR"),
+                "mission.warfront.plains_ballista_line.name", "mission.warfront.plains_ballista_line.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_mortar_pit", MissionType.TUNDRA_MORTAR_PIT, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.02f, List.of("CANNONEER", "IRONCLAD"),

@@ -15,8 +15,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -341,23 +343,15 @@ public final class PersistentBaseProtectionManager {
 
         // Sort top-to-bottom so attached blocks and upper floors are removed cleanly first
         blocksToClear.sort((a, b) -> Integer.compare(b.getY(), a.getY()));
+        Set<BlockPos> clearingSet = new HashSet<>(blocksToClear);
         int floorY = anchor.getY();
 
         for (BlockPos pos : blocksToClear) {
             if (!level.hasChunkAt(pos)) continue;
             net.minecraft.world.Clearable.tryClear(level.getBlockEntity(pos));
-            BlockState targetState;
-            if (pos.getY() < floorY) {
-                if (pos.getY() == floorY - 1) {
-                    targetState = Blocks.GRASS_BLOCK.defaultBlockState();
-                } else if (pos.getY() >= floorY - 4) {
-                    targetState = Blocks.DIRT.defaultBlockState();
-                } else {
-                    targetState = Blocks.STONE.defaultBlockState();
-                }
-            } else {
-                targetState = Blocks.AIR.defaultBlockState();
-            }
+            BlockState targetState = (pos.getY() == floorY - 1)
+                    ? com.warfront.mission.site.MissionSiteSnapshotManager.resolveFallbackSurfaceBlock(level, pos, clearingSet)
+                    : Blocks.AIR.defaultBlockState();
             if (!level.getBlockState(pos).is(targetState.getBlock())) {
                 level.setBlock(pos, targetState, 3);
             }

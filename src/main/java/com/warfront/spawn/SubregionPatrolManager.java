@@ -84,6 +84,7 @@ public final class SubregionPatrolManager {
     private static final Map<UUID, PatrolSquad> SQUAD_BY_ID = new ConcurrentHashMap<>();
     private static final Map<UUID, PatrolSquad> MOB_TO_SQUAD = new ConcurrentHashMap<>();
     private static final Map<Long, Long> LAST_SPAWN_TIME = new ConcurrentHashMap<>();
+    private static final Map<Long, BlockPos> OCCUPATION_HUBS = new ConcurrentHashMap<>();
 
     public static final int TERMINAL_DESPAWN_INTERVAL_TICKS = 50;
     public static final double TERMINAL_DESPAWN_RADIUS_SQ = 64.0D * 64.0D;
@@ -139,6 +140,7 @@ public final class SubregionPatrolManager {
         SQUAD_BY_ID.clear();
         MOB_TO_SQUAD.clear();
         LAST_SPAWN_TIME.clear();
+        OCCUPATION_HUBS.clear();
         RegionScoutManager.resetSessionState();
         TERMINAL_PATROL_MOBS.clear();
         lastTerminalDespawnTick = 0L;
@@ -160,6 +162,7 @@ public final class SubregionPatrolManager {
         long subKey = makeSubKey(rx, rz, sx, sz);
         List<PatrolSquad> squads = ACTIVE_PATROLS.remove(subKey);
         LAST_SPAWN_TIME.remove(subKey);
+        OCCUPATION_HUBS.remove(subKey);
         RegionScoutManager.onSubregionCaptured(level, rx, rz, sx, sz);
         if (squads != null) {
             for (PatrolSquad squad : squads) {
@@ -706,8 +709,13 @@ public final class SubregionPatrolManager {
         }
 
         long subKey = makeSubKey(rx, rz, sx, sz);
+        BlockPos occupationHub = OCCUPATION_HUBS.get(subKey);
+        BlockPos initialWaypoint = occupationHub != null ? occupationHub : destBorder;
         UUID squadId = UUID.randomUUID();
-        PatrolSquad squad = new PatrolSquad(squadId, rx, rz, sx, sz, destBorder);
+        PatrolSquad squad = new PatrolSquad(squadId, rx, rz, sx, sz, initialWaypoint);
+        if (occupationHub != null) {
+            squad.setOccupationHub(level, occupationHub);
+        }
         squad.resetWaypointReachTimer(spawnBorder);
         // Pre-register squad BEFORE addFreshEntity so synchronous EntityJoinLevelEvent sees an active record
         ACTIVE_PATROLS.computeIfAbsent(subKey, k -> new CopyOnWriteArrayList<>()).add(squad);
@@ -842,6 +850,53 @@ public final class SubregionPatrolManager {
 
         for (PatrolSquad squad : subSquads) {
             squad.redirectToWaypoint(level, targetPos);
+        }
+    }
+
+    /**
+     * Binds all ambient patrol squads in the subregion to an occupation loop alternating between
+     * the mission structure hub and the subregion borders (middle -> border -> middle).
+     */
+    public static void configureSubregionOccupationLoop(
+            ServerLevel level,
+            int rx, int rz,
+            int sx, int sz,
+            BlockPos hubPos,
+            boolean ensureAtLeastOneSquad
+    ) {
+        if (level == null || hubPos == null) {
+            return;
+        }
+        long subKey = makeSubKey(rx, rz, sx, sz);
+        BlockPos immutableHub = hubPos.immutable();
+        OCCUPATION_HUBS.put(subKey, immutableHub);
+
+        List<PatrolSquad> subSquads = getMutableSquadsForSubregion(level, subKey);
+        if (ensureAtLeastOneSquad && subSquads.isEmpty() && level.getDifficulty() != Difficulty.PEACEFUL) {
+            RegionData regions = RegionData.get(level);
+            PatrolSquad spawned = spawnPatrolSquad(level, regions, rx, rz, sx, sz, Faction.PILLAGER_CONQUERORS);
+            if (spawned != null) {
+                LAST_SPAWN_TIME.put(subKey, level.getGameTime());
+                subSquads = getMutableSquadsForSubregion(level, subKey);
+            }
+        }
+
+        for (PatrolSquad squad : subSquads) {
+            squad.setOccupationHub(level, immutableHub);
+        }
+    }
+
+    /**
+     * Clears any mission structure occupation hub so subregion patrols resume normal border routes.
+     */
+    public static void clearSubregionOccupationLoop(ServerLevel level, int rx, int rz, int sx, int sz) {
+        long subKey = makeSubKey(rx, rz, sx, sz);
+        OCCUPATION_HUBS.remove(subKey);
+        List<PatrolSquad> subSquads = ACTIVE_PATROLS.get(subKey);
+        if (subSquads != null) {
+            for (PatrolSquad squad : subSquads) {
+                squad.clearOccupationHub();
+            }
         }
     }
 }

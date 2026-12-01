@@ -116,13 +116,33 @@ public final class AridMissionStructures {
             List<BlockPos> allStructureBlocks
     ) {}
 
+    public static final int WELLS_HUB_HALF = 6;
+    public static final Vec3i WELLS_STABLE_SIZE = new Vec3i(22, 11, 10);
+    public static final Vec3i WELLS_PAVILION_SIZE = new Vec3i(13, 16, 13);
+
+    public record WaterWellsLayout(
+            BlockPos centerGround,
+            Direction stableSlot,
+            int stableGroundY,
+            Rotation stableRotation,
+            BlockPos stableMinCorner,
+            BlockPos stablePlaceOrigin,
+            Vec3i stableRotatedSize,
+            Direction wellSlot,
+            int wellGroundY,
+            BlockPos wellMinSurface,
+            BlockPos wellOrigin
+    ) {}
+
     public record WaterWellsResult(
             BlockPos anchor,
             AridBiomeStyle style,
+            WaterWellsLayout layout,
             List<BlockPos> wellDestructibleBlocks,
             List<BlockPos> rewardChestPositions,
             List<BlockPos> wellCornerWarriorSpawns,
             List<BlockPos> stableFrontMarksmanSpawns,
+            float stableFacingYaw,
             List<BlockPos> towerRoofScoutCorners,
             BlockPos towerRoofCenter,
             List<BlockPos> camelSpawns,
@@ -618,12 +638,44 @@ public final class AridMissionStructures {
     }
 
     /**
+     * Computes exact rotated origins at each structure's independent natural terrain elevation
+     * from {@link MissionSiteAnchorResolver.CrossSitePlacement}: the asymmetrical Camel Stable rotates
+     * inward toward the center plaza, while the symmetrical Water Well stays unrotated.
+     */
+    public static WaterWellsLayout computeWaterWellsLayout(MissionSiteAnchorResolver.CrossSitePlacement placement) {
+        BlockPos centerGround = placement.centerGround();
+        int cx = centerGround.getX();
+        int cz = centerGround.getZ();
+
+        Direction stableSlot = placement.slotA();
+        int stableGroundY = placement.groundYA();
+        Direction wellSlot = placement.slotB();
+        int wellGroundY = placement.groundYB();
+
+        // Camel Stable & Guard Tower native front faces SOUTH
+        Rotation stableRot = MissionTemplatePlacer.rotationBetween(Direction.SOUTH, stableSlot.getOpposite());
+        Vec3i stableRotSize = MissionTemplatePlacer.rotatedSize(WELLS_STABLE_SIZE, stableRot);
+        BlockPos stableMin = MissionTemplatePlacer.computeCrossSlotMinCorner(
+                new BlockPos(cx, stableGroundY, cz), stableSlot, stableRotSize.getX(), stableRotSize.getZ(), WELLS_HUB_HALF);
+        BlockPos stableOrigin = MissionTemplatePlacer.computeOriginForMinCorner(stableMin, WELLS_STABLE_SIZE, stableRot);
+
+        // Water Well Pavilion (13x16x13) is 4-way symmetrical -> keep unrotated (Rotation.NONE), sunken 3 blocks
+        BlockPos wellMinSurface = MissionTemplatePlacer.computeCrossSlotMinCorner(
+                new BlockPos(cx, wellGroundY, cz), wellSlot, WELLS_PAVILION_SIZE.getX(), WELLS_PAVILION_SIZE.getZ(), WELLS_HUB_HALF);
+        BlockPos wellOrigin = wellMinSurface.below(3);
+
+        return new WaterWellsLayout(
+                centerGround,
+                stableSlot, stableGroundY, stableRot, stableMin, stableOrigin, stableRotSize,
+                wellSlot, wellGroundY, wellMinSurface, wellOrigin
+        );
+    }
+
+    /**
      * Builds Mission 4.2 Desert / Badlands Water Wells (DESERT_WATER_WELLS):
-     * - Places the Camel Stable & Guard Tower (22x11x10, with first-floor double chest) on the West half and the
-     *   open-arch Water Well Pavilion (13x16x13, placed 4 blocks below surface) on the East.
-     * - Selects Sandstone (Desert) or Red Sandstone & Terracotta (Badlands) per subregion majority biome.
-     * - Assigns arid_water_wells_loot to both halves of the stable double chest and collects surface/above-ground
-     *   Water Well Pavilion solid blocks for 50% demolition.
+     * - Places the Camel Stable & Guard Tower (22x11x10, rotated inward) and symmetrical open-arch
+     *   Water Well Pavilion (13x16x13, sunken 3 blocks) at their independent terrain elevations.
+     * - Paints the biome-matched connecting path strictly over existing terrain (zero stairs/pillars).
      */
     public static WaterWellsResult buildDesertWaterWellsDetailed(
             ServerLevel level,
@@ -631,12 +683,15 @@ public final class AridMissionStructures {
             int regionZ,
             int subX,
             int subZ,
-            BlockPos anchor,
+            MissionSiteAnchorResolver.CrossSitePlacement placement,
             MissionSiteSnapshot snapshot
     ) {
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
+        Set<BlockPos> protectedBlocks = new LinkedHashSet<>();
         List<BlockPos> wellDestructibleBlocks = new ArrayList<>();
 
+        BlockPos centerGround = placement.centerGround();
+        BlockPos anchor = centerGround.above();
         AridBiomeStyle style = resolveAridStyle(level, regionX, regionZ, subX, subZ, anchor);
         ResourceLocation stableTemplateId = (style == AridBiomeStyle.BADLANDS)
                 ? WELLS_STABLE_BADLANDS_TEMPLATE
@@ -645,9 +700,11 @@ public final class AridMissionStructures {
                 ? WELLS_PAVILION_BADLANDS_TEMPLATE
                 : WELLS_PAVILION_DESERT_TEMPLATE;
 
+        WaterWellsLayout layout = computeWaterWellsLayout(placement);
         int bx = anchor.getX();
-        int groundY = anchor.getY() - 1;
         int bz = anchor.getZ();
+        int stableGroundY = layout.stableGroundY();
+        int wellGroundY = layout.wellGroundY();
 
         BlockState air = Blocks.AIR.defaultBlockState();
         BlockState foundationDeep = (style == AridBiomeStyle.BADLANDS)
@@ -656,27 +713,27 @@ public final class AridMissionStructures {
         BlockState foundationTop = (style == AridBiomeStyle.BADLANDS)
                 ? Blocks.RED_TERRACOTTA.defaultBlockState()
                 : Blocks.CUT_SANDSTONE.defaultBlockState();
-        BlockState pathState = (style == AridBiomeStyle.BADLANDS)
+        BlockState pathPrimary = (style == AridBiomeStyle.BADLANDS)
                 ? Blocks.COARSE_DIRT.defaultBlockState()
                 : Blocks.PACKED_MUD.defaultBlockState();
+        BlockState pathEdge = (style == AridBiomeStyle.BADLANDS)
+                ? Blocks.RED_SANDSTONE.defaultBlockState()
+                : Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+        BlockState pathRare = (style == AridBiomeStyle.BADLANDS)
+                ? Blocks.PACKED_MUD.defaultBlockState()
+                : Blocks.SANDSTONE.defaultBlockState();
 
-        // 1. Clear surface cacti, bushes, and overhanging scrub across the compound footprint
-        for (int x = -22; x <= 19; x++) {
-            for (int z = -8; z <= 10; z++) {
-                for (int y = 0; y <= 16; y++) {
-                    BlockPos p = new BlockPos(bx + x, groundY + y, bz + z);
-                    if (!level.hasChunkAt(p)) continue;
-                    BlockState existing = level.getBlockState(p);
-                    if (existing.isAir()) continue;
-                    if (MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)) {
-                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
-                    }
-                }
-            }
-        }
+        // 1. Clear ignorable surface cacti, bushes, and scrub across both independent footprints
+        clearIgnorableInBox(level, layout.stableMinCorner(),
+                layout.stableRotatedSize().getX(), WELLS_STABLE_SIZE.getY() + 2, layout.stableRotatedSize().getZ(),
+                snapshot, allPlaced);
+        clearIgnorableInBox(level, layout.wellMinSurface(),
+                WELLS_PAVILION_SIZE.getX(), WELLS_PAVILION_SIZE.getY(), WELLS_PAVILION_SIZE.getZ(),
+                snapshot, allPlaced);
 
-        BlockPos stableOrigin = new BlockPos(bx - 20, groundY, bz - 5);
-        BlockPos wellOrigin = new BlockPos(bx + 5, groundY - 3, bz - 6);
+        BlockPos stableOrigin = layout.stablePlaceOrigin();
+        Rotation stableRot = layout.stableRotation();
+        BlockPos wellOrigin = layout.wellOrigin();
         List<BlockPos> rewardChestPositions = new ArrayList<>();
 
         Optional<StructureTemplate> stableOpt = MissionTemplatePlacer.loadTemplate(level, stableTemplateId);
@@ -685,7 +742,7 @@ public final class AridMissionStructures {
         long lootSeedBase = level.getSeed() ^ ((long) bx * 341873128712L) ^ ((long) bz * 132897987541L);
         if (stableOpt.isPresent()) {
             BoundingBox stableBox = MissionTemplatePlacer.placeRotatedTemplate(
-                    level, stableOpt.get(), stableOrigin, Rotation.NONE, snapshot, true);
+                    level, stableOpt.get(), stableOrigin, stableRot, snapshot, true);
             if (stableBox != null) {
                 for (int x = stableBox.minX(); x <= stableBox.maxX(); x++) {
                     for (int y = stableBox.minY(); y <= stableBox.maxY(); y++) {
@@ -696,12 +753,13 @@ public final class AridMissionStructures {
                             if (state.isAir()) continue;
                             BlockPos imm = p.immutable();
                             allPlaced.add(imm);
+                            protectedBlocks.add(imm);
                             if (snapshot != null) {
                                 snapshot.recordOriginalState(imm, air);
                             }
-                            if (y == groundY) {
+                            if (y == stableGroundY) {
                                 MissionTemplatePlacer.buildTowerFoundationColumn(
-                                        level, imm.getX(), imm.getZ(), groundY - 1, foundationDeep, foundationTop, allPlaced, snapshot);
+                                        level, imm.getX(), imm.getZ(), stableGroundY - 1, foundationDeep, foundationTop, allPlaced, snapshot);
                             }
                             if (state.is(Blocks.CHEST)) {
                                 rewardChestPositions.add(imm);
@@ -734,18 +792,19 @@ public final class AridMissionStructures {
                             if (state.isAir()) continue;
                             BlockPos imm = p.immutable();
                             allPlaced.add(imm);
+                            protectedBlocks.add(imm);
                             if (snapshot != null) {
                                 snapshot.recordOriginalState(imm, air);
                             }
-                            if (y == groundY && !inWellShaftFootprint) {
+                            if (y == wellGroundY && !inWellShaftFootprint) {
                                 MissionTemplatePlacer.buildTowerFoundationColumn(
-                                        level, imm.getX(), imm.getZ(), groundY - 1, foundationDeep, foundationTop, allPlaced, snapshot);
+                                        level, imm.getX(), imm.getZ(), wellGroundY - 1, foundationDeep, foundationTop, allPlaced, snapshot);
                             }
                             if (y == wellOrigin.getY() && inWellShaftFootprint) {
                                 MissionTemplatePlacer.buildTowerFoundationColumn(
                                         level, imm.getX(), imm.getZ(), wellOrigin.getY() - 1, foundationDeep, foundationDeep, allPlaced, snapshot);
                             }
-                            if (y >= groundY && !state.is(Blocks.WATER) && state.getFluidState().isEmpty()) {
+                            if (y >= wellGroundY && !state.is(Blocks.WATER) && state.getFluidState().isEmpty()) {
                                 wellDestructibleBlocks.add(imm);
                             }
                         }
@@ -754,19 +813,26 @@ public final class AridMissionStructures {
             }
         }
 
-        // Subtle 1-block courtyard path linking stable front to well steps
-        for (int dx = -19; dx <= 4; dx++) {
-            for (int dz = 4; dz <= 6; dz++) {
-                int wx = bx + dx;
-                int wz = bz + dz;
-                BlockPos p = new BlockPos(wx, groundY, wz);
-                if (!level.hasChunkAt(p)) continue;
-                if (!level.getBlockState(p.above()).isAir()) continue;
-                if (((Math.abs(dx * 11 + dz * 7)) % 3) != 0) {
-                    placeOneBlockInfill(level, wx, groundY, wz, pathState, foundationDeep, snapshot, allPlaced);
-                }
-            }
-        }
+        // Biome-matched terrain-only path linking center junction to rotated Camel Stable & Water Well arch
+        BlockPos stableEntryGround = MissionTemplatePlacer.transformLocalPos(stableOrigin, 9, 0, 9, stableRot);
+        BlockPos wellEntryGround = switch (layout.wellSlot()) {
+            case NORTH -> wellOrigin.offset(6, 3, 12);
+            case SOUTH -> wellOrigin.offset(6, 3, 0);
+            case WEST -> wellOrigin.offset(12, 3, 6);
+            default -> wellOrigin.offset(0, 3, 6);
+        };
+        MissionTemplatePlacer.buildCrossConnectingPath(
+                level,
+                centerGround,
+                stableEntryGround,
+                wellEntryGround,
+                pathPrimary,
+                pathEdge,
+                pathRare,
+                protectedBlocks,
+                snapshot,
+                allPlaced
+        );
 
         List<BlockPos> wellCornerWarriorSpawns = List.of(
                 wellOrigin.offset(2, 5, 2).immutable(),
@@ -775,34 +841,62 @@ public final class AridMissionStructures {
                 wellOrigin.offset(10, 5, 10).immutable()
         );
         List<BlockPos> stableFrontMarksmanSpawns = List.of(
-                stableOrigin.offset(4, 1, 9).immutable(),
-                stableOrigin.offset(9, 1, 9).immutable(),
-                stableOrigin.offset(14, 1, 9).immutable()
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 4, 1, 9, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 9, 1, 9, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 14, 1, 9, stableRot)
         );
+        float stableFacingYaw = MissionTemplatePlacer.transformYaw(0.0F, stableRot);
+
         List<BlockPos> towerRoofScoutCorners = List.of(
-                stableOrigin.offset(15, 9, 3).immutable(),
-                stableOrigin.offset(17, 9, 3).immutable(),
-                stableOrigin.offset(17, 9, 5).immutable(),
-                stableOrigin.offset(15, 9, 5).immutable()
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 15, 9, 3, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 17, 9, 3, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 17, 9, 5, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 15, 9, 5, stableRot)
         );
-        BlockPos towerRoofCenter = stableOrigin.offset(16, 9, 4).immutable();
+        BlockPos towerRoofCenter = MissionTemplatePlacer.transformLocalPos(stableOrigin, 16, 9, 4, stableRot);
         List<BlockPos> camelSpawns = List.of(
-                stableOrigin.offset(3, 1, 4).immutable(),
-                stableOrigin.offset(11, 1, 4).immutable()
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 3, 1, 4, stableRot),
+                MissionTemplatePlacer.transformLocalPos(stableOrigin, 11, 1, 4, stableRot)
         );
 
         return new WaterWellsResult(
                 anchor,
                 style,
+                layout,
                 wellDestructibleBlocks,
                 rewardChestPositions,
                 wellCornerWarriorSpawns,
                 stableFrontMarksmanSpawns,
+                stableFacingYaw,
                 towerRoofScoutCorners,
                 towerRoofCenter,
                 camelSpawns,
                 new ArrayList<>(allPlaced)
         );
+    }
+
+    private static void clearIgnorableInBox(
+            ServerLevel level,
+            BlockPos minPos,
+            int sizeX,
+            int sizeY,
+            int sizeZ,
+            MissionSiteSnapshot snapshot,
+            Set<BlockPos> allPlaced
+    ) {
+        BlockState air = Blocks.AIR.defaultBlockState();
+        for (int lx = -1; lx <= sizeX; lx++) {
+            for (int lz = -1; lz <= sizeZ; lz++) {
+                for (int ly = 0; ly <= sizeY; ly++) {
+                    BlockPos p = minPos.offset(lx, ly, lz);
+                    if (!level.hasChunkAt(p)) continue;
+                    BlockState existing = level.getBlockState(p);
+                    if (!existing.isAir() && MissionSiteAnchorResolver.isIgnorableSurfaceFeature(existing)) {
+                        MissionTemplatePlacer.placeStructureBlock(level, snapshot, p, air, allPlaced);
+                    }
+                }
+            }
+        }
     }
 
     /**

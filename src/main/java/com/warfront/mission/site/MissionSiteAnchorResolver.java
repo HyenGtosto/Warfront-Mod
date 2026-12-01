@@ -6,9 +6,13 @@ import com.warfront.region.SubRegionPos;
 import com.warfront.region.terrain.RegionBiomeCache;
 import com.warfront.region.terrain.TerrainType;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -35,6 +39,36 @@ public final class MissionSiteAnchorResolver {
     private static final int BORDER_MARGIN = 12;
     private static final int GENTLE_BIOME_MISMATCH_PENALTY = 220;
     private static final int GENTLE_HIGH_ELEV_MISMATCH_PENALTY = 14;
+
+    public record CrossSitePlacement(
+            BlockPos centerGround,
+            Direction slotA,
+            int groundYA,
+            Direction slotB,
+            int groundYB
+    ) {
+        public CompoundTag toCompoundTag() {
+            CompoundTag tag = new CompoundTag();
+            tag.putInt("cx", centerGround.getX());
+            tag.putInt("cy", centerGround.getY());
+            tag.putInt("cz", centerGround.getZ());
+            tag.putInt("slotA", slotA.get2DDataValue());
+            tag.putInt("groundYA", groundYA);
+            tag.putInt("slotB", slotB.get2DDataValue());
+            tag.putInt("groundYB", groundYB);
+            return tag;
+        }
+
+        public static CrossSitePlacement fromCompoundTag(CompoundTag tag) {
+            if (tag == null || !tag.contains("cx") || !tag.contains("slotA") || !tag.contains("slotB")) {
+                return null;
+            }
+            BlockPos center = new BlockPos(tag.getInt("cx"), tag.getInt("cy"), tag.getInt("cz"));
+            Direction sA = Direction.from2DDataValue(tag.getInt("slotA"));
+            Direction sB = Direction.from2DDataValue(tag.getInt("slotB"));
+            return new CrossSitePlacement(center, sA, tag.getInt("groundYA"), sB, tag.getInt("groundYB"));
+        }
+    }
 
     private MissionSiteAnchorResolver() {
     }
@@ -428,10 +462,231 @@ public final class MissionSiteAnchorResolver {
 
     private record FootprintEvaluation(boolean valid, int variance, int medianY, int roughness, int maxLocalStep) {}
 
+    /**
+     * Resolves a terrain-aware plus-shape site placement inside the 64x64 subregion:
+     * 1) Scans candidate junction centers for dry walkable terrain (not requiring the full compound to be flat).
+     * 2) Independently evaluates each cardinal arm (N/E/S/W) strictly over each structure's actual rotated
+     *    footprint to find its natural ground elevation (groundYA, groundYB).
+     * 3) Scores all 12 distinct (slotA, slotB) pairs with Option A terraced elevation preference (dY <= 4).
+     */
+    public static CrossSitePlacement resolveCrossSitePlacement(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long siteSeed,
+            int hubHalf,
+            Vec3i sizeA, Direction nativeFrontA, boolean rotateA,
+            Vec3i sizeB, Direction nativeFrontB, boolean rotateB,
+            Set<TerrainType> preferredTerrains
+    ) {
+        int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE;
+        int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE;
+        int subMaxX = subMinX + SUBREGION_SIZE - 1;
+        int subMaxZ = subMinZ + SUBREGION_SIZE - 1;
+
+        Direction[] cardinals = { Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST };
+
+        CrossSitePlacement bestPlacement = null;
+        int bestPenalty = Integer.MAX_VALUE;
+        long bestTieHash = Long.MIN_VALUE;
+
+        for (int lx = 14; lx <= 50; lx += 4) {
+            for (int lz = 14; lz <= 50; lz += 4) {
+                int cx = subMinX + lx;
+                int cz = subMinZ + lz;
+                FootprintEvaluation hubEval = evaluateHubWalkability(level, cx, cz, hubHalf);
+                if (!hubEval.valid()) {
+                    continue;
+                }
+                int hubGroundY = hubEval.medianY() - 1;
+                BlockPos centerGround = new BlockPos(cx, hubGroundY, cz);
+
+                FootprintEvaluation[] evalA = new FootprintEvaluation[4];
+                BlockPos[] minA = new BlockPos[4];
+                Vec3i[] rotSizeA = new Vec3i[4];
+
+                FootprintEvaluation[] evalB = new FootprintEvaluation[4];
+                BlockPos[] minB = new BlockPos[4];
+                Vec3i[] rotSizeB = new Vec3i[4];
+
+                for (int d = 0; d < 4; d++) {
+                    Direction slot = cardinals[d];
+
+                    Rotation rA = rotateA
+                            ? MissionTemplatePlacer.rotationBetween(nativeFrontA, slot.getOpposite())
+                            : Rotation.NONE;
+                    rotSizeA[d] = MissionTemplatePlacer.rotatedSize(sizeA, rA);
+                    minA[d] = MissionTemplatePlacer.computeCrossSlotMinCorner(
+                            centerGround, slot, rotSizeA[d].getX(), rotSizeA[d].getZ(), hubHalf);
+                    if (!isCollidingWithBase(level, regionX, regionZ,
+                            minA[d].getX() + rotSizeA[d].getX() / 2,
+                            minA[d].getZ() + rotSizeA[d].getZ() / 2,
+                            rotSizeA[d].getX() / 2, rotSizeA[d].getZ() / 2)) {
+                        evalA[d] = evaluateFootprintBox(
+                                level, minA[d].getX(), minA[d].getZ(), rotSizeA[d].getX(), rotSizeA[d].getZ());
+                    } else {
+                        evalA[d] = new FootprintEvaluation(false, 0, 0, 0, 0);
+                    }
+
+                    Rotation rB = rotateB
+                            ? MissionTemplatePlacer.rotationBetween(nativeFrontB, slot.getOpposite())
+                            : Rotation.NONE;
+                    rotSizeB[d] = MissionTemplatePlacer.rotatedSize(sizeB, rB);
+                    minB[d] = MissionTemplatePlacer.computeCrossSlotMinCorner(
+                            centerGround, slot, rotSizeB[d].getX(), rotSizeB[d].getZ(), hubHalf);
+                    if (!isCollidingWithBase(level, regionX, regionZ,
+                            minB[d].getX() + rotSizeB[d].getX() / 2,
+                            minB[d].getZ() + rotSizeB[d].getZ() / 2,
+                            rotSizeB[d].getX() / 2, rotSizeB[d].getZ() / 2)) {
+                        evalB[d] = evaluateFootprintBox(
+                                level, minB[d].getX(), minB[d].getZ(), rotSizeB[d].getX(), rotSizeB[d].getZ());
+                    } else {
+                        evalB[d] = new FootprintEvaluation(false, 0, 0, 0, 0);
+                    }
+                }
+
+                boolean biomeMatch = matchesPreferredTerrain(level, cx, cz, preferredTerrains);
+                int biomePenalty = biomeMatch ? 0 : GENTLE_BIOME_MISMATCH_PENALTY;
+                int hubPenalty = hubEval.variance() * 12 + Math.max(0, hubEval.maxLocalStep() - 1) * 55;
+
+                for (int i = 0; i < 4; i++) {
+                    if (!evalA[i].valid()) continue;
+                    int groundYA = evalA[i].medianY() - 1;
+                    int overhangA = computeSubregionOverhang(
+                            minA[i].getX(), minA[i].getZ(), rotSizeA[i].getX(), rotSizeA[i].getZ(),
+                            subMinX + 1, subMaxX - 1, subMinZ + 1, subMaxZ - 1);
+                    int armPenaltyA = evalA[i].variance() * 140 + evalA[i].maxLocalStep() * 70 + evalA[i].roughness() * 12;
+
+                    for (int j = 0; j < 4; j++) {
+                        if (i == j || !evalB[j].valid()) continue;
+                        int groundYB = evalB[j].medianY() - 1;
+                        int overhangB = computeSubregionOverhang(
+                                minB[j].getX(), minB[j].getZ(), rotSizeB[j].getX(), rotSizeB[j].getZ(),
+                                subMinX + 1, subMaxX - 1, subMinZ + 1, subMaxZ - 1);
+                        int armPenaltyB = evalB[j].variance() * 140 + evalB[j].maxLocalStep() * 70 + evalB[j].roughness() * 12;
+
+                        int deltaAHub = Math.abs(groundYA - hubGroundY);
+                        int deltaBHub = Math.abs(groundYB - hubGroundY);
+                        int deltaAB = Math.abs(groundYA - groundYB);
+                        int elevPenalty = Math.max(0, deltaAHub - 2) * 45
+                                + Math.max(0, deltaBHub - 2) * 45
+                                + Math.max(0, deltaAB - 4) * 35;
+
+                        int overhangPenalty = (overhangA + overhangB) * 80;
+                        int totalPenalty = armPenaltyA + armPenaltyB + hubPenalty + elevPenalty + overhangPenalty + biomePenalty;
+
+                        long tieHash = WeightedMissionSelector.mix64(
+                                siteSeed ^ (cx * 7919L) ^ (cz * 104729L) ^ (i * 31L) ^ (j * 131L));
+
+                        if (totalPenalty < bestPenalty || (totalPenalty == bestPenalty && tieHash > bestTieHash)) {
+                            bestPenalty = totalPenalty;
+                            bestTieHash = tieHash;
+                            bestPlacement = new CrossSitePlacement(
+                                    centerGround, cardinals[i], groundYA, cardinals[j], groundYB);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (bestPlacement != null) {
+            return bestPlacement;
+        }
+
+        // Fallback if subregion terrain is heavily submerged: anchor center via standard solver, sample each arm
+        BlockPos fallbackAnchor = resolveDryLandAnchor(
+                level, regionX, regionZ, subX, subZ, siteSeed, 14, 14, preferredTerrains);
+        int fx = (fallbackAnchor != null) ? fallbackAnchor.getX() : (subMinX + 32);
+        int fz = (fallbackAnchor != null) ? fallbackAnchor.getZ() : (subMinZ + 32);
+        int fy = (fallbackAnchor != null) ? (fallbackAnchor.getY() - 1) : (level.getMinBuildHeight() + 63);
+        BlockPos centerGround = new BlockPos(fx, fy, fz);
+        Direction[] slots = MissionTemplatePlacer.pickTwoDistinctCardinalSlots(siteSeed);
+
+        Rotation rA = rotateA ? MissionTemplatePlacer.rotationBetween(nativeFrontA, slots[0].getOpposite()) : Rotation.NONE;
+        Vec3i rsA = MissionTemplatePlacer.rotatedSize(sizeA, rA);
+        BlockPos mA = MissionTemplatePlacer.computeCrossSlotMinCorner(centerGround, slots[0], rsA.getX(), rsA.getZ(), hubHalf);
+        int yA = findBareTerrainSurfaceY(level, mA.getX() + rsA.getX() / 2, mA.getZ() + rsA.getZ() / 2);
+
+        Rotation rB = rotateB ? MissionTemplatePlacer.rotationBetween(nativeFrontB, slots[1].getOpposite()) : Rotation.NONE;
+        Vec3i rsB = MissionTemplatePlacer.rotatedSize(sizeB, rB);
+        BlockPos mB = MissionTemplatePlacer.computeCrossSlotMinCorner(centerGround, slots[1], rsB.getX(), rsB.getZ(), hubHalf);
+        int yB = findBareTerrainSurfaceY(level, mB.getX() + rsB.getX() / 2, mB.getZ() + rsB.getZ() / 2);
+
+        return new CrossSitePlacement(
+                centerGround,
+                slots[0], (yA != Integer.MIN_VALUE) ? (yA - 1) : fy,
+                slots[1], (yB != Integer.MIN_VALUE) ? (yB - 1) : fy
+        );
+    }
+
+    private static int computeSubregionOverhang(
+            int boxMinX, int boxMinZ, int widthX, int depthZ,
+            int boundMinX, int boundMaxX, int boundMinZ, int boundMaxZ
+    ) {
+        int boxMaxX = boxMinX + widthX - 1;
+        int boxMaxZ = boxMinZ + depthZ - 1;
+        int overX = Math.max(0, boundMinX - boxMinX) + Math.max(0, boxMaxX - boundMaxX);
+        int overZ = Math.max(0, boundMinZ - boxMinZ) + Math.max(0, boxMaxZ - boundMaxZ);
+        return overX + overZ;
+    }
+
+    private static FootprintEvaluation evaluateHubWalkability(ServerLevel level, int cx, int cz, int hubHalf) {
+        int r = Math.max(2, Math.min(hubHalf, 4));
+        int[] xs = { cx - r, cx, cx + r };
+        int[] zs = { cz - r, cz, cz + r };
+        int[][] grid = new int[3][3];
+        int[] flat = new int[9];
+        int idx = 0;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
+
+        for (int ix = 0; ix < 3; ix++) {
+            for (int iz = 0; iz < 3; iz++) {
+                int y = findBareTerrainSurfaceY(level, xs[ix], zs[iz]);
+                if (y == Integer.MIN_VALUE) {
+                    return new FootprintEvaluation(false, 0, 0, 0, 0);
+                }
+                grid[ix][iz] = y;
+                flat[idx++] = y;
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
+            }
+        }
+        Arrays.sort(flat);
+        int medianY = flat[4];
+        int roughness = 0;
+        for (int i = 0; i < 9; i++) {
+            roughness += Math.abs(flat[i] - medianY);
+        }
+        int maxLocalStep = 0;
+        for (int ix = 0; ix < 3; ix++) {
+            for (int iz = 0; iz < 3; iz++) {
+                if (ix + 1 < 3) maxLocalStep = Math.max(maxLocalStep, Math.abs(grid[ix][iz] - grid[ix + 1][iz]));
+                if (iz + 1 < 3) maxLocalStep = Math.max(maxLocalStep, Math.abs(grid[ix][iz] - grid[ix][iz + 1]));
+            }
+        }
+        return new FootprintEvaluation(true, maxY - minY, medianY, roughness, maxLocalStep);
+    }
+
+    private static FootprintEvaluation evaluateFootprintBox(ServerLevel level, int minX, int minZ, int widthX, int depthZ) {
+        int maxX = minX + Math.max(1, widthX) - 1;
+        int maxZ = minZ + Math.max(1, depthZ) - 1;
+        int[] xs = new int[5];
+        int[] zs = new int[5];
+        for (int i = 0; i < 5; i++) {
+            xs[i] = minX + ((maxX - minX) * i) / 4;
+            zs[i] = minZ + ((maxZ - minZ) * i) / 4;
+        }
+        return sample5x5Footprint(level, xs, zs);
+    }
+
     private static FootprintEvaluation evaluateFootprint(ServerLevel level, int cx, int cz, int hw, int hl) {
         int[] xs = new int[] { cx - hw, cx - hw / 2, cx, cx + hw / 2, cx + hw };
         int[] zs = new int[] { cz - hl, cz - hl / 2, cz, cz + hl / 2, cz + hl };
+        return sample5x5Footprint(level, xs, zs);
+    }
 
+    private static FootprintEvaluation sample5x5Footprint(ServerLevel level, int[] xs, int[] zs) {
         int[][] grid = new int[5][5];
         int[] flat = new int[25];
         int idx = 0;
