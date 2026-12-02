@@ -19,38 +19,6 @@ public final class BiomePlaceholderStructures {
 
     // --- 6. Glacial Arctic (Tundra) ---
 
-    public static GenericStructureResult buildTundraSupplyCache(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
-        List<BlockPos> placed = new ArrayList<>();
-        List<BlockPos> targets = new ArrayList<>();
-        int bx = anchor.getX();
-        int by = anchor.getY();
-        int bz = anchor.getZ();
-
-        BlockState planks = Blocks.SPRUCE_PLANKS.defaultBlockState();
-        BlockState ammo = WarfrontBlocks.AMMUNITION_CRATE_TARGET.get().defaultBlockState();
-
-        for (int x = -3; x <= 3; x++) {
-            for (int z = -3; z <= 3; z++) {
-                MissionTemplatePlacer.buildFoundationColumn(level, bx + x, bz + z, by - 1, planks, placed, snapshot);
-                for (int y = 0; y <= 3; y++) {
-                    snapshot.setBlock(level, new BlockPos(bx + x, by + y, bz + z), Blocks.AIR.defaultBlockState(), 3);
-                }
-                BlockPos fl = new BlockPos(bx + x, by, bz + z);
-                snapshot.setBlock(level, fl, planks, 3);
-                placed.add(fl);
-            }
-        }
-
-        BlockPos a1 = new BlockPos(bx - 1, by + 1, bz);
-        BlockPos a2 = new BlockPos(bx + 1, by + 1, bz);
-        snapshot.setBlock(level, a1, ammo, 3);
-        snapshot.setBlock(level, a2, ammo, 3);
-        placed.add(a1); placed.add(a2);
-        targets.add(a1); targets.add(a2);
-
-        return new GenericStructureResult(placed, targets);
-    }
-
     public static GenericStructureResult buildTundraFrozenWatchpost(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
         List<BlockPos> placed = new ArrayList<>();
         List<BlockPos> targets = new ArrayList<>();
@@ -60,7 +28,7 @@ public final class BiomePlaceholderStructures {
 
         BlockState stone = Blocks.COBBLESTONE.defaultBlockState();
         BlockState log = Blocks.SPRUCE_LOG.defaultBlockState();
-        BlockState core = WarfrontBlocks.MISSION_TARGET_CORE.get().defaultBlockState();
+        BlockState core = Blocks.TARGET.defaultBlockState();
 
         for (int x = -3; x <= 3; x++) {
             for (int z = -3; z <= 3; z++) {
@@ -85,47 +53,6 @@ public final class BiomePlaceholderStructures {
         snapshot.setBlock(level, cPos, core, 3);
         placed.add(cPos);
         targets.add(cPos);
-
-        return new GenericStructureResult(placed, targets);
-    }
-
-    public static GenericStructureResult buildTundraMortarPit(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
-        List<BlockPos> placed = new ArrayList<>();
-        List<BlockPos> targets = new ArrayList<>();
-        int bx = anchor.getX();
-        int by = anchor.getY();
-        int bz = anchor.getZ();
-
-        BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
-        BlockState snow = Blocks.SNOW_BLOCK.defaultBlockState();
-        BlockState ammo = WarfrontBlocks.AMMUNITION_CRATE_TARGET.get().defaultBlockState();
-        BlockState mortar = WarfrontBlocks.MORTAR_CANNON_MOUNT.get().defaultBlockState();
-
-        for (int x = -4; x <= 4; x++) {
-            for (int z = -4; z <= 4; z++) {
-                MissionTemplatePlacer.buildFoundationColumn(level, bx + x, bz + z, by - 1, cobble, placed, snapshot);
-                for (int y = 0; y <= 4; y++) {
-                    snapshot.setBlock(level, new BlockPos(bx + x, by + y, bz + z), Blocks.AIR.defaultBlockState(), 3);
-                }
-                BlockPos fl = new BlockPos(bx + x, by, bz + z);
-                snapshot.setBlock(level, fl, cobble, 3);
-                placed.add(fl);
-                if (Math.abs(x) == 4 || Math.abs(z) == 4) {
-                    BlockPos p = new BlockPos(bx + x, by + 1, bz + z);
-                    snapshot.setBlock(level, p, snow, 3);
-                    placed.add(p);
-                }
-            }
-        }
-
-        BlockPos mPos = new BlockPos(bx, by + 1, bz);
-        BlockPos a1 = new BlockPos(bx - 2, by + 1, bz);
-        BlockPos a2 = new BlockPos(bx + 2, by + 1, bz);
-        snapshot.setBlock(level, mPos, mortar, 3);
-        snapshot.setBlock(level, a1, ammo, 3);
-        snapshot.setBlock(level, a2, ammo, 3);
-        placed.add(mPos); placed.add(a1); placed.add(a2);
-        targets.add(mPos); targets.add(a1); targets.add(a2);
 
         return new GenericStructureResult(placed, targets);
     }

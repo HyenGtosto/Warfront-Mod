@@ -164,12 +164,11 @@ public final class MountainMissionStructures {
     }
 
     /**
-     * Populates the Summit Observation Post interior chest with Optical Rangefinder Lens
-     * alongside thematic mapping and archery supplies.
+     * Populates the Summit Observation Post interior chest with
+     * thematic mapping and archery supplies.
      */
     public static void populateLookoutPostChest(ChestBlockEntity chest, RandomSource random) {
         chest.clearContent();
-        chest.setItem(13, new ItemStack(WarfrontBlocks.OPTICAL_RANGEFINDER_LENS.get(), 1));
         chest.setItem(11, new ItemStack(Items.SPYGLASS, 1));
         chest.setItem(15, new ItemStack(Items.COMPASS, 1));
         chest.setItem(4, new ItemStack(Items.MAP, 1 + random.nextInt(3)));

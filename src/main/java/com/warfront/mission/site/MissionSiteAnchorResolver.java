@@ -111,6 +111,15 @@ public final class MissionSiteAnchorResolver {
      *         or {@code Integer.MIN_VALUE} if unloaded, liquid/fluid, powder snow, or surface ice.
      */
     public static int findBareTerrainSurfaceY(ServerLevel level, int x, int z) {
+        return findBareTerrainSurfaceY(level, x, z, false);
+    }
+
+    /**
+     * Variant of {@link #findBareTerrainSurfaceY(ServerLevel, int, int)} that optionally scans
+     * through solid ice pillars ({@code ICE}, {@code FROSTED_ICE}, {@code PACKED_ICE}, {@code BLUE_ICE})
+     * to find dry solid ground underneath while still rejecting liquids and powder snow.
+     */
+    public static int findBareTerrainSurfaceY(ServerLevel level, int x, int z, boolean ignoreIceBlocks) {
         if (!level.hasChunk(x >> 4, z >> 4)) {
             return Integer.MIN_VALUE;
         }
@@ -123,10 +132,19 @@ public final class MissionSiteAnchorResolver {
             BlockState state = level.getBlockState(mpos);
             if (!level.getFluidState(mpos).isEmpty()
                     || state.liquid()
-                    || state.is(Blocks.POWDER_SNOW)
-                    || state.is(Blocks.ICE)
-                    || state.is(Blocks.FROSTED_ICE)) {
+                    || state.is(Blocks.POWDER_SNOW)) {
                 return Integer.MIN_VALUE;
+            }
+            if (state.is(Blocks.ICE)
+                    || state.is(Blocks.FROSTED_ICE)
+                    || state.is(Blocks.PACKED_ICE)
+                    || state.is(Blocks.BLUE_ICE)) {
+                if (ignoreIceBlocks) {
+                    continue;
+                }
+                if (state.is(Blocks.ICE) || state.is(Blocks.FROSTED_ICE)) {
+                    return Integer.MIN_VALUE;
+                }
             }
             if (isIgnorableSurfaceFeature(state)) {
                 continue;
@@ -168,7 +186,7 @@ public final class MissionSiteAnchorResolver {
             long missionSeed,
             int footprintWidth, int footprintLength
     ) {
-        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false, Set.of());
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false, Set.of(), false);
     }
 
     public static BlockPos resolveDryLandAnchor(
@@ -179,7 +197,22 @@ public final class MissionSiteAnchorResolver {
             int footprintWidth, int footprintLength,
             Set<TerrainType> preferredTerrains
     ) {
-        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false, preferredTerrains);
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false, preferredTerrains, false);
+    }
+
+    /**
+     * Resolves a deterministic flat dry-land anchor ignoring solid ice structures (such as Ice Spikes pillars)
+     * while still rejecting frozen water and powder snow.
+     */
+    public static BlockPos resolveDryLandAnchorIgnoringIce(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int footprintWidth, int footprintLength,
+            Set<TerrainType> preferredTerrains
+    ) {
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, false, preferredTerrains, true);
     }
 
     /**
@@ -193,7 +226,7 @@ public final class MissionSiteAnchorResolver {
             long missionSeed,
             int footprintWidth, int footprintLength
     ) {
-        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true, Set.of());
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true, Set.of(), false);
     }
 
     public static BlockPos resolveHighElevationDryLandAnchor(
@@ -204,7 +237,7 @@ public final class MissionSiteAnchorResolver {
             int footprintWidth, int footprintLength,
             Set<TerrainType> preferredTerrains
     ) {
-        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true, preferredTerrains);
+        return resolveAnchorInternal(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, true, preferredTerrains, false);
     }
 
     public static List<BlockPos> resolveMultipleDryLandAnchors(
@@ -254,7 +287,7 @@ public final class MissionSiteAnchorResolver {
                 if (isCollidingWithBase(level, regionX, regionZ, worldX, worldZ, halfW, halfL)) {
                     continue;
                 }
-                FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL);
+                FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL, false);
                 if (!eval.valid()) {
                     continue;
                 }
@@ -349,7 +382,8 @@ public final class MissionSiteAnchorResolver {
             long missionSeed,
             int footprintWidth, int footprintLength,
             boolean preferHighElevation,
-            Set<TerrainType> preferredTerrains
+            Set<TerrainType> preferredTerrains,
+            boolean ignoreIceBlocks
     ) {
         int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE;
         int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE;
@@ -389,7 +423,7 @@ public final class MissionSiteAnchorResolver {
                     continue;
                 }
 
-                FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL);
+                FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL, ignoreIceBlocks);
                 if (!eval.valid()) {
                     continue;
                 }
@@ -434,7 +468,7 @@ public final class MissionSiteAnchorResolver {
         // 2. Safe fallback: Subregion center / deterministic spiral on bare solid ground
         int fallbackX = subMinX + 32;
         int fallbackZ = subMinZ + 32;
-        int fallbackY = findBareTerrainSurfaceY(level, fallbackX, fallbackZ);
+        int fallbackY = findBareTerrainSurfaceY(level, fallbackX, fallbackZ, ignoreIceBlocks);
         if (fallbackY == Integer.MIN_VALUE) {
             outerSpiral:
             for (int r = 4; r <= 24; r += 4) {
@@ -443,7 +477,7 @@ public final class MissionSiteAnchorResolver {
                         if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
                         int cx = fallbackX + dx;
                         int cz = fallbackZ + dz;
-                        int cy = findBareTerrainSurfaceY(level, cx, cz);
+                        int cy = findBareTerrainSurfaceY(level, cx, cz, ignoreIceBlocks);
                         if (cy != Integer.MIN_VALUE) {
                             fallbackX = cx;
                             fallbackZ = cz;
@@ -677,16 +711,20 @@ public final class MissionSiteAnchorResolver {
             xs[i] = minX + ((maxX - minX) * i) / 4;
             zs[i] = minZ + ((maxZ - minZ) * i) / 4;
         }
-        return sample5x5Footprint(level, xs, zs);
+        return sample5x5Footprint(level, xs, zs, false);
     }
 
     private static FootprintEvaluation evaluateFootprint(ServerLevel level, int cx, int cz, int hw, int hl) {
-        int[] xs = new int[] { cx - hw, cx - hw / 2, cx, cx + hw / 2, cx + hw };
-        int[] zs = new int[] { cz - hl, cz - hl / 2, cz, cz + hl / 2, cz + hl };
-        return sample5x5Footprint(level, xs, zs);
+        return evaluateFootprint(level, cx, cz, hw, hl, false);
     }
 
-    private static FootprintEvaluation sample5x5Footprint(ServerLevel level, int[] xs, int[] zs) {
+    private static FootprintEvaluation evaluateFootprint(ServerLevel level, int cx, int cz, int hw, int hl, boolean ignoreIceBlocks) {
+        int[] xs = new int[] { cx - hw, cx - hw / 2, cx, cx + hw / 2, cx + hw };
+        int[] zs = new int[] { cz - hl, cz - hl / 2, cz, cz + hl / 2, cz + hl };
+        return sample5x5Footprint(level, xs, zs, ignoreIceBlocks);
+    }
+
+    private static FootprintEvaluation sample5x5Footprint(ServerLevel level, int[] xs, int[] zs, boolean ignoreIceBlocks) {
         int[][] grid = new int[5][5];
         int[] flat = new int[25];
         int idx = 0;
@@ -695,7 +733,7 @@ public final class MissionSiteAnchorResolver {
 
         for (int ix = 0; ix < 5; ix++) {
             for (int iz = 0; iz < 5; iz++) {
-                int y = findBareTerrainSurfaceY(level, xs[ix], zs[iz]);
+                int y = findBareTerrainSurfaceY(level, xs[ix], zs[iz], ignoreIceBlocks);
                 if (y == Integer.MIN_VALUE) {
                     return new FootprintEvaluation(false, 0, 0, 0, 0);
                 }

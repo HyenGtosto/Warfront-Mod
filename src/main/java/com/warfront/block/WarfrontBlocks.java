@@ -2,30 +2,33 @@ package com.warfront.block;
 
 import com.warfront.Warfront;
 import com.warfront.item.MapTerminalItem;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class WarfrontBlocks {
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Warfront.MOD_ID);
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(Warfront.MOD_ID);
+    public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
+            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Warfront.MOD_ID);
 
     public static final DeferredBlock<Block> CLAIM_CORE = BLOCKS.registerSimpleBlock("claim_core",
             BlockBehaviour.Properties.ofFullCopy(Blocks.DIRT));
@@ -34,14 +37,6 @@ public final class WarfrontBlocks {
     public static final DeferredBlock<Block> COMMAND_TERMINAL = BLOCKS.register("command_terminal",
             () -> new CommandTerminalBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.DIRT)));
     public static final DeferredItem<BlockItem> COMMAND_TERMINAL_ITEM = ITEMS.registerSimpleBlockItem("command_terminal", COMMAND_TERMINAL);
-
-    public static final DeferredBlock<Block> MISSION_TARGET_CORE = BLOCKS.registerSimpleBlock("mission_target_core",
-            BlockBehaviour.Properties.of()
-                    .mapColor(net.minecraft.world.level.material.MapColor.COLOR_RED)
-                    .strength(50.0F, 0.5F)
-                    .sound(net.minecraft.world.level.block.SoundType.METAL)
-                    .requiresCorrectToolForDrops());
-    public static final DeferredItem<BlockItem> MISSION_TARGET_CORE_ITEM = ITEMS.registerSimpleBlockItem("mission_target_core", MISSION_TARGET_CORE);
 
     public static final DeferredItem<Item> MAP_TERMINAL = ITEMS.register("map_terminal",
             () -> new MapTerminalItem(new Item.Properties().stacksTo(1)));
@@ -99,20 +94,10 @@ public final class WarfrontBlocks {
                     .requiresCorrectToolForDrops());
     public static final DeferredItem<BlockItem> HEAVY_PIVOT_BEARING_ITEM = ITEMS.registerSimpleBlockItem("heavy_pivot_bearing", HEAVY_PIVOT_BEARING);
 
-    public static final DeferredItem<Item> REINFORCED_REDOUBT_PLATE = ITEMS.register("reinforced_redoubt_plate",
-            () -> new Item(new Item.Properties()));
     public static final DeferredItem<Item> ACOUSTIC_WAR_HORN_RELAY = ITEMS.register("acoustic_war_horn_relay",
-            () -> new Item(new Item.Properties()));
-    public static final DeferredItem<Item> COMMANDER_BATTLE_STANDARD = ITEMS.register("commander_battle_standard",
-            () -> new Item(new Item.Properties()));
-    public static final DeferredItem<Item> SCRAP_METAL_DEBRIS = ITEMS.register("scrap_metal_debris",
             () -> new Item(new Item.Properties()));
 
     // --- Biome Tactical Salvage & Specialized Components ---
-    public static final DeferredItem<Item> OPTICAL_RANGEFINDER_LENS = ITEMS.register("optical_rangefinder_lens",
-            () -> new Item(new Item.Properties()));
-    public static final DeferredItem<Item> CURED_SIEGE_TIMBER = ITEMS.register("cured_siege_timber",
-            () -> new Item(new Item.Properties().stacksTo(64)));
     public static final DeferredItem<Item> GIANT_BOLT_BUNDLE = ITEMS.register("giant_bolt_bundle",
             () -> new Item(new Item.Properties().stacksTo(16)) {
                 @Override
@@ -130,15 +115,6 @@ public final class WarfrontBlocks {
                     return InteractionResultHolder.sidedSuccess(held, level.isClientSide());
                 }
             });
-    public static final DeferredItem<Item> ALCHEMICAL_SULFUR_SLAG = ITEMS.register("alchemical_sulfur_slag",
-            () -> new Item(new Item.Properties().stacksTo(64)) {
-                @Override
-                public int getBurnTime(ItemStack itemStack, @org.jetbrains.annotations.Nullable RecipeType<?> recipeType) {
-                    return 6400; // 4x Coal burn duration (320 seconds)
-                }
-            });
-    public static final DeferredItem<Item> FROST_TEMPERED_HEATSINK = ITEMS.register("frost_tempered_heatsink",
-            () -> new Item(new Item.Properties()));
     public static final DeferredItem<Item> CRYO_ARTILLERY_SHELL = ITEMS.register("cryo_artillery_shell",
             () -> new Item(new Item.Properties().stacksTo(16)));
     public static final DeferredItem<Item> PILLAGER_JAVELIN = ITEMS.register("pillager_javelin",
@@ -159,27 +135,11 @@ public final class WarfrontBlocks {
                     new Item.Properties().stacksTo(16)));
 
     // --- Sabotage Combat Targets (Volatile, Destroyed mid-combat) ---
-    public static final DeferredBlock<Block> AMMUNITION_CRATE_TARGET = BLOCKS.register("ammunition_crate_target",
-            () -> new SabotageTargetBlock(SabotageTargetBlock.SabotageType.AMMUNITION_CRATE));
-    public static final DeferredItem<BlockItem> AMMUNITION_CRATE_TARGET_ITEM = ITEMS.registerSimpleBlockItem("ammunition_crate_target", AMMUNITION_CRATE_TARGET);
-
-    public static final DeferredBlock<Block> DEFENSE_SHIELD_RELAY = BLOCKS.register("defense_shield_relay",
-            () -> new SabotageTargetBlock(SabotageTargetBlock.SabotageType.SHIELD_RELAY));
-    public static final DeferredItem<BlockItem> DEFENSE_SHIELD_RELAY_ITEM = ITEMS.registerSimpleBlockItem("defense_shield_relay", DEFENSE_SHIELD_RELAY);
-
     public static final DeferredBlock<Block> SIGNAL_FUSE_RELAY = BLOCKS.register("signal_fuse_relay",
             () -> new SabotageTargetBlock(SabotageTargetBlock.SabotageType.SIGNAL_FUSE));
     public static final DeferredItem<BlockItem> SIGNAL_FUSE_RELAY_ITEM = ITEMS.registerSimpleBlockItem("signal_fuse_relay", SIGNAL_FUSE_RELAY);
 
     // --- Salvage Machinery Blocks (Armored during combat, disarmed on victory) ---
-    public static final DeferredBlock<Block> HEAVY_MACHINERY_VAULT = BLOCKS.register("heavy_machinery_vault",
-            () -> new SalvageMachineryBlock(SalvageMachineryBlock.SalvageType.HEAVY_VAULT));
-    public static final DeferredItem<BlockItem> HEAVY_MACHINERY_VAULT_ITEM = ITEMS.registerSimpleBlockItem("heavy_machinery_vault", HEAVY_MACHINERY_VAULT);
-
-    public static final DeferredBlock<Block> MORTAR_CANNON_MOUNT = BLOCKS.register("mortar_cannon_mount",
-            () -> new SalvageMachineryBlock(SalvageMachineryBlock.SalvageType.MORTAR_MOUNT));
-    public static final DeferredItem<BlockItem> MORTAR_CANNON_MOUNT_ITEM = ITEMS.registerSimpleBlockItem("mortar_cannon_mount", MORTAR_CANNON_MOUNT);
-
     public static final DeferredBlock<Block> COMMANDER_WAR_DESK = BLOCKS.register("commander_war_desk",
             () -> new SalvageMachineryBlock(SalvageMachineryBlock.SalvageType.WAR_DESK));
     public static final DeferredItem<BlockItem> COMMANDER_WAR_DESK_ITEM = ITEMS.registerSimpleBlockItem("commander_war_desk", COMMANDER_WAR_DESK);
@@ -216,75 +176,60 @@ public final class WarfrontBlocks {
     public static final DeferredItem<Item> SMOKE_ARTILLERY_SHELL = ITEMS.register("smoke_artillery_shell",
             () -> new Item(new Item.Properties().stacksTo(16)));
 
-    private WarfrontBlocks() {
-    }
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> WARFRONT_TAB = CREATIVE_MODE_TABS.register("warfront",
+            () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.warfront"))
+                    .icon(() -> new ItemStack(MAP_TERMINAL.get()))
+                    .displayItems((params, output) -> {
+                        // Core & Command Tools
+                        output.accept(CLAIM_CORE_ITEM);
+                        output.accept(COMMAND_TERMINAL_ITEM);
+                        output.accept(MAP_TERMINAL);
+                        output.accept(TESTING_MAP_TERMINAL);
 
-    public static void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
-            event.accept(CLAIM_CORE_ITEM);
-            event.accept(COMMAND_TERMINAL_ITEM);
-            event.accept(MISSION_TARGET_CORE_ITEM);
-            // Sabotage & Salvage Blocks
-            event.accept(SALVAGED_MORTAR_CORE_ITEM);
-            event.accept(HEAVY_PIVOT_BEARING_ITEM);
-            event.accept(AMMUNITION_CRATE_TARGET_ITEM);
-            event.accept(DEFENSE_SHIELD_RELAY_ITEM);
-            event.accept(SIGNAL_FUSE_RELAY_ITEM);
-            event.accept(HEAVY_MACHINERY_VAULT_ITEM);
-            event.accept(MORTAR_CANNON_MOUNT_ITEM);
-            event.accept(MORTAR_ITEM);
-            event.accept(PILLAGER_BALLISTA_ITEM);
-            event.accept(AMMO_RACK_ITEM);
-            event.accept(FRIENDLY_MORTAR_ITEM);
-            event.accept(FRIENDLY_BALLISTA_ITEM);
-            event.accept(BALLISTA_BOLT_ITEM);
-            event.accept(HE_ARTILLERY_SHELL);
-            event.accept(INCENDIARY_ARTILLERY_SHELL);
-            event.accept(AIRBURST_ARTILLERY_SHELL);
-            event.accept(SMOKE_ARTILLERY_SHELL);
-            event.accept(COMMANDER_WAR_DESK_ITEM);
-            event.accept(ACOUSTIC_HORN_BELL_ITEM);
-        } else if (event.getTabKey() == CreativeModeTabs.COMBAT) {
-            event.accept(FRIENDLY_MORTAR_ITEM);
-            event.accept(FRIENDLY_BALLISTA_ITEM);
-            event.accept(BALLISTA_BOLT_ITEM);
-            event.accept(GIANT_BOLT_BUNDLE);
-            event.accept(HE_ARTILLERY_SHELL);
-            event.accept(INCENDIARY_ARTILLERY_SHELL);
-            event.accept(AIRBURST_ARTILLERY_SHELL);
-            event.accept(SMOKE_ARTILLERY_SHELL);
-            event.accept(CRYO_ARTILLERY_SHELL);
-            event.accept(PILLAGER_JAVELIN);
-            event.accept(COMBAT_STIM);
-            event.accept(ACROBATICS_STIM);
-            event.accept(HEALING_STIM);
-        } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-            event.accept(MAP_TERMINAL);
-            event.accept(TESTING_MAP_TERMINAL);
-        } else if (event.getTabKey() == CreativeModeTabs.INGREDIENTS) {
-            event.accept(SALVAGED_MORTAR_CORE_ITEM);
-            event.accept(HEAVY_PIVOT_BEARING_ITEM);
-            event.accept(REINFORCED_REDOUBT_PLATE);
-            event.accept(ACOUSTIC_WAR_HORN_RELAY);
-            event.accept(COMMANDER_BATTLE_STANDARD);
-            event.accept(SCRAP_METAL_DEBRIS);
-            event.accept(OPTICAL_RANGEFINDER_LENS);
-            event.accept(CURED_SIEGE_TIMBER);
-            event.accept(GIANT_BOLT_BUNDLE);
-            event.accept(ALCHEMICAL_SULFUR_SLAG);
-            event.accept(FROST_TEMPERED_HEATSINK);
-        } else if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
-            event.accept(PILLAGER_ELITE_SPAWN_EGG);
-            event.accept(PILLAGER_WARRIOR_SPAWN_EGG);
-            event.accept(PILLAGER_SCOUT_SPAWN_EGG);
-            event.accept(PILLAGER_RIFLEMAN_SPAWN_EGG);
-            event.accept(PILLAGER_MARKSMAN_SPAWN_EGG);
-            event.accept(PILLAGER_COMMANDER_SPAWN_EGG);
-            event.accept(PILLAGER_ALCHEMIST_SPAWN_EGG);
-            event.accept(PILLAGER_CANNONEER_SPAWN_EGG);
-            event.accept(PILLAGER_RAPIDBOW_SPAWN_EGG);
-            event.accept(PILLAGER_IRONCLAD_SPAWN_EGG);
-            event.accept(PILLAGER_LEGIONNAIRE_SPAWN_EGG);
-        }
+                        // Friendly Emplacements, Weapons & Ammunition
+                        output.accept(FRIENDLY_MORTAR_ITEM);
+                        output.accept(FRIENDLY_BALLISTA_ITEM);
+                        output.accept(MORTAR_ITEM);
+                        output.accept(PILLAGER_BALLISTA_ITEM);
+                        output.accept(AMMO_RACK_ITEM);
+                        output.accept(BALLISTA_BOLT_ITEM);
+                        output.accept(GIANT_BOLT_BUNDLE);
+                        output.accept(HE_ARTILLERY_SHELL);
+                        output.accept(INCENDIARY_ARTILLERY_SHELL);
+                        output.accept(AIRBURST_ARTILLERY_SHELL);
+                        output.accept(SMOKE_ARTILLERY_SHELL);
+                        output.accept(CRYO_ARTILLERY_SHELL);
+                        output.accept(PILLAGER_JAVELIN);
+
+                        // Mission & Salvage Blocks / Items
+                        output.accept(SIGNAL_FUSE_RELAY_ITEM);
+                        output.accept(ACOUSTIC_HORN_BELL_ITEM);
+                        output.accept(ACOUSTIC_WAR_HORN_RELAY);
+                        output.accept(COMMANDER_WAR_DESK_ITEM);
+                        output.accept(SALVAGED_MORTAR_CORE_ITEM);
+                        output.accept(HEAVY_PIVOT_BEARING_ITEM);
+
+                        // Bio-Stims
+                        output.accept(COMBAT_STIM);
+                        output.accept(ACROBATICS_STIM);
+                        output.accept(HEALING_STIM);
+
+                        // Spawn Eggs
+                        output.accept(PILLAGER_ELITE_SPAWN_EGG);
+                        output.accept(PILLAGER_WARRIOR_SPAWN_EGG);
+                        output.accept(PILLAGER_SCOUT_SPAWN_EGG);
+                        output.accept(PILLAGER_RIFLEMAN_SPAWN_EGG);
+                        output.accept(PILLAGER_MARKSMAN_SPAWN_EGG);
+                        output.accept(PILLAGER_COMMANDER_SPAWN_EGG);
+                        output.accept(PILLAGER_ALCHEMIST_SPAWN_EGG);
+                        output.accept(PILLAGER_CANNONEER_SPAWN_EGG);
+                        output.accept(PILLAGER_RAPIDBOW_SPAWN_EGG);
+                        output.accept(PILLAGER_IRONCLAD_SPAWN_EGG);
+                        output.accept(PILLAGER_LEGIONNAIRE_SPAWN_EGG);
+                    })
+                    .build());
+
+    private WarfrontBlocks() {
     }
 }

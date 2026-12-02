@@ -1,6 +1,5 @@
 package com.warfront.client.renderer;
 
-import com.warfront.block.WarfrontBlocks;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
@@ -15,7 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -137,14 +135,7 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
 
     private static boolean isPlayerScopingOrUsingRangefinder(Minecraft mc) {
         LocalPlayer player = mc.player;
-        if (player == null) {
-            return false;
-        }
-        if (player.isScoping()) {
-            return true;
-        }
-        Item rangefinder = WarfrontBlocks.OPTICAL_RANGEFINDER_LENS.get();
-        return player.getMainHandItem().is(rangefinder) || player.getOffhandItem().is(rangefinder);
+        return player != null && player.isScoping();
     }
 
     private static double closestEntityDistanceSq(Entity entity, double camX, double camY, double camZ) {

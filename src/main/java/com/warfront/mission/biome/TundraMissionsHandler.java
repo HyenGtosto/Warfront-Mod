@@ -17,10 +17,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * Objective handler for Glacial Arctic (Tundra) biome missions:
- * - TUNDRA_SUPPLY_CACHE (Easy)
+ * Objective handler for Glacial Arctic (Tundra) remaining placeholder missions:
  * - TUNDRA_FROZEN_WATCHPOST (Easy)
- * - TUNDRA_MORTAR_PIT (Hard)
  * - TUNDRA_GARRISON_REDOUBT (Hard)
  */
 public final class TundraMissionsHandler extends AbstractStructureMissionHandler {
@@ -45,19 +43,10 @@ public final class TundraMissionsHandler extends AbstractStructureMissionHandler
     ) {
         MissionTemplatePlacer.GenericStructureResult result;
         MissionType type = progress.missionType();
-        if (type == MissionType.TUNDRA_SUPPLY_CACHE) {
-            result = BiomePlaceholderStructures.buildTundraSupplyCache(level, anchor, snapshot);
-            spawnSquad(level, regionX, regionZ, subX, subZ, progress, anchor, 2, 4, 0, 0, 0);
-            progress.setTargetProgress(result.targetPositions().size());
-        } else if (type == MissionType.TUNDRA_FROZEN_WATCHPOST) {
+        if (type == MissionType.TUNDRA_FROZEN_WATCHPOST) {
             result = BiomePlaceholderStructures.buildTundraFrozenWatchpost(level, anchor, snapshot);
             spawnSquad(level, regionX, regionZ, subX, subZ, progress, anchor, 3, 3, 0, 0, 0);
             progress.setTargetProgress(1);
-        } else if (type == MissionType.TUNDRA_MORTAR_PIT) {
-            result = BiomePlaceholderStructures.buildTundraMortarPit(level, anchor, snapshot);
-            spawnSquad(level, regionX, regionZ, subX, subZ, progress, anchor, 3, 0, 1, 0, 1);
-            spawnObjectiveMob(level, ModEntities.PILLAGER_CANNONEER.get().create(level), regionX, regionZ, subX, subZ, progress, anchor.above());
-            progress.setTargetProgress(result.targetPositions().size());
         } else { // TUNDRA_GARRISON_REDOUBT
             result = BiomePlaceholderStructures.buildTundraGarrisonRedoubt(level, anchor, snapshot);
             spawnSquad(level, regionX, regionZ, subX, subZ, progress, anchor, 4, 0, 1, 1, 2);
@@ -82,20 +71,12 @@ public final class TundraMissionsHandler extends AbstractStructureMissionHandler
         double y = anchor.getY() + 1.2D;
         double z = anchor.getZ() + 0.5D;
 
-        if (type == MissionType.TUNDRA_SUPPLY_CACHE) {
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.FROST_TEMPERED_HEATSINK.get())));
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.IRON_INGOT, 6)));
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.EMERALD, 4)));
-        } else if (type == MissionType.TUNDRA_FROZEN_WATCHPOST) {
+        if (type == MissionType.TUNDRA_FROZEN_WATCHPOST) {
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.CRYO_ARTILLERY_SHELL.get(), 2)));
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.CROSSBOW)));
             level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.ARROW, 16)));
-        } else if (type == MissionType.TUNDRA_MORTAR_PIT) {
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.SALVAGED_MORTAR_CORE.get())));
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.CRYO_ARTILLERY_SHELL.get(), 4)));
         } else if (type == MissionType.TUNDRA_GARRISON_REDOUBT) {
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.COMMANDER_BATTLE_STANDARD.get())));
-            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(WarfrontBlocks.FROST_TEMPERED_HEATSINK.get())));
+            level.addFreshEntity(new ItemEntity(level, x, y, z, new ItemStack(Items.EMERALD, 4)));
         }
     }
 }

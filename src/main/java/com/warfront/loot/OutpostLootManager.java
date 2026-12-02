@@ -1,6 +1,5 @@
 package com.warfront.loot;
 
-import com.warfront.block.WarfrontBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -244,9 +243,6 @@ public final class OutpostLootManager {
 
         // Iron Ingots: 3..6
         items.add(new ItemStack(Items.IRON_INGOT, 3 + random.nextInt(4)));
-
-        // Scrap Metal Debris: 2..4
-        items.add(new ItemStack(WarfrontBlocks.SCRAP_METAL_DEBRIS.get(), 2 + random.nextInt(3)));
 
         // Enchanted Book (1 book with modest enchantment)
         ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);

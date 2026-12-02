@@ -42,6 +42,9 @@ repo/
 !**/src/**/repo/
 .models/
 .docs/
+docs/
+.concept/
+concept/
 .scratch/
 .tools/
 tools/

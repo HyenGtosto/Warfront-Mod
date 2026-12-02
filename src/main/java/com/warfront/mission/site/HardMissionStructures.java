@@ -47,8 +47,6 @@ public final class HardMissionStructures {
         BlockState cobbledDeepslate = Blocks.COBBLED_DEEPSLATE.defaultBlockState();
         BlockState slab = Blocks.POLISHED_DEEPSLATE_SLAB.defaultBlockState();
         BlockState ironBars = Blocks.IRON_BARS.defaultBlockState();
-        BlockState relayBlock = WarfrontBlocks.DEFENSE_SHIELD_RELAY.get().defaultBlockState();
-        BlockState vaultBlock = WarfrontBlocks.HEAVY_MACHINERY_VAULT.get().defaultBlockState();
 
         int baseY = anchor.getY();
         int minX = anchor.getX() - 9;
@@ -130,26 +128,12 @@ public final class HardMissionStructures {
             }
         }
 
-        // 4. Central Vault & Objectives
-        BlockPos vaultPos = new BlockPos(anchor.getX(), baseY + 1, anchor.getZ());
-        snapshot.setBlock(level, vaultPos, vaultBlock, 3);
-        placedBlocks.add(vaultPos.immutable());
+        // 4. Central Lighting
+        BlockPos lanternPos = new BlockPos(anchor.getX(), baseY + 2, anchor.getZ());
+        snapshot.setBlock(level, lanternPos, Blocks.LANTERN.defaultBlockState(), 3);
+        placedBlocks.add(lanternPos.immutable());
 
-        BlockPos relay1 = new BlockPos(anchor.getX() - 4, baseY + 1, anchor.getZ());
-        snapshot.setBlock(level, relay1, relayBlock, 3);
-        placedBlocks.add(relay1.immutable());
-        shieldRelays.add(relay1);
-
-        BlockPos relay2 = new BlockPos(anchor.getX() + 4, baseY + 1, anchor.getZ());
-        snapshot.setBlock(level, relay2, relayBlock, 3);
-        placedBlocks.add(relay2.immutable());
-        shieldRelays.add(relay2);
-
-        snapshot.setBlock(level, vaultPos.above(), Blocks.LANTERN.defaultBlockState(), 3);
-        snapshot.setBlock(level, relay1.above(), Blocks.REDSTONE_TORCH.defaultBlockState(), 3);
-        snapshot.setBlock(level, relay2.above(), Blocks.REDSTONE_TORCH.defaultBlockState(), 3);
-
-        return new StrongpointResult(placedBlocks, shieldRelays, vaultPos);
+        return new StrongpointResult(placedBlocks, shieldRelays, null);
     }
 
     private static final ResourceLocation COMMANDER_CAMP_TEMPLATE =

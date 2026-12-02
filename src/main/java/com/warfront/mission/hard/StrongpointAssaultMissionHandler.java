@@ -1,8 +1,6 @@
 package com.warfront.mission.hard;
 
 import com.warfront.ai.goal.MissionPostGuardGoal;
-import com.warfront.block.SabotageTargetBlock;
-import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
@@ -15,12 +13,9 @@ import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
 import com.warfront.spawn.MissionEntityTracker;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
@@ -88,11 +83,6 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             if (existingData == null && anchor != null) {
                 MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
                 HardMissionStructures.StrongpointResult result = HardMissionStructures.buildStrongpointPillbox(level, anchor, snapshot);
-
-                SalvageMachineryBlock.rearm(level, result.vaultPos());
-                for (BlockPos relay : result.shieldRelayPositions()) {
-                    SalvageMachineryBlock.rearm(level, relay);
-                }
 
                 progress.trackedBlockPositions().clear();
                 progress.trackedBlockPositions().addAll(result.structureBlocks());
@@ -273,29 +263,6 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
 
         StrongpointMissionData data = siteDataMap.get(progress.missionInstanceId());
 
-        // Check if broken block was a Sabotage Shield Relay
-        if (data != null && data.shieldRelays.remove(pos)) {
-            level.playSound(null, pos, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, 0.8F, 1.8F);
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 20, 0.4D, 0.4D, 0.4D, 0.1D);
-
-            int remainingRelays = data.shieldRelays.size();
-            int relaysDestroyed = data.initialRelayCount - remainingRelays;
-
-            if (player != null) {
-                player.displayClientMessage(
-                        Component.translatable("chat.warfront.mission.shield_relay_sabotaged", relaysDestroyed, data.initialRelayCount),
-                        true
-                );
-            }
-
-            // Both shield relays destroyed -> Complete victory via sabotage path!
-            if (remainingRelays <= 0) {
-                triggerVictory(level, regionX, regionZ, subX, subZ, progress, data, player,
-                        Component.translatable("chat.warfront.mission.strongpoint_banner_relays"));
-                return true;
-            }
-        }
-
         // Track demolition progress of structure blocks
         if (progress.trackedBlockPositions().remove(pos)) {
             progress.incrementProgress();
@@ -327,12 +294,8 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             ServerPlayer player,
             Component victoryBanner
     ) {
-        if (data != null && data.vaultPos != null) {
-            SalvageMachineryBlock.disarm(level, data.vaultPos);
-        }
-
         if (player != null) {
-            player.sendSystemMessage(Component.translatable("chat.warfront.mission.machinery_vault_disarmed", victoryBanner));
+            player.sendSystemMessage(victoryBanner);
         }
 
         ActiveCampaignMissionManager.completeMission(level, regionX, regionZ, subX, subZ, progress);
@@ -345,11 +308,7 @@ public final class StrongpointAssaultMissionHandler implements MissionObjectiveH
             int subX, int subZ,
             ActiveSubRegionProgress progress
     ) {
-        StrongpointMissionData data = siteDataMap.remove(progress.missionInstanceId());
-        if (data != null && data.vaultPos != null) {
-            // Disarm vault block upon cleanup/completion so players can mine it post-victory
-            SalvageMachineryBlock.disarm(level, data.vaultPos);
-        }
+        siteDataMap.remove(progress.missionInstanceId());
 
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
     }

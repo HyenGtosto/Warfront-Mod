@@ -1,7 +1,6 @@
 package com.warfront.mission.site;
 
 import com.warfront.Warfront;
-import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.block.WarfrontBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -163,7 +162,6 @@ public final class PlainsTrenchRedoubtBuilder {
             BlockPos anchor,
             TrenchGraphLayout layout,
             List<BlockPos> mortarPositions,
-            List<BlockPos> mortarMountPositions,
             List<BlockPos> rewardChestPositions,
             BlockPos commanderSpawn,
             BlockPos eliteSpawn,
@@ -1122,7 +1120,6 @@ public final class PlainsTrenchRedoubtBuilder {
     ) {
         Set<BlockPos> allPlaced = new LinkedHashSet<>();
         List<BlockPos> mortarPositions = new ArrayList<>();
-        List<BlockPos> mortarMountPositions = new ArrayList<>();
         List<BlockPos> rewardChestPositions = new ArrayList<>();
         List<BlockPos> cannoneerSpawns = new ArrayList<>();
         List<BoundingBox> cannoneerPitBoxes = new ArrayList<>();
@@ -1177,7 +1174,7 @@ public final class PlainsTrenchRedoubtBuilder {
                     level, bunkerOpt.get(), bunkerOrigin, bunkerRot, snapshot, true);
             if (bunkerBox != null) {
                 scanPlacedTemplateBlocks(level, bunkerBox, snapshot, allPlaced, rewardChestPositions,
-                        null, null, LOOT_TRENCH_REDOUBT_BUNKER, lootSeedBase);
+                        null, LOOT_TRENCH_REDOUBT_BUNKER, lootSeedBase);
                 // Ground bunker floor & wall base down cleanly into slopes
                 for (int x = bunkerBox.minX(); x <= bunkerBox.maxX(); x++) {
                     for (int z = bunkerBox.minZ(); z <= bunkerBox.maxZ(); z++) {
@@ -1215,7 +1212,7 @@ public final class PlainsTrenchRedoubtBuilder {
                         level, tmpl.get(), pitOrigin, pitRot, snapshot, true);
                 if (pitBox != null) {
                     scanPlacedTemplateBlocks(level, pitBox, snapshot, allPlaced, null,
-                            mortarPositions, mortarMountPositions, null, lootSeedBase);
+                            mortarPositions, null, lootSeedBase);
                     for (int x = pitBox.minX(); x <= pitBox.maxX(); x++) {
                         for (int z = pitBox.minZ(); z <= pitBox.maxZ(); z++) {
                             MissionTemplatePlacer.buildTowerFoundationColumn(
@@ -1337,7 +1334,6 @@ public final class PlainsTrenchRedoubtBuilder {
                 anchor,
                 layout,
                 mortarPositions,
-                mortarMountPositions,
                 rewardChestPositions,
                 commanderSpawn,
                 eliteSpawn,
@@ -1771,7 +1767,6 @@ public final class PlainsTrenchRedoubtBuilder {
             Set<BlockPos> allPlaced,
             List<BlockPos> rewardChestPositions,
             List<BlockPos> mortarPositions,
-            List<BlockPos> mortarMountPositions,
             ResourceKey<LootTable> chestLoot,
             long lootSeedBase
     ) {
@@ -1806,9 +1801,6 @@ public final class PlainsTrenchRedoubtBuilder {
                                 }
                             }
                         }
-                    } else if (mortarMountPositions != null && state.is(WarfrontBlocks.MORTAR_CANNON_MOUNT.get())) {
-                        SalvageMachineryBlock.rearm(level, imm);
-                        mortarMountPositions.add(imm);
                     }
                 }
             }

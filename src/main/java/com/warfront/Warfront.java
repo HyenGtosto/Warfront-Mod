@@ -18,9 +18,9 @@ public final class Warfront {
 
     public Warfront(IEventBus modEventBus, net.neoforged.fml.ModContainer modContainer) {
         modEventBus.addListener(WarfrontPayloads::register);
-        modEventBus.addListener(WarfrontBlocks::addToCreativeTab);
         WarfrontBlocks.BLOCKS.register(modEventBus);
         WarfrontBlocks.ITEMS.register(modEventBus);
+        WarfrontBlocks.CREATIVE_MODE_TABS.register(modEventBus);
         com.warfront.block.entity.WarfrontBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         com.warfront.menu.WarfrontMenus.MENUS.register(modEventBus);
         com.warfront.entity.ModEntities.register(modEventBus);

@@ -129,7 +129,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         EASY_DEFINITIONS.add(supplyConvoy);
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_supply_cache", MissionType.TUNDRA_SUPPLY_CACHE, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 2, 2, 0.02f, List.of("WARRIOR", "MARKSMAN"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.tundra_supply_cache.name", "mission.warfront.tundra_supply_cache.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_frozen_watchpost", MissionType.TUNDRA_FROZEN_WATCHPOST, ObjectiveType.DESTROY_STRUCTURE,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("MARKSMAN", "WARRIOR"),
@@ -247,9 +247,10 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 List.of("IRONCLAD", "CANNONEER", "RAPIDBOW", "WARRIOR"),
                 "mission.warfront.plains_ballista_line.name", "mission.warfront.plains_ballista_line.desc"));
 
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_mortar_pit", MissionType.TUNDRA_MORTAR_PIT, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.02f, List.of("CANNONEER", "IRONCLAD"),
-                "mission.warfront.tundra_mortar_pit.name", "mission.warfront.tundra_mortar_pit.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_heating_furnace", MissionType.TUNDRA_HEATING_FURNACE, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 12, 12, 0.02f,
+                List.of("COMMANDER", "IRONCLAD", "CANNONEER", "RAPIDBOW", "WARRIOR", "MARKSMAN"),
+                "mission.warfront.tundra_heating_furnace.name", "mission.warfront.tundra_heating_furnace.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_garrison_redoubt", MissionType.TUNDRA_GARRISON_REDOUBT, ObjectiveType.ELIMINATE_LEADER,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "ARMORED_ELITE"),
                 "mission.warfront.tundra_garrison_redoubt.name", "mission.warfront.tundra_garrison_redoubt.desc"));

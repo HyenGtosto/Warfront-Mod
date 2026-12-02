@@ -111,8 +111,8 @@ public enum MissionType {
     /** Circular Ballista Outpost: Three outward-facing Ballista bunkers in a 120-deg circle with enclosed courtyard. */
     PLAINS_BALLISTA_LINE(ObjectiveType.MULTI_OBJECTIVE),
 
-    /** Frostbite Mortar Pit: Arctic snow revetment mortar pit. */
-    TUNDRA_MORTAR_PIT(ObjectiveType.DESTROY_OBJECTIVES),
+    /** Arctic Heating Furnace: Walled compound housing a giant industrial furnace and fuel shed. */
+    TUNDRA_HEATING_FURNACE(ObjectiveType.MULTI_OBJECTIVE),
 
     /** Arctic Garrison Redoubt: Glacial log blockhouse and arctic commander. */
     TUNDRA_GARRISON_REDOUBT(ObjectiveType.ELIMINATE_LEADER),
@@ -238,7 +238,7 @@ public enum MissionType {
                  STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND,
                  ARID_BALLISTA_BATTERY, ARID_EXCAVATION_SITE,
                  PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE,
-                 TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT -> true;
+                 TUNDRA_HEATING_FURNACE, TUNDRA_GARRISON_REDOUBT -> true;
             default -> false;
         };
     }

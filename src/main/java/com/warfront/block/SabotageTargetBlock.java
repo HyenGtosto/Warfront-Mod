@@ -21,8 +21,6 @@ import net.minecraft.world.level.material.MapColor;
 public class SabotageTargetBlock extends Block {
 
     public enum SabotageType {
-        AMMUNITION_CRATE,
-        SHIELD_RELAY,
         SIGNAL_FUSE
     }
 
@@ -32,7 +30,7 @@ public class SabotageTargetBlock extends Block {
         super(BlockBehaviour.Properties.of()
                 .mapColor(MapColor.COLOR_RED)
                 .strength(2.0F, 0.5F)
-                .sound(sabotageType == SabotageType.AMMUNITION_CRATE ? SoundType.WOOD : SoundType.METAL)
+                .sound(SoundType.METAL)
                 .requiresCorrectToolForDrops());
         this.sabotageType = sabotageType;
     }
@@ -65,26 +63,13 @@ public class SabotageTargetBlock extends Block {
 
     @Override
     public java.util.List<net.minecraft.world.item.ItemStack> getDrops(BlockState state, net.minecraft.world.level.storage.loot.LootParams.Builder params) {
-        return java.util.List.of(new net.minecraft.world.item.ItemStack(WarfrontBlocks.SCRAP_METAL_DEBRIS.get()));
+        return java.util.List.of();
     }
 
     public void triggerSabotageEffects(ServerLevel level, BlockPos pos) {
-        switch (sabotageType) {
-            case AMMUNITION_CRATE -> {
-                // Secondary ammunition pop and fire smoke
-                level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.0F, 1.2F);
-                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 1, 0, 0, 0, 0);
-                level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 10, 0.3D, 0.3D, 0.3D, 0.05D);
-            }
-            case SHIELD_RELAY -> {
-                level.playSound(null, pos, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, 0.8F, 1.8F);
-                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 15, 0.4D, 0.4D, 0.4D, 0.1D);
-                level.sendParticles(ParticleTypes.POOF, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 8, 0.2D, 0.2D, 0.2D, 0.03D);
-            }
-            case SIGNAL_FUSE -> {
-                level.playSound(null, pos, SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 1.0F, 0.8F);
-                level.sendParticles(ParticleTypes.SMOKE, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 12, 0.3D, 0.3D, 0.3D, 0.04D);
-            }
+        if (sabotageType == SabotageType.SIGNAL_FUSE) {
+            level.playSound(null, pos, SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 1.0F, 0.8F);
+            level.sendParticles(ParticleTypes.SMOKE, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 12, 0.3D, 0.3D, 0.3D, 0.04D);
         }
     }
 }

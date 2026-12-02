@@ -16,7 +16,9 @@ import com.warfront.mission.biome.PlainsBallistaLineMissionHandler;
 import com.warfront.mission.biome.PlainsScoutPaddockMissionHandler;
 import com.warfront.mission.biome.PlainsTrenchRedoubtMissionHandler;
 import com.warfront.mission.biome.StiltRedoubtMissionHandler;
+import com.warfront.mission.biome.TundraHeatingFurnaceMissionHandler;
 import com.warfront.mission.biome.TundraMissionsHandler;
+import com.warfront.mission.biome.TundraSupplyCacheMissionHandler;
 import com.warfront.mission.biome.WetlandAlchemicalCompoundMissionHandler;
 import com.warfront.mission.biome.WetlandScoutAmbushMissionHandler;
 import com.warfront.mission.biome.WetlandSupplyCacheMissionHandler;
@@ -87,9 +89,9 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.PLAINS_TRENCH_REDOUBT, PlainsTrenchRedoubtMissionHandler.getInstance());
         HANDLERS.put(MissionType.PLAINS_BALLISTA_LINE, PlainsBallistaLineMissionHandler.getInstance());
 
-        HANDLERS.put(MissionType.TUNDRA_SUPPLY_CACHE, TundraMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.TUNDRA_SUPPLY_CACHE, TundraSupplyCacheMissionHandler.getInstance());
         HANDLERS.put(MissionType.TUNDRA_FROZEN_WATCHPOST, TundraMissionsHandler.getInstance());
-        HANDLERS.put(MissionType.TUNDRA_MORTAR_PIT, TundraMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.TUNDRA_HEATING_FURNACE, TundraHeatingFurnaceMissionHandler.getInstance());
         HANDLERS.put(MissionType.TUNDRA_GARRISON_REDOUBT, TundraMissionsHandler.getInstance());
     }
 

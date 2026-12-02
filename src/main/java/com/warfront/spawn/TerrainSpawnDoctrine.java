@@ -303,7 +303,7 @@ public final class TerrainSpawnDoctrine {
             case PLAINS_SCOUT_PADDOCK, PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE -> {
                 terrainMult = (terrain == TerrainType.PLAINS || terrain == TerrainType.SAVANNA) ? 2.5 : 0.0;
             }
-            case TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST, TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT -> {
+            case TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST, TUNDRA_HEATING_FURNACE, TUNDRA_GARRISON_REDOUBT -> {
                 terrainMult = (terrain == TerrainType.TUNDRA) ? 2.5 : 0.0;
             }
             default -> {
@@ -348,7 +348,7 @@ public final class TerrainSpawnDoctrine {
                     EnumSet.of(TerrainType.DESERT, TerrainType.BADLANDS);
             case PLAINS_SCOUT_PADDOCK, PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE, SUPPLY_CONVOY ->
                     EnumSet.of(TerrainType.PLAINS, TerrainType.SAVANNA);
-            case TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST, TUNDRA_MORTAR_PIT, TUNDRA_GARRISON_REDOUBT ->
+            case TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST, TUNDRA_HEATING_FURNACE, TUNDRA_GARRISON_REDOUBT ->
                     EnumSet.of(TerrainType.TUNDRA);
             default -> Set.of();
         };

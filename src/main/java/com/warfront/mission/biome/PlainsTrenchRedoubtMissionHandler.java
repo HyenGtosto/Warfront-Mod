@@ -2,7 +2,6 @@ package com.warfront.mission.biome;
 
 import com.warfront.ai.goal.AdvanceToLocationGoal;
 import com.warfront.ai.goal.TrenchGarrisonLeashGoal;
-import com.warfront.block.SalvageMachineryBlock;
 import com.warfront.block.WarfrontBlocks;
 import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
@@ -71,7 +70,6 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
     private static final class TrenchSiteData {
         final BlockPos anchor;
         final List<BlockPos> remainingMortars;
-        final List<BlockPos> mortarMountPositions;
         final List<BlockPos> rewardChestPositions;
         final List<BoundingBox> perimeterBoxes;
         final PlainsTrenchRedoubtBuilder.TrenchInteriorBounds interiorBounds;
@@ -93,7 +91,6 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         TrenchSiteData(
                 BlockPos anchor,
                 List<BlockPos> remainingMortars,
-                List<BlockPos> mortarMountPositions,
                 List<BlockPos> rewardChestPositions,
                 List<BoundingBox> perimeterBoxes,
                 PlainsTrenchRedoubtBuilder.TrenchInteriorBounds interiorBounds,
@@ -102,7 +99,6 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         ) {
             this.anchor = anchor;
             this.remainingMortars = new ArrayList<>(remainingMortars);
-            this.mortarMountPositions = new ArrayList<>(mortarMountPositions);
             this.rewardChestPositions = new ArrayList<>(rewardChestPositions);
             this.perimeterBoxes = new ArrayList<>(perimeterBoxes);
             this.interiorBounds = interiorBounds;
@@ -339,7 +335,6 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         TrenchSiteData data = new TrenchSiteData(
                 res.anchor(),
                 res.mortarPositions(),
-                res.mortarMountPositions(),
                 res.rewardChestPositions(),
                 res.perimeterBoxes(),
                 res.bounds(),
@@ -588,17 +583,7 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
     ) {
         data.victorious = true;
 
-        for (BlockPos mountPos : data.mortarMountPositions) {
-            SalvageMachineryBlock.disarm(level, mountPos);
-        }
-
         Set<BlockPos> salvageTargets = new LinkedHashSet<>();
-        for (BlockPos mountPos : data.mortarMountPositions) {
-            if (mountPos != null && level.hasChunkAt(mountPos)
-                    && level.getBlockState(mountPos).is(WarfrontBlocks.MORTAR_CANNON_MOUNT.get())) {
-                salvageTargets.add(mountPos.immutable());
-            }
-        }
         for (BlockPos chestPos : data.rewardChestPositions) {
             if (chestPos != null && level.hasChunkAt(chestPos)
                     && level.getBlockState(chestPos).is(Blocks.CHEST)) {
@@ -627,7 +612,6 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
             ActiveSubRegionProgress progress
     ) {
         List<BlockPos> remainingMortars = new ArrayList<>();
-        List<BlockPos> mountPositions = new ArrayList<>();
         List<BlockPos> chestPositions = new ArrayList<>();
         List<BlockPos> targetPoints = new ArrayList<>();
 
@@ -658,8 +642,6 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
                         mergedBlocks.add(imm);
                         if (bs.is(WarfrontBlocks.MORTAR.get())) {
                             remainingMortars.add(imm);
-                        } else if (bs.is(WarfrontBlocks.MORTAR_CANNON_MOUNT.get())) {
-                            mountPositions.add(imm);
                         } else if (bs.is(Blocks.CHEST)) {
                             chestPositions.add(imm);
                         }
@@ -677,7 +659,6 @@ public final class PlainsTrenchRedoubtMissionHandler implements MissionObjective
         TrenchSiteData data = new TrenchSiteData(
                 anchor,
                 remainingMortars,
-                mountPositions,
                 chestPositions,
                 perimeterBoxes,
                 bounds,

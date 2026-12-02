@@ -30,8 +30,6 @@ public class SalvageMachineryBlock extends Block {
     public static final BooleanProperty DISARMED = BooleanProperty.create("disarmed");
 
     public enum SalvageType {
-        MORTAR_MOUNT,
-        HEAVY_VAULT,
         WAR_DESK,
         HORN_BELL
     }
@@ -82,23 +80,16 @@ public class SalvageMachineryBlock extends Block {
     }
 
     /**
-     * Drops pristine machinery cores upon being mined in disarmed state.
+     * Drops salvage items upon being mined in disarmed state.
      */
     public List<ItemStack> getSalvageDrops(BlockState state) {
         List<ItemStack> drops = new ArrayList<>();
         if (!state.getValue(DISARMED)) {
-            drops.add(new ItemStack(WarfrontBlocks.SCRAP_METAL_DEBRIS.get(), 2));
             return drops;
         }
 
-        switch (salvageType) {
-            case MORTAR_MOUNT -> drops.add(new ItemStack(WarfrontBlocks.SALVAGED_MORTAR_CORE.get()));
-            case HEAVY_VAULT -> {
-                drops.add(new ItemStack(WarfrontBlocks.REINFORCED_REDOUBT_PLATE.get()));
-                drops.add(new ItemStack(WarfrontBlocks.HEAVY_PIVOT_BEARING.get()));
-            }
-            case WAR_DESK -> drops.add(new ItemStack(WarfrontBlocks.COMMANDER_BATTLE_STANDARD.get()));
-            case HORN_BELL -> drops.add(new ItemStack(WarfrontBlocks.ACOUSTIC_WAR_HORN_RELAY.get()));
+        if (salvageType == SalvageType.HORN_BELL) {
+            drops.add(new ItemStack(WarfrontBlocks.ACOUSTIC_WAR_HORN_RELAY.get()));
         }
         return drops;
     }

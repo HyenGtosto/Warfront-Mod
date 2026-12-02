@@ -260,13 +260,15 @@ public class ActiveSubRegionProgress {
         if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER
                 || missionType == MissionType.STILT_REDOUBT
                 || missionType == MissionType.ARID_BALLISTA_BATTERY
-                || missionType == MissionType.PLAINS_BALLISTA_LINE) {
+                || missionType == MissionType.PLAINS_BALLISTA_LINE
+                || missionType == MissionType.TUNDRA_HEATING_FURNACE) {
             return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.WETLAND_SCOUT_AMBUSH) {
             return Component.translatable("hud.warfront.mission.scouts_eliminated", currentProgress, targetProgress);
         }
-        if (missionType == MissionType.WETLAND_SUPPLY_CACHE) {
+        if (missionType == MissionType.WETLAND_SUPPLY_CACHE
+                || missionType == MissionType.TUNDRA_SUPPLY_CACHE) {
             return Component.translatable("hud.warfront.mission.caches_cleared", currentProgress, targetProgress);
         }
         if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
@@ -368,6 +370,11 @@ public class ActiveSubRegionProgress {
             int totalBuildingBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
             int pct = totalBuildingBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalBuildingBlocks) : 0;
             return Component.translatable("hud.warfront.mission.redoubt_destroyed_pct", pct, 35);
+        }
+        if (missionType == MissionType.TUNDRA_HEATING_FURNACE) {
+            int totalFurnaceBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
+            int pct = totalFurnaceBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalFurnaceBlocks) : 0;
+            return Component.translatable("hud.warfront.mission.furnace_sabotaged_pct", pct, 35);
         }
         if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
             return Component.translatable("hud.warfront.mission.alchemy_gear_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
