@@ -162,7 +162,7 @@ final class RegionBalanceCalculator {
     }
 
     static long calculateDefenseDurationTicks(RegionData data, int targetRX, int targetRZ, boolean encircled, List<SourcePos> sources) {
-        if (AIAttackManager.isTurboMode()) {
+        if (AIAttackManager.isTurboAttackTimer()) {
             return 200L; // 10 seconds in turbo mode
         }
         float attackerRes = calculateAttackerResistance(data, sources);
@@ -172,7 +172,7 @@ final class RegionBalanceCalculator {
     }
 
     static long calculateReinforcementDurationTicks(RegionData data, int regionX, int regionZ, Faction faction, BaseTier baseTier) {
-        if (AIAttackManager.isTurboMode()) {
+        if (AIAttackManager.isTurboAttackTimer()) {
             return 400L; // 20 seconds in turbo mode
         }
         long baseTicks = 6L * 60L * 20L; // 6 minutes = 7,200 ticks

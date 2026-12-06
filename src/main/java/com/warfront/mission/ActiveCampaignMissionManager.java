@@ -119,6 +119,45 @@ public final class ActiveCampaignMissionManager {
         return Collections.unmodifiableMap(ACTIVE_CAMPAIGN_MISSIONS);
     }
 
+    /**
+     * Returns a snapshot list of all active, uncompleted subregion mission progresses.
+     */
+    public static List<ActiveSubRegionProgress> getAllActiveUncompletedMissions() {
+        List<ActiveSubRegionProgress> result = new ArrayList<>();
+        for (Map<Integer, ActiveSubRegionProgress> subMissions : ACTIVE_CAMPAIGN_MISSIONS.values()) {
+            if (subMissions == null || subMissions.isEmpty()) {
+                continue;
+            }
+            for (ActiveSubRegionProgress progress : subMissions.values()) {
+                if (progress != null && !progress.isCompleted()) {
+                    result.add(progress);
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Returns true if {@code pos} is an active objective/salvage block tracked by any uncompleted mission.
+     */
+    public static boolean isTrackedObjectiveBlock(BlockPos pos) {
+        if (pos == null) {
+            return false;
+        }
+        int rx = Math.floorDiv(pos.getX(), RegionData.REGION_SIZE_BLOCKS);
+        int rz = Math.floorDiv(pos.getZ(), RegionData.REGION_SIZE_BLOCKS);
+        Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.get(ChunkPos.asLong(rx, rz));
+        if (subMissions == null || subMissions.isEmpty()) {
+            return false;
+        }
+        for (ActiveSubRegionProgress progress : subMissions.values()) {
+            if (progress != null && !progress.isCompleted() && progress.trackedBlockPositions().contains(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void clearAll() {
         ACTIVE_CAMPAIGN_MISSIONS.clear();
         CampaignPresenceTracker.clearAll();
@@ -669,14 +708,18 @@ public final class ActiveCampaignMissionManager {
         if (regions != null) {
             long regionKey = net.minecraft.world.level.ChunkPos.asLong(regionX, regionZ);
             RegionData.SiegeCampaign siege = regions.getActiveSieges().get(regionKey);
-            if (siege != null) {
+            boolean isDefenseLoss = siege != null && !siege.isFieldBattle() && siege.attacker() != Faction.HUMANITY;
+
+            regions.addLog(level, Component.translatable("log.warfront.mission.failed",
+                    subX, subZ, regionX, regionZ, failureReason != null ? failureReason : Component.empty()));
+
+            if (isDefenseLoss) {
+                regions.failDefenseSubRegion(level, regionX, regionZ, subX, subZ);
+            } else if (siege != null) {
                 int bit = subZ * 2 + subX;
                 int newActiveMask = siege.activeSubRegionsMask() & ~(1 << bit);
                 regions.getActiveSieges().put(regionKey, siege.withActiveSubRegionsMask(newActiveMask));
             }
-
-            regions.addLog(level, Component.translatable("log.warfront.mission.failed",
-                    subX, subZ, regionX, regionZ, failureReason != null ? failureReason : Component.empty()));
             regions.setDirty();
         }
 

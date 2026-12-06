@@ -25,20 +25,100 @@ import net.minecraft.world.level.ChunkPos;
 final class RegionTopologyService {
     private RegionTopologyService() {}
 
+    static boolean isDefenseSiege(RegionData data, int regionX, int regionZ) {
+        SiegeCampaign siege = data.activeSiegeMap().get(ChunkPos.asLong(regionX, regionZ));
+        return siege != null && !siege.isFieldBattle() && siege.attacker() != Faction.HUMANITY;
+    }
+
+    static int computeDefenseFrontierMask(RegionData data, int regionX, int regionZ) {
+        SiegeCampaign siege = data.activeSiegeMap().get(ChunkPos.asLong(regionX, regionZ));
+        if (siege == null || siege.isFieldBattle() || siege.attacker() == Faction.HUMANITY) {
+            return 0;
+        }
+        int defended = siege.defendedSubRegionsMask() & 0xF;
+        int lost = siege.lostSubRegionsMask() & 0xF;
+        int settled = defended | lost;
+
+        List<RegionData.SourcePos> sources = siege.sources();
+        if (sources == null || sources.isEmpty()) {
+            return 0xF & ~settled;
+        }
+
+        boolean hasNorth = false;
+        boolean hasSouth = false;
+        boolean hasWest = false;
+        boolean hasEast = false;
+        for (RegionData.SourcePos src : sources) {
+            if (src.z() < regionZ) hasNorth = true;
+            if (src.z() > regionZ) hasSouth = true;
+            if (src.x() < regionX) hasWest = true;
+            if (src.x() > regionX) hasEast = true;
+        }
+
+        if (!hasNorth && !hasSouth && !hasWest && !hasEast) {
+            return 0xF & ~settled;
+        }
+
+        int frontier = 0;
+        for (int sx = 0; sx <= 1; sx++) {
+            for (int sz = 0; sz <= 1; sz++) {
+                int bit = sz * 2 + sx;
+                int bitMask = 1 << bit;
+                if ((settled & bitMask) != 0) {
+                    continue;
+                }
+                boolean touchesExternal = (hasNorth && sz == 0)
+                        || (hasSouth && sz == 1)
+                        || (hasWest && sx == 0)
+                        || (hasEast && sx == 1);
+                int horizNeighborMask = 1 << (sz * 2 + (1 - sx));
+                int vertNeighborMask = 1 << ((1 - sz) * 2 + sx);
+                boolean touchesLost = (lost & (horizNeighborMask | vertNeighborMask)) != 0;
+                if (touchesExternal || touchesLost) {
+                    frontier |= bitMask;
+                }
+            }
+        }
+        return frontier;
+    }
+
+    static int getDefenseMaxLosses(RegionData data, int regionX, int regionZ) {
+        int domino = RegionBalanceCalculator.calculateDominoThreshold(data, regionX, regionZ);
+        return Math.max(0, 4 - domino);
+    }
+
+    static boolean isDefenseLost(RegionData data, int regionX, int regionZ) {
+        if (!isDefenseSiege(data, regionX, regionZ)) {
+            return false;
+        }
+        SiegeCampaign siege = data.activeSiegeMap().get(ChunkPos.asLong(regionX, regionZ));
+        int lostCount = Integer.bitCount(siege.lostSubRegionsMask() & 0xF);
+        return lostCount > getDefenseMaxLosses(data, regionX, regionZ);
+    }
+
+    static boolean isDefenseWon(RegionData data, int regionX, int regionZ) {
+        if (!isDefenseSiege(data, regionX, regionZ) || isDefenseLost(data, regionX, regionZ)) {
+            return false;
+        }
+        return computeDefenseFrontierMask(data, regionX, regionZ) == 0;
+    }
+
     static int computeSecuredMask(RegionData data, int regionX, int regionZ, UUID playerFactionId) {
+        SiegeCampaign siege = data.activeSiegeMap().get(ChunkPos.asLong(regionX, regionZ));
+        boolean isDefenseSiege = (siege != null && !siege.isFieldBattle() && siege.attacker() != Faction.HUMANITY);
+        if (isDefenseSiege) {
+            return (siege.defendedSubRegionsMask() & 0xF) & ~(siege.lostSubRegionsMask() & 0xF);
+        }
+
         int mask = 0;
         Region region = data.regionAt(regionX, regionZ);
-        SiegeCampaign siege = data.activeSiegeMap().get(ChunkPos.asLong(regionX, regionZ));
-        boolean isDefenseSiege = (siege != null && siege.attacker() != Faction.HUMANITY);
 
         for (int sx = 0; sx <= 1; sx++) {
             for (int sz = 0; sz <= 1; sz++) {
                 int bit = sz * 2 + sx;
                 SubRegionState subState = data.subRegionAt(regionX, regionZ, sx, sz);
                 if (region.owner() == Faction.HUMANITY) {
-                    if (!isDefenseSiege) {
-                        mask |= (1 << bit);
-                    }
+                    mask |= (1 << bit);
                 } else {
                     if (subState.owner() == Faction.HUMANITY && (playerFactionId == null || playerFactionId.equals(subState.playerFactionId()))) {
                         mask |= (1 << bit);
@@ -67,8 +147,7 @@ final class RegionTopologyService {
         int[] dx = {0, 0, -1, 1};
         int[] dz = {-1, 1, 0, 0};
         for (int i = 0; i < 4; i++) {
-            Region neighbor = data.regionAt(regionX + dx[i], regionZ + dz[i]);
-            if (neighbor.owner() == Faction.HUMANITY && playerFactionId.equals(neighbor.playerFactionId())) {
+            if (hasFriendlyBorderEdge(data, regionX, regionZ, regionX + dx[i], regionZ + dz[i], playerFactionId)) {
                 return true;
             }
         }
@@ -80,22 +159,24 @@ final class RegionTopologyService {
         int securedMask = computeSecuredMask(data, regionX, regionZ, playerFactionId);
 
         if (region.owner() == Faction.HUMANITY && (playerFactionId == null || playerFactionId.equals(region.playerFactionId()))) {
-            // Defense mission: all sub-regions under siege (not yet secured) are reachable at all times
-            return 0xF & ~securedMask;
+            return isDefenseSiege(data, regionX, regionZ) ? computeDefenseFrontierMask(data, regionX, regionZ) : 0;
         }
 
         SiegeCampaign activeSiege = data.activeSiegeMap().get(ChunkPos.asLong(regionX, regionZ));
-        if (region.owner() == Faction.UNCLAIMED && activeSiege != null && activeSiege.attacker() != Faction.HUMANITY) {
+        if (region.owner() == Faction.UNCLAIMED && activeSiege != null && !activeSiege.isFieldBattle() && activeSiege.attacker() != Faction.HUMANITY) {
             if (activeSiege.defenderPlayerFactionId() == null || (playerFactionId != null && playerFactionId.equals(activeSiege.defenderPlayerFactionId()))) {
-                // Wilderness Incursion Defense: defenders can contest any sector under siege
-                return 0xF & ~securedMask;
+                return computeDefenseFrontierMask(data, regionX, regionZ);
             }
         }
 
-        boolean westFriendly  = isNeighborFriendly(data, regionX - 1, regionZ, playerFactionId);
-        boolean eastFriendly  = isNeighborFriendly(data, regionX + 1, regionZ, playerFactionId);
-        boolean northFriendly = isNeighborFriendly(data, regionX, regionZ - 1, playerFactionId);
-        boolean southFriendly = isNeighborFriendly(data, regionX, regionZ + 1, playerFactionId);
+        boolean westNorthBorder = isFriendlyAttackBorderSub(data, regionX - 1, regionZ, 1, 0, playerFactionId);
+        boolean westSouthBorder = isFriendlyAttackBorderSub(data, regionX - 1, regionZ, 1, 1, playerFactionId);
+        boolean eastNorthBorder = isFriendlyAttackBorderSub(data, regionX + 1, regionZ, 0, 0, playerFactionId);
+        boolean eastSouthBorder = isFriendlyAttackBorderSub(data, regionX + 1, regionZ, 0, 1, playerFactionId);
+        boolean northWestBorder = isFriendlyAttackBorderSub(data, regionX, regionZ - 1, 0, 1, playerFactionId);
+        boolean northEastBorder = isFriendlyAttackBorderSub(data, regionX, regionZ - 1, 1, 1, playerFactionId);
+        boolean southWestBorder = isFriendlyAttackBorderSub(data, regionX, regionZ + 1, 0, 0, playerFactionId);
+        boolean southEastBorder = isFriendlyAttackBorderSub(data, regionX, regionZ + 1, 1, 0, playerFactionId);
 
         boolean s00Friendly = isSubFriendly(data, regionX, regionZ, 0, 0, playerFactionId);
         boolean s10Friendly = isSubFriendly(data, regionX, regionZ, 1, 0, playerFactionId);
@@ -104,22 +185,76 @@ final class RegionTopologyService {
 
         int mask = 0;
 
-        // Sub(0,0) bit 0: external=west,north  internal=Sub(1,0),Sub(0,1)
-        if ((securedMask & (1 << 0)) == 0 && (westFriendly || northFriendly || s10Friendly || s01Friendly)) mask |= (1 << 0);
-        // Sub(1,0) bit 1: external=east,north  internal=Sub(0,0),Sub(1,1)
-        if ((securedMask & (1 << 1)) == 0 && (eastFriendly || northFriendly || s00Friendly || s11Friendly)) mask |= (1 << 1);
-        // Sub(0,1) bit 2: external=west,south  internal=Sub(0,0),Sub(1,1)
-        if ((securedMask & (1 << 2)) == 0 && (westFriendly || southFriendly || s00Friendly || s11Friendly)) mask |= (1 << 2);
-        // Sub(1,1) bit 3: external=east,south  internal=Sub(1,0),Sub(0,1)
-        if ((securedMask & (1 << 3)) == 0 && (eastFriendly || southFriendly || s10Friendly || s01Friendly)) mask |= (1 << 3);
+        // Sub(0,0) bit 0: external=west(1,0),north(0,1)  internal=Sub(1,0),Sub(0,1)
+        if ((securedMask & (1 << 0)) == 0 && (westNorthBorder || northWestBorder || s10Friendly || s01Friendly)) mask |= (1 << 0);
+        // Sub(1,0) bit 1: external=east(0,0),north(1,1)  internal=Sub(0,0),Sub(1,1)
+        if ((securedMask & (1 << 1)) == 0 && (eastNorthBorder || northEastBorder || s00Friendly || s11Friendly)) mask |= (1 << 1);
+        // Sub(0,1) bit 2: external=west(1,1),south(0,0)  internal=Sub(0,0),Sub(1,1)
+        if ((securedMask & (1 << 2)) == 0 && (westSouthBorder || southWestBorder || s00Friendly || s11Friendly)) mask |= (1 << 2);
+        // Sub(1,1) bit 3: external=east(0,1),south(1,0)  internal=Sub(1,0),Sub(0,1)
+        if ((securedMask & (1 << 3)) == 0 && (eastSouthBorder || southEastBorder || s10Friendly || s01Friendly)) mask |= (1 << 3);
 
         return mask;
     }
 
-    private static boolean isNeighborFriendly(RegionData data, int rx, int rz, UUID playerFactionId) {
-        if (playerFactionId == null) return false;
-        Region r = data.regionAt(rx, rz);
-        return r.owner() == Faction.HUMANITY && playerFactionId.equals(r.playerFactionId());
+    static boolean isFriendlyAttackBorderSub(
+            RegionData data,
+            int neighborRX, int neighborRZ,
+            int neighborSX, int neighborSZ,
+            UUID playerFactionId) {
+        if (playerFactionId == null) {
+            return false;
+        }
+        Region region = data.regionAt(neighborRX, neighborRZ);
+        if (region.owner() != Faction.HUMANITY || !playerFactionId.equals(region.playerFactionId())) {
+            return false;
+        }
+        SiegeCampaign defense = data.activeSiegeMap().get(ChunkPos.asLong(neighborRX, neighborRZ));
+        if (defense != null && !defense.isFieldBattle() && defense.attacker() != Faction.HUMANITY) {
+            int bitMask = 1 << (neighborSZ * 2 + neighborSX);
+            if ((defense.lostSubRegionsMask() & bitMask) != 0) {
+                return false;
+            }
+        }
+        SubRegionState sub = data.subRegionAt(neighborRX, neighborRZ, neighborSX, neighborSZ);
+        return sub.owner() == Faction.HUMANITY && (sub.playerFactionId() == null || playerFactionId.equals(sub.playerFactionId()));
+    }
+
+    static boolean hasFriendlyBorderEdge(
+            RegionData data,
+            int targetRX, int targetRZ,
+            int neighborRX, int neighborRZ,
+            UUID playerFactionId) {
+        int dx = neighborRX - targetRX;
+        int dz = neighborRZ - targetRZ;
+        if (dx == -1 && dz == 0) {
+            return isFriendlyAttackBorderSub(data, neighborRX, neighborRZ, 1, 0, playerFactionId)
+                    || isFriendlyAttackBorderSub(data, neighborRX, neighborRZ, 1, 1, playerFactionId);
+        }
+        if (dx == 1 && dz == 0) {
+            return isFriendlyAttackBorderSub(data, neighborRX, neighborRZ, 0, 0, playerFactionId)
+                    || isFriendlyAttackBorderSub(data, neighborRX, neighborRZ, 0, 1, playerFactionId);
+        }
+        if (dx == 0 && dz == -1) {
+            return isFriendlyAttackBorderSub(data, neighborRX, neighborRZ, 0, 1, playerFactionId)
+                    || isFriendlyAttackBorderSub(data, neighborRX, neighborRZ, 1, 1, playerFactionId);
+        }
+        if (dx == 0 && dz == 1) {
+            return isFriendlyAttackBorderSub(data, neighborRX, neighborRZ, 0, 0, playerFactionId)
+                    || isFriendlyAttackBorderSub(data, neighborRX, neighborRZ, 1, 0, playerFactionId);
+        }
+        return false;
+    }
+
+    static boolean isPlayerInUnlostFactionSubRegion(RegionData data, BlockPos pos, UUID playerFactionId) {
+        if (pos == null || playerFactionId == null) {
+            return false;
+        }
+        int rx = Math.floorDiv(pos.getX(), RegionData.REGION_SIZE_BLOCKS);
+        int rz = Math.floorDiv(pos.getZ(), RegionData.REGION_SIZE_BLOCKS);
+        int sx = Math.floorMod(pos.getX(), RegionData.REGION_SIZE_BLOCKS) >= 64 ? 1 : 0;
+        int sz = Math.floorMod(pos.getZ(), RegionData.REGION_SIZE_BLOCKS) >= 64 ? 1 : 0;
+        return isFriendlyAttackBorderSub(data, rx, rz, sx, sz, playerFactionId);
     }
 
     private static boolean isSubFriendly(RegionData data, int rx, int rz, int sx, int sz, UUID playerFactionId) {
@@ -187,6 +322,9 @@ final class RegionTopologyService {
     }
 
     static boolean areAllMandatoryBaseMissionsSecured(RegionData data, int regionX, int regionZ, Region targetRegion) {
+        if (isDefenseSiege(data, regionX, regionZ)) {
+            return true;
+        }
         if (targetRegion.baseTier() == BaseTier.BASE_TIER_0) {
             return true;
         }

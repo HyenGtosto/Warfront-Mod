@@ -193,9 +193,22 @@ public final class MapHudPanelRenderer {
                         : (selectedRegion.owner() == Faction.UNCLAIMED ? "screen.warfront.infobox.incursion_time" : "screen.warfront.infobox.attack_time");
                 timeColor = "§c";
             }
-            renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
-                    Component.translatable(headerKey),
-                    Component.translatable("screen.warfront.infobox.time_left", String.format(timeColor + "%02d:%02d", mins, secs)));
+            boolean isDefenseSiege = selectedRegion.underSiege()
+                    && selectedRegion.attacker() != Faction.HUMANITY
+                    && selectedRegion.attacker() != Faction.UNCLAIMED
+                    && (selectedRegion.owner() == Faction.HUMANITY || selectedRegion.owner() == Faction.UNCLAIMED);
+            if (isDefenseSiege) {
+                int losses = Integer.bitCount(selectedRegion.lostMask() & 0xF);
+                int maxLosses = Math.max(0, 4 - selectedRegion.dominoThreshold());
+                renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
+                        Component.translatable(headerKey),
+                        Component.translatable("screen.warfront.infobox.time_left", String.format(timeColor + "%02d:%02d", mins, secs)),
+                        Component.translatable("screen.warfront.infobox.defense_loss_quota", losses, maxLosses));
+            } else {
+                renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,
+                        Component.translatable(headerKey),
+                        Component.translatable("screen.warfront.infobox.time_left", String.format(timeColor + "%02d:%02d", mins, secs)));
+            }
         } else if (selectedRegion.isAwaitingReinforcements()) {
             if (selectedRegion.isEncircled()) {
                 renderInfoBox(graphics, font, left, top + (boxHeight + boxGap) * 4, width, boxHeight,

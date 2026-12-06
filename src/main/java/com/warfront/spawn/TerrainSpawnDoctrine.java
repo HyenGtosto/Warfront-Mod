@@ -240,7 +240,7 @@ public final class TerrainSpawnDoctrine {
             case SUPPLY_CONVOY -> {
                 terrainMult = (terrain == TerrainType.PLAINS || terrain == TerrainType.SAVANNA) ? 2.5 : 0.0;
             }
-            case WAR_HORN_RELAY -> {
+            case WARHORN_TOWER -> {
                 terrainMult = switch (terrain) {
                     case MOUNTAIN -> 3.0;
                     case HILLS -> 2.5;
@@ -278,13 +278,8 @@ public final class TerrainSpawnDoctrine {
                     default -> 1.0;
                 };
             }
-            case KILL_COUNT -> {
-                terrainMult = switch (terrain) {
-                    case JUNGLE -> 1.6;
-                    case SWAMP -> 1.5;
-                    case TAIGA -> 1.2;
-                    default -> 1.0;
-                };
+            case ELIMINATE_HOSTILES_EASY, ELIMINATE_HOSTILES_HARD -> {
+                terrainMult = 0.7;
             }
 
             // --- Biome-Specific Tactical Missions (Highlands, Woodlands, Wetlands, Arid, Plains, Arctic) ---
@@ -370,18 +365,16 @@ public final class TerrainSpawnDoctrine {
     ) {
         if (terrain == null) terrain = TerrainType.PLAINS;
 
-        if (type == MissionType.KILL_COUNT) {
-            // Dense, swampy, or high mountainous terrain: hunting patrols is harder and slower,
-            // so we scale down the kill quota to maintain pacing consistency.
-            int[] variations;
-            if (terrain == TerrainType.JUNGLE || terrain == TerrainType.SWAMP || terrain == TerrainType.MOUNTAIN || elevation >= 135) {
-                variations = new int[]{25, 30, 35};
-            } else if (terrain == TerrainType.FOREST || terrain == TerrainType.TAIGA || terrain == TerrainType.BADLANDS || terrain == TerrainType.HILLS || elevation >= 105) {
-                variations = new int[]{35, 40, 45};
-            } else {
-                variations = new int[]{40, 45, 50};
-            }
-            return variations[(int) ((countHash & 0x7FFFFFFFFFFFFFFFL) % variations.length)];
+        if (type == MissionType.ELIMINATE_HOSTILES_EASY
+                || type == MissionType.ELIMINATE_HOSTILES_HARD
+                || type == MissionType.DEFEAT_INVADING_FORCES) {
+            int baseQuota = (type == MissionType.ELIMINATE_HOSTILES_EASY) ? 25 : 50;
+            double biomeMult = switch (terrain) {
+                case DESERT, BADLANDS, PLAINS, SAVANNA -> 1.2;
+                case MOUNTAIN, HILLS, JUNGLE, SWAMP -> 0.8;
+                default -> 1.0;
+            };
+            return Math.max(1, (int) Math.round(baseQuota * biomeMult));
         }
 
         if (type == MissionType.MOUNTAIN_RIDGE_CAMP) {
@@ -389,20 +382,7 @@ public final class TerrainSpawnDoctrine {
         }
 
         if (type == MissionType.ARTILLERY_BATTERY) {
-            if (terrain == TerrainType.HILLS || terrain == TerrainType.BADLANDS || terrain == TerrainType.PLAINS || terrain == TerrainType.SAVANNA) {
-                return 3;
-            }
-            return 2;
-        }
-
-        if (type == MissionType.STRONGPOINT_ASSAULT) {
-            int span = Math.max(0, baseMax - baseMin);
-            int baseOffset = (span > 0) ? (int) ((countHash & 0x7FFFFFFFFFFFFFFFL) % (span + 1)) : 0;
-            int count = baseMin + baseOffset + resBonus + subVariation;
-            if (terrain == TerrainType.MOUNTAIN || terrain == TerrainType.BADLANDS || terrain == TerrainType.JUNGLE) {
-                count = Math.max(count, 10 + (int) ((countHash & 0x7FFFFFFFFFFFFFFFL) % 5)); // 10 to 14 defenders
-            }
-            return Math.max(1, count);
+            return 4;
         }
 
         int span = Math.max(0, baseMax - baseMin);

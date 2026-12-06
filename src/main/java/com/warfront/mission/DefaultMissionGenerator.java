@@ -22,51 +22,51 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
     private static final MissionDefinition FALLBACK_HARD_DEF;
 
     static {
-        MissionDefinition killCount = new MissionDefinition(
-                "default_kill_count",
-                MissionType.KILL_COUNT,
+        MissionDefinition eliminateHostilesEasy = new MissionDefinition(
+                "default_eliminate_hostiles_easy",
+                MissionType.ELIMINATE_HOSTILES_EASY,
                 ObjectiveType.ELIMINATE_TARGETS,
                 Faction.UNCLAIMED,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                40, 50,
+                25, 25,
                 0.0f,
                 List.of("BASIC"),
-                "mission.warfront.kill_count.name",
-                "mission.warfront.kill_count.desc"
+                "mission.warfront.eliminate_hostiles.name",
+                "mission.warfront.eliminate_hostiles.desc"
         );
-        EASY_DEFINITIONS.add(killCount);
-        FALLBACK_EASY_DEF = killCount;
+        EASY_DEFINITIONS.add(eliminateHostilesEasy);
+        FALLBACK_EASY_DEF = eliminateHostilesEasy;
 
-        EASY_DEFINITIONS.add(new MissionDefinition(
-                "default_convoy",
-                MissionType.SUPPLY_CONVOY,
-                ObjectiveType.INTERCEPT,
+        HARD_DEFINITIONS.add(new MissionDefinition(
+                "default_eliminate_hostiles_hard",
+                MissionType.ELIMINATE_HOSTILES_HARD,
+                ObjectiveType.ELIMINATE_TARGETS,
                 Faction.UNCLAIMED,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                2, 2,
-                0.05f,
+                50, 50,
+                0.0f,
                 List.of("BASIC"),
-                "mission.warfront.supply_convoy.name",
-                "mission.warfront.supply_convoy.desc"
+                "mission.warfront.eliminate_hostiles.name",
+                "mission.warfront.eliminate_hostiles.desc"
         ));
 
         MissionDefinition strongpoint = new MissionDefinition(
                 "default_strongpoint",
                 MissionType.STRONGPOINT_ASSAULT,
-                ObjectiveType.DESTROY_STRUCTURE,
+                ObjectiveType.MULTI_OBJECTIVE,
                 Faction.UNCLAIMED,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                8, 12,
-                0.08f,
+                11, 11,
+                0.0f,
                 List.of("BASIC"),
                 "mission.warfront.default_strongpoint.name",
                 "mission.warfront.default_strongpoint.desc"
@@ -108,14 +108,14 @@ public final class DefaultMissionGenerator implements FactionMissionGenerator {
 
         HARD_DEFINITIONS.add(new MissionDefinition(
                 "default_war_horn",
-                MissionType.WAR_HORN_RELAY,
+                MissionType.WARHORN_TOWER,
                 ObjectiveType.MULTI_PHASE,
                 Faction.UNCLAIMED,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                1, 1,
+                4, 4,
                 0.03f,
                 List.of("BASIC"),
                 "mission.warfront.default_war_horn.name",

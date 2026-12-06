@@ -94,9 +94,6 @@ public final class WarfrontBlocks {
                     .requiresCorrectToolForDrops());
     public static final DeferredItem<BlockItem> HEAVY_PIVOT_BEARING_ITEM = ITEMS.registerSimpleBlockItem("heavy_pivot_bearing", HEAVY_PIVOT_BEARING);
 
-    public static final DeferredItem<Item> ACOUSTIC_WAR_HORN_RELAY = ITEMS.register("acoustic_war_horn_relay",
-            () -> new Item(new Item.Properties()));
-
     // --- Biome Tactical Salvage & Specialized Components ---
     public static final DeferredItem<Item> GIANT_BOLT_BUNDLE = ITEMS.register("giant_bolt_bundle",
             () -> new Item(new Item.Properties().stacksTo(16)) {
@@ -134,19 +131,18 @@ public final class WarfrontBlocks {
                     com.warfront.item.StimInjectorItem.StimType.HEALING,
                     new Item.Properties().stacksTo(16)));
 
-    // --- Sabotage Combat Targets (Volatile, Destroyed mid-combat) ---
-    public static final DeferredBlock<Block> SIGNAL_FUSE_RELAY = BLOCKS.register("signal_fuse_relay",
-            () -> new SabotageTargetBlock(SabotageTargetBlock.SabotageType.SIGNAL_FUSE));
-    public static final DeferredItem<BlockItem> SIGNAL_FUSE_RELAY_ITEM = ITEMS.registerSimpleBlockItem("signal_fuse_relay", SIGNAL_FUSE_RELAY);
+    // --- Warhorn Tower Objective Block ---
+    public static final DeferredBlock<Block> WARHORN = BLOCKS.registerSimpleBlock("warhorn",
+            BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(2.5F, 1.5F)
+                    .sound(SoundType.METAL));
+    public static final DeferredItem<BlockItem> WARHORN_ITEM = ITEMS.registerSimpleBlockItem("warhorn", WARHORN);
 
     // --- Salvage Machinery Blocks (Armored during combat, disarmed on victory) ---
     public static final DeferredBlock<Block> COMMANDER_WAR_DESK = BLOCKS.register("commander_war_desk",
             () -> new SalvageMachineryBlock(SalvageMachineryBlock.SalvageType.WAR_DESK));
     public static final DeferredItem<BlockItem> COMMANDER_WAR_DESK_ITEM = ITEMS.registerSimpleBlockItem("commander_war_desk", COMMANDER_WAR_DESK);
-
-    public static final DeferredBlock<Block> ACOUSTIC_HORN_BELL = BLOCKS.register("acoustic_horn_bell",
-            () -> new SalvageMachineryBlock(SalvageMachineryBlock.SalvageType.HORN_BELL));
-    public static final DeferredItem<BlockItem> ACOUSTIC_HORN_BELL_ITEM = ITEMS.registerSimpleBlockItem("acoustic_horn_bell", ACOUSTIC_HORN_BELL);
 
     // --- Heavy Emplacements ---
     public static final DeferredBlock<MortarBlock> MORTAR = BLOCKS.register("mortar", MortarBlock::new);
@@ -163,6 +159,9 @@ public final class WarfrontBlocks {
 
     public static final DeferredBlock<FriendlyBallistaBlock> FRIENDLY_BALLISTA = BLOCKS.register("friendly_ballista", FriendlyBallistaBlock::new);
     public static final DeferredItem<BlockItem> FRIENDLY_BALLISTA_ITEM = ITEMS.registerSimpleBlockItem("friendly_ballista", FRIENDLY_BALLISTA);
+
+    public static final DeferredBlock<BarbedWireBlock> BARBED_WIRE = BLOCKS.register("barbed_wire", () -> new BarbedWireBlock());
+    public static final DeferredItem<BlockItem> BARBED_WIRE_ITEM = ITEMS.registerSimpleBlockItem("barbed_wire", BARBED_WIRE);
 
     // --- Artillery & Ballista Ammunition ---
     public static final DeferredItem<Item> BALLISTA_BOLT_ITEM = ITEMS.register("ballista_bolt",
@@ -190,6 +189,7 @@ public final class WarfrontBlocks {
                         // Friendly Emplacements, Weapons & Ammunition
                         output.accept(FRIENDLY_MORTAR_ITEM);
                         output.accept(FRIENDLY_BALLISTA_ITEM);
+                        output.accept(BARBED_WIRE_ITEM);
                         output.accept(MORTAR_ITEM);
                         output.accept(PILLAGER_BALLISTA_ITEM);
                         output.accept(AMMO_RACK_ITEM);
@@ -203,9 +203,7 @@ public final class WarfrontBlocks {
                         output.accept(PILLAGER_JAVELIN);
 
                         // Mission & Salvage Blocks / Items
-                        output.accept(SIGNAL_FUSE_RELAY_ITEM);
-                        output.accept(ACOUSTIC_HORN_BELL_ITEM);
-                        output.accept(ACOUSTIC_WAR_HORN_RELAY);
+                        output.accept(WARHORN_ITEM);
                         output.accept(COMMANDER_WAR_DESK_ITEM);
                         output.accept(SALVAGED_MORTAR_CORE_ITEM);
                         output.accept(HEAVY_PIVOT_BEARING_ITEM);

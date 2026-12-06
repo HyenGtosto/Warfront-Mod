@@ -12,17 +12,11 @@ package com.warfront.mission;
  * - 4 Defense missions (defending allied / contested territory)
  */
 public enum MissionType {
-    /** Fallback kill count test mission. */
-    KILL_COUNT(ObjectiveType.ELIMINATE_TARGETS),
-
     // ==========================================
-    // 4 Easy Mission Types (Resistance < 50%)
+    // Universal Easy Mission Types
     // ==========================================
-    /** Forward Patrol: Disrupt a light reconnaissance patrol operating near the frontline. */
-    FORWARD_PATROL(ObjectiveType.ELIMINATE_TARGETS),
-
-    /** Supply Convoy: Intercept logistical supply pack moving between hostile positions (Open Grasslands). */
-    SUPPLY_CONVOY(ObjectiveType.INTERCEPT),
+    /** Eliminate Hostiles (Easy): Thin out hostile patrol squads operating in this sector. */
+    ELIMINATE_HOSTILES_EASY(ObjectiveType.ELIMINATE_TARGETS),
 
     // ==========================================
     // Biome-Specific Easy Mission Types (< 50% Resistance)
@@ -54,6 +48,9 @@ public enum MissionType {
     /** Forward Scout Paddock: Plains wooden horse stable, feeding grounds, and 1-story Wild West tavern (50% destruction). */
     PLAINS_SCOUT_PADDOCK(ObjectiveType.DESTROY_STRUCTURE),
 
+    /** Supply Convoy: Intercept logistical supply pack moving between hostile positions (Open Plains). */
+    SUPPLY_CONVOY(ObjectiveType.INTERCEPT),
+
     /** Icefield Supply Cache: Snow-covered arctic supply depot. */
     TUNDRA_SUPPLY_CACHE(ObjectiveType.DESTROY_OBJECTIVES),
 
@@ -61,22 +58,22 @@ public enum MissionType {
     TUNDRA_FROZEN_WATCHPOST(ObjectiveType.DESTROY_STRUCTURE),
 
     // ==========================================
-    // 4 Hard Mission Types (Resistance >= 50%)
+    // Universal Hard Mission Types
     // ==========================================
+    /** Eliminate Hostiles (Hard): Thin out intensified hostile patrol squads operating in this sector. */
+    ELIMINATE_HOSTILES_HARD(ObjectiveType.ELIMINATE_TARGETS),
+
     /** Strongpoint Assault: Breach and neutralize a heavily fortified pillager redoubt. */
-    STRONGPOINT_ASSAULT(ObjectiveType.DESTROY_STRUCTURE),
+    STRONGPOINT_ASSAULT(ObjectiveType.MULTI_OBJECTIVE),
 
     /** Officer Hunt: Infiltrate a defended field headquarters and assassinate a high-ranking Officer. */
     OFFICER_HUNT(ObjectiveType.ELIMINATE_LEADER),
 
     /** Artillery Battery: Sabotage heavy field mortar emplacements shelling the frontline. */
-    ARTILLERY_BATTERY(ObjectiveType.DESTROY_OBJECTIVES),
+    ARTILLERY_BATTERY(ObjectiveType.MULTI_OBJECTIVE),
 
-    /** Cut the Supply Line: Sever a distributed logistics route by striking multiple supply targets. */
-    CUT_THE_SUPPLY_LINE(ObjectiveType.MULTI_OBJECTIVE),
-
-    /** War Horn Relay / Signal Tower: Scale a fortified mast and sabotage the signal fuse before response battalions arrive. */
-    WAR_HORN_RELAY(ObjectiveType.MULTI_PHASE),
+    /** Warhorn Tower: Breach the iron perimeter, climb the tower, destroy all 4 warhorns, and defeat the approaching warband. */
+    WARHORN_TOWER(ObjectiveType.MULTI_PHASE),
 
     // ==========================================
     // Biome-Specific Hard Mission Types (>= 50% Resistance)
@@ -216,7 +213,7 @@ public enum MissionType {
      */
     public boolean isEasy() {
         return switch (this) {
-            case FORWARD_PATROL, SUPPLY_CONVOY,
+            case ELIMINATE_HOSTILES_EASY, SUPPLY_CONVOY,
                  MOUNTAIN_LOOKOUT_POST, MOUNTAIN_RIDGE_CAMP,
                  FOREST_LOGGING_DEPOT, FOREST_HUNTING_STASH,
                  WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE,
@@ -232,7 +229,7 @@ public enum MissionType {
      */
     public boolean isHard() {
         return switch (this) {
-            case STRONGPOINT_ASSAULT, OFFICER_HUNT, ARTILLERY_BATTERY, CUT_THE_SUPPLY_LINE, WAR_HORN_RELAY,
+            case ELIMINATE_HOSTILES_HARD, STRONGPOINT_ASSAULT, OFFICER_HUNT, ARTILLERY_BATTERY, WARHORN_TOWER,
                  MOUNTAIN_BEACON_BASTION, MOUNTAIN_RIDGE_BATTERY,
                  FOREST_CANOPY_BLINDS, FOREST_UNDERGROUND_BUNKER,
                  STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND,
@@ -241,6 +238,13 @@ public enum MissionType {
                  TUNDRA_HEATING_FURNACE, TUNDRA_GARRISON_REDOUBT -> true;
             default -> false;
         };
+    }
+
+    /**
+     * Checks if this mission type is an Eliminate Hostiles variant (Easy or Hard).
+     */
+    public boolean isEliminateHostiles() {
+        return this == ELIMINATE_HOSTILES_EASY || this == ELIMINATE_HOSTILES_HARD;
     }
 
     /**

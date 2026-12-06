@@ -277,22 +277,31 @@ public final class MissionSiteAnchorResolver {
         int maxLZ = SUBREGION_SIZE - marginZ;
 
         long siteSeed = missionSeed ^ (subX * 104729L) ^ (subZ * 224737L);
+        int[][] surfaceCache = new int[SUBREGION_SIZE][SUBREGION_SIZE];
+        for (int[] row : surfaceCache) {
+            Arrays.fill(row, Integer.MAX_VALUE);
+        }
         record Candidate(BlockPos pos, int penalty, long tieHash) {}
         List<Candidate> candidates = new ArrayList<>();
 
-        for (int lx = marginX; lx <= maxLX; lx += 4) {
-            for (int lz = marginZ; lz <= maxLZ; lz += 4) {
+        for (int lx = marginX; lx <= maxLX; lx += 3) {
+            for (int lz = marginZ; lz <= maxLZ; lz += 3) {
                 int worldX = subMinX + lx;
                 int worldZ = subMinZ + lz;
                 if (isCollidingWithBase(level, regionX, regionZ, worldX, worldZ, halfW, halfL)) {
                     continue;
                 }
-                FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL, false);
-                if (!eval.valid()) {
+                DenseFootprintEvaluation eval = evaluateFootprintDense(
+                        level, subMinX, subMinZ, surfaceCache, worldX, worldZ, halfW, halfL, false);
+                if (!eval.centerDry() || eval.coreWetCount() > 0 || eval.outerWetCount() > 0 || eval.medianY() == Integer.MIN_VALUE) {
                     continue;
                 }
                 long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (worldX * 7919L) ^ (worldZ * 104729L));
-                int penalty = eval.variance() * 100 + eval.roughness() * 10 + eval.maxLocalStep() * 40;
+                double distFromCenter = Math.hypot(lx - 32.0, lz - 32.0);
+                int penalty = eval.variance() * 100
+                        + eval.roughness() * 10
+                        + eval.maxLocalStep() * 40
+                        + (int) Math.round(distFromCenter * 3.5);
                 if (!matchesPreferredTerrain(level, worldX, worldZ, preferredTerrains)) {
                     penalty += GENTLE_BIOME_MISMATCH_PENALTY;
                 }
@@ -398,74 +407,46 @@ public final class MissionSiteAnchorResolver {
 
         long siteSeed = missionSeed ^ (subX * 104729L) ^ (subZ * 224737L);
 
-        BlockPos bestPos = null;
-        int bestPenalty = Integer.MAX_VALUE;
-        long bestTieHash = Long.MIN_VALUE;
+        int[][] surfaceCache = new int[SUBREGION_SIZE][SUBREGION_SIZE];
+        for (int[] row : surfaceCache) {
+            Arrays.fill(row, Integer.MAX_VALUE);
+        }
 
-        int bestHighScore = Integer.MIN_VALUE;
-        long bestHighTieHash = Long.MIN_VALUE;
-        BlockPos bestFallbackPos = null;
-        int bestFallbackPenalty = Integer.MAX_VALUE;
-        long bestFallbackTieHash = Long.MIN_VALUE;
+        AnchorCandidateTracker tracker = new AnchorCandidateTracker();
 
-        // 1. Exhaustive deterministic interior grid scan evaluating bare-terrain 5x5 flatness
-        int stepX = Math.max(2, Math.min(4, Math.max(1, spanX / 6)));
-        int stepZ = Math.max(2, Math.min(4, Math.max(1, spanZ / 6)));
+        // 1. Deterministic dense-water + dense-flatness scan gently biased toward subregion center
+        int stepX = 2;
+        int stepZ = 2;
         int maxLX = marginX + spanX;
         int maxLZ = marginZ + spanZ;
+        int centerLX = Math.clamp(SUBREGION_SIZE / 2, marginX, maxLX);
+        int centerLZ = Math.clamp(SUBREGION_SIZE / 2, marginZ, maxLZ);
+        boolean centerHitInGrid = false;
 
         for (int lx = marginX; lx <= maxLX; lx += stepX) {
             for (int lz = marginZ; lz <= maxLZ; lz += stepZ) {
-                int worldX = subMinX + lx;
-                int worldZ = subMinZ + lz;
-
-                if (isCollidingWithBase(level, regionX, regionZ, worldX, worldZ, halfW, halfL)) {
-                    continue;
+                if (lx == centerLX && lz == centerLZ) {
+                    centerHitInGrid = true;
                 }
-
-                FootprintEvaluation eval = evaluateFootprint(level, worldX, worldZ, halfW, halfL, ignoreIceBlocks);
-                if (!eval.valid()) {
-                    continue;
-                }
-
-                long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (worldX * 7919L) ^ (worldZ * 104729L));
-                boolean terrainMatches = matchesPreferredTerrain(level, worldX, worldZ, preferredTerrains);
-                int penalty = eval.variance() * 100 + eval.roughness() * 10 + eval.maxLocalStep() * 40
-                        + (terrainMatches ? 0 : GENTLE_BIOME_MISMATCH_PENALTY);
-
-                if (preferHighElevation) {
-                    if (eval.variance() <= 5) {
-                        int score = eval.medianY() * 4 - eval.variance() * 6 - eval.roughness() - eval.maxLocalStep() * 4
-                                - (terrainMatches ? 0 : GENTLE_HIGH_ELEV_MISMATCH_PENALTY);
-                        if (score > bestHighScore || (score == bestHighScore && tieHash > bestHighTieHash)) {
-                            bestHighScore = score;
-                            bestHighTieHash = tieHash;
-                            bestPos = new BlockPos(worldX, eval.medianY(), worldZ);
-                        }
-                    } else if (bestHighScore == Integer.MIN_VALUE
-                            && (penalty < bestFallbackPenalty || (penalty == bestFallbackPenalty && tieHash > bestFallbackTieHash))) {
-                        bestFallbackPenalty = penalty;
-                        bestFallbackTieHash = tieHash;
-                        bestFallbackPos = new BlockPos(worldX, eval.medianY(), worldZ);
-                    }
-                } else {
-                    if (penalty < bestPenalty || (penalty == bestPenalty && tieHash > bestTieHash)) {
-                        bestPenalty = penalty;
-                        bestTieHash = tieHash;
-                        bestPos = new BlockPos(worldX, eval.medianY(), worldZ);
-                    }
-                }
+                scoreAndTrackCandidate(
+                        level, regionX, regionZ, subMinX, subMinZ, lx, lz,
+                        halfW, halfL, siteSeed, preferHighElevation, preferredTerrains,
+                        ignoreIceBlocks, surfaceCache, tracker);
             }
         }
-
-        if (bestPos != null) {
-            return bestPos;
+        if (!centerHitInGrid) {
+            scoreAndTrackCandidate(
+                    level, regionX, regionZ, subMinX, subMinZ, centerLX, centerLZ,
+                    halfW, halfL, siteSeed, preferHighElevation, preferredTerrains,
+                    ignoreIceBlocks, surfaceCache, tracker);
         }
-        if (bestFallbackPos != null) {
-            return bestFallbackPos;
+
+        BlockPos resolved = tracker.bestAnchor();
+        if (resolved != null) {
+            return resolved;
         }
 
-        // 2. Safe fallback: Subregion center / deterministic spiral on bare solid ground
+        // 2. Last-resort fallback: Subregion center / deterministic spiral on bare solid ground
         int fallbackX = subMinX + 32;
         int fallbackZ = subMinZ + 32;
         int fallbackY = findBareTerrainSurfaceY(level, fallbackX, fallbackZ, ignoreIceBlocks);
@@ -495,6 +476,236 @@ public final class MissionSiteAnchorResolver {
     }
 
     private record FootprintEvaluation(boolean valid, int variance, int medianY, int roughness, int maxLocalStep) {}
+
+    private static final class AnchorCandidateTracker {
+        BlockPos tier1Pos = null;
+        int bestTier1Penalty = Integer.MAX_VALUE;
+        long bestTier1TieHash = Long.MIN_VALUE;
+
+        int bestHighScore = Integer.MIN_VALUE;
+        long bestHighTieHash = Long.MIN_VALUE;
+        BlockPos tier1HighFallbackPos = null;
+        int bestHighFallbackPenalty = Integer.MAX_VALUE;
+        long bestHighFallbackTieHash = Long.MIN_VALUE;
+
+        BlockPos tier2Pos = null;
+        int bestTier2Penalty = Integer.MAX_VALUE;
+        long bestTier2TieHash = Long.MIN_VALUE;
+
+        BlockPos tier3Pos = null;
+        int bestTier3Penalty = Integer.MAX_VALUE;
+        long bestTier3TieHash = Long.MIN_VALUE;
+
+        BlockPos bestAnchor() {
+            if (tier1Pos != null) return tier1Pos;
+            if (tier1HighFallbackPos != null) return tier1HighFallbackPos;
+            if (tier2Pos != null) return tier2Pos;
+            return tier3Pos;
+        }
+    }
+
+    private static void scoreAndTrackCandidate(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subMinX, int subMinZ,
+            int lx, int lz,
+            int halfW, int halfL,
+            long siteSeed,
+            boolean preferHighElevation,
+            Set<TerrainType> preferredTerrains,
+            boolean ignoreIceBlocks,
+            int[][] surfaceCache,
+            AnchorCandidateTracker tracker
+    ) {
+        int worldX = subMinX + lx;
+        int worldZ = subMinZ + lz;
+        if (isCollidingWithBase(level, regionX, regionZ, worldX, worldZ, halfW, halfL)) {
+            return;
+        }
+
+        DenseFootprintEvaluation eval = evaluateFootprintDense(
+                level, subMinX, subMinZ, surfaceCache, worldX, worldZ, halfW, halfL, ignoreIceBlocks);
+        if (!eval.centerDry() || eval.medianY() == Integer.MIN_VALUE) {
+            return;
+        }
+
+        long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (worldX * 7919L) ^ (worldZ * 104729L));
+        boolean terrainMatches = matchesPreferredTerrain(level, worldX, worldZ, preferredTerrains);
+        double distFromCenter = Math.hypot(lx - 32.0, lz - 32.0);
+        int centerPenalty = (int) Math.round(distFromCenter * 3.5);
+        int basePenalty = eval.variance() * 100
+                + eval.roughness() * 10
+                + eval.maxLocalStep() * 40
+                + centerPenalty
+                + (terrainMatches ? 0 : GENTLE_BIOME_MISMATCH_PENALTY);
+
+        if (eval.coreWetCount() == 0 && eval.outerWetCount() == 0) {
+            if (preferHighElevation) {
+                if (eval.variance() <= 5) {
+                    int score = eval.medianY() * 4
+                            - eval.variance() * 6
+                            - eval.roughness()
+                            - eval.maxLocalStep() * 4
+                            - (int) Math.round(distFromCenter * 0.5)
+                            - (terrainMatches ? 0 : GENTLE_HIGH_ELEV_MISMATCH_PENALTY);
+                    if (score > tracker.bestHighScore
+                            || (score == tracker.bestHighScore && tieHash > tracker.bestHighTieHash)) {
+                        tracker.bestHighScore = score;
+                        tracker.bestHighTieHash = tieHash;
+                        tracker.tier1Pos = new BlockPos(worldX, eval.medianY(), worldZ);
+                    }
+                } else if (tracker.bestHighScore == Integer.MIN_VALUE
+                        && (basePenalty < tracker.bestHighFallbackPenalty
+                        || (basePenalty == tracker.bestHighFallbackPenalty && tieHash > tracker.bestHighFallbackTieHash))) {
+                    tracker.bestHighFallbackPenalty = basePenalty;
+                    tracker.bestHighFallbackTieHash = tieHash;
+                    tracker.tier1HighFallbackPos = new BlockPos(worldX, eval.medianY(), worldZ);
+                }
+            } else if (basePenalty < tracker.bestTier1Penalty
+                    || (basePenalty == tracker.bestTier1Penalty && tieHash > tracker.bestTier1TieHash)) {
+                tracker.bestTier1Penalty = basePenalty;
+                tracker.bestTier1TieHash = tieHash;
+                tracker.tier1Pos = new BlockPos(worldX, eval.medianY(), worldZ);
+            }
+        } else if (eval.coreWetCount() == 0) {
+            int tier2Penalty = eval.outerWetCount() * 1500 + basePenalty;
+            if (tier2Penalty < tracker.bestTier2Penalty
+                    || (tier2Penalty == tracker.bestTier2Penalty && tieHash > tracker.bestTier2TieHash)) {
+                tracker.bestTier2Penalty = tier2Penalty;
+                tracker.bestTier2TieHash = tieHash;
+                tracker.tier2Pos = new BlockPos(worldX, eval.medianY(), worldZ);
+            }
+        } else {
+            int tier3Penalty = eval.coreWetCount() * 5000 + eval.outerWetCount() * 1500 + basePenalty;
+            if (tier3Penalty < tracker.bestTier3Penalty
+                    || (tier3Penalty == tracker.bestTier3Penalty && tieHash > tracker.bestTier3TieHash)) {
+                tracker.bestTier3Penalty = tier3Penalty;
+                tracker.bestTier3TieHash = tieHash;
+                tracker.tier3Pos = new BlockPos(worldX, eval.medianY(), worldZ);
+            }
+        }
+    }
+
+    private record DenseFootprintEvaluation(
+            boolean centerDry,
+            int coreWetCount,
+            int outerWetCount,
+            int variance,
+            int medianY,
+            int roughness,
+            int maxLocalStep
+    ) {}
+
+    private static int cachedBareSurfaceY(
+            ServerLevel level,
+            int subMinX,
+            int subMinZ,
+            int[][] cache,
+            int worldX,
+            int worldZ,
+            boolean ignoreIceBlocks
+    ) {
+        int lx = worldX - subMinX;
+        int lz = worldZ - subMinZ;
+        if (lx >= 0 && lx < SUBREGION_SIZE && lz >= 0 && lz < SUBREGION_SIZE) {
+            int val = cache[lx][lz];
+            if (val != Integer.MAX_VALUE) {
+                return val;
+            }
+            int computed = findBareTerrainSurfaceY(level, worldX, worldZ, ignoreIceBlocks);
+            cache[lx][lz] = computed;
+            return computed;
+        }
+        return findBareTerrainSurfaceY(level, worldX, worldZ, ignoreIceBlocks);
+    }
+
+    private static int[] buildDenseAxisCoords(int center, int halfSpan) {
+        int count = halfSpan + 1; // step 2 over [-halfSpan..+halfSpan] -> ceil((2*halfSpan+1)/2) + (odd? 1 : 0)
+        int[] buf = new int[count + 2];
+        int n = 0;
+        for (int d = -halfSpan; d <= halfSpan; d += 2) {
+            buf[n++] = center + d;
+        }
+        if ((halfSpan & 1) != 0) {
+            buf[n++] = center + halfSpan;
+        }
+        return Arrays.copyOf(buf, n);
+    }
+
+    private static DenseFootprintEvaluation evaluateFootprintDense(
+            ServerLevel level,
+            int subMinX,
+            int subMinZ,
+            int[][] surfaceCache,
+            int cx,
+            int cz,
+            int hw,
+            int hl,
+            boolean ignoreIceBlocks
+    ) {
+        int centerY = cachedBareSurfaceY(level, subMinX, subMinZ, surfaceCache, cx, cz, ignoreIceBlocks);
+        boolean centerDry = centerY != Integer.MIN_VALUE;
+
+        int coreHalfW = Math.max(2, (hw * 3) / 5);
+        int coreHalfL = Math.max(2, (hl * 3) / 5);
+        int coreWetCount = 0;
+        int outerWetCount = 0;
+
+        int[] xs = buildDenseAxisCoords(cx, hw);
+        int[] zs = buildDenseAxisCoords(cz, hl);
+        int[][] grid = new int[xs.length][zs.length];
+        int[] dryVals = new int[xs.length * zs.length];
+        int dryCount = 0;
+
+        for (int ix = 0; ix < xs.length; ix++) {
+            int dx = xs[ix] - cx;
+            for (int iz = 0; iz < zs.length; iz++) {
+                int dz = zs[iz] - cz;
+                int y = cachedBareSurfaceY(level, subMinX, subMinZ, surfaceCache, xs[ix], zs[iz], ignoreIceBlocks);
+                grid[ix][iz] = y;
+                if (y == Integer.MIN_VALUE) {
+                    if (Math.abs(dx) <= coreHalfW && Math.abs(dz) <= coreHalfL) {
+                        coreWetCount++;
+                    } else {
+                        outerWetCount++;
+                    }
+                } else {
+                    dryVals[dryCount++] = y;
+                }
+            }
+        }
+
+        if (dryCount == 0) {
+            return new DenseFootprintEvaluation(centerDry, coreWetCount, outerWetCount, 0, centerY, 0, 0);
+        }
+
+        Arrays.sort(dryVals, 0, dryCount);
+        int minY = dryVals[0];
+        int maxY = dryVals[dryCount - 1];
+        int medianY = dryVals[dryCount / 2];
+
+        long sumAbsDiff = 0;
+        for (int i = 0; i < dryCount; i++) {
+            sumAbsDiff += Math.abs(dryVals[i] - medianY);
+        }
+        int roughness = (int) Math.round((sumAbsDiff * 25.0) / dryCount);
+
+        int maxLocalStep = 0;
+        for (int ix = 0; ix < xs.length; ix++) {
+            for (int iz = 0; iz < zs.length; iz++) {
+                int a = grid[ix][iz];
+                if (a == Integer.MIN_VALUE) continue;
+                if (ix + 1 < xs.length && grid[ix + 1][iz] != Integer.MIN_VALUE) {
+                    maxLocalStep = Math.max(maxLocalStep, Math.abs(a - grid[ix + 1][iz]));
+                }
+                if (iz + 1 < zs.length && grid[ix][iz + 1] != Integer.MIN_VALUE) {
+                    maxLocalStep = Math.max(maxLocalStep, Math.abs(a - grid[ix][iz + 1]));
+                }
+            }
+        }
+
+        return new DenseFootprintEvaluation(centerDry, coreWetCount, outerWetCount, maxY - minY, medianY, roughness, maxLocalStep);
+    }
 
     /**
      * Resolves a terrain-aware plus-shape site placement inside the 64x64 subregion:

@@ -4,7 +4,6 @@ import com.warfront.Warfront;
 import com.warfront.client.faction.FactionClientState;
 import com.warfront.client.faction.FactionPanel;
 import com.warfront.mission.SubRegionMission;
-import com.warfront.network.CancelAttackPayload;
 import com.warfront.network.CollapseRegionPayload;
 import com.warfront.network.LaunchAttackPayload;
 import com.warfront.network.RequestRegionDetailsPayload;
@@ -31,7 +30,6 @@ public final class MapActionPanelController {
 
     private Button launchAttackButton;
     private Button defendAreaButton;
-    private Button cancelAttackButton;
     private Button confirmCampaignButton;
     private Button collapseRegionButton;
     private Button mapTabButton;
@@ -90,16 +88,10 @@ public final class MapActionPanelController {
                 .build());
         confirmCampaignButton.visible = false;
 
-        int cancelY = confirmY + btnHeight + btnGap;
-        cancelAttackButton = widgetAdder.apply(Button.builder(Component.translatable("screen.warfront.action.cancel_campaign"),
-                b -> onCancelAttack())
-                .bounds(rightLeft, cancelY, rightWidth, btnHeight)
-                .build());
-        cancelAttackButton.visible = false;
-
+        int collapseY = confirmY + btnHeight + btnGap;
         collapseRegionButton = widgetAdder.apply(Button.builder(Component.translatable("screen.warfront.action.collapse_region"),
                 b -> onCollapseRegion())
-                .bounds(rightLeft, cancelY, rightWidth, btnHeight)
+                .bounds(rightLeft, collapseY, rightWidth, btnHeight)
                 .build());
         collapseRegionButton.visible = false;
 
@@ -147,7 +139,7 @@ public final class MapActionPanelController {
                 if (isOwnFaction) {
                     return true;
                 }
-                if (sel.playerFactionName().isEmpty() && sel.regionReachable() && sel.playerInFactionRegion()) {
+                if (sel.playerFactionName().isEmpty() && sel.regionReachable()) {
                     return true;
                 }
             }
@@ -189,11 +181,18 @@ public final class MapActionPanelController {
         boolean isDefense = isDefense(sel);
         if (sel != null) {
             int bit = subZ * 2 + subX;
-            if (!isDefense && (sel.conqueredMask() & (1 << bit)) != 0) {
-                return Component.translatable("screen.warfront.subregion.secured_label", subX, subZ);
+            if ((sel.conqueredMask() & (1 << bit)) != 0) {
+                return Component.translatable(
+                        isDefense ? "screen.warfront.subregion.defended_label" : "screen.warfront.subregion.secured_label",
+                        subX, subZ);
             }
-            if (!isDefense && (sel.reachableMask() & (1 << bit)) == 0) {
-                return Component.translatable("screen.warfront.subregion.blocked_label", subX, subZ);
+            if (isDefense && (sel.lostMask() & (1 << bit)) != 0) {
+                return Component.translatable("screen.warfront.subregion.lost_label", subX, subZ);
+            }
+            if ((sel.reachableMask() & (1 << bit)) == 0) {
+                return Component.translatable(
+                        isDefense ? "screen.warfront.subregion.backline_label" : "screen.warfront.subregion.blocked_label",
+                        subX, subZ);
             }
         }
         SubRegionMission[] missions = (sel != null) ? state.getCachedMissions(sel.regionX(), sel.regionZ()) : null;
@@ -235,10 +234,6 @@ public final class MapActionPanelController {
             for (int i = 1; i < 4; i++) {
                 if (subRegionMissionButtons[i] != null) subRegionMissionButtons[i].visible = false;
             }
-
-            if (cancelAttackButton != null) {
-                cancelAttackButton.visible = false;
-            }
             return;
         }
 
@@ -250,13 +245,26 @@ public final class MapActionPanelController {
 
         // Protect regions currently in war: rival factions cannot attack or override campaign
         if (selectedRegion.underSiege() && !isDefense && !isAttacker) {
-            if (launchAttackButton != null) {
-                launchAttackButton.visible = true;
-                launchAttackButton.active = false;
-                launchAttackButton.setTooltip(Tooltip.create(Component.translatable("screen.warfront.tooltip.region_in_war")));
+            boolean isUnreachableWilderness = selectedRegion.owner() == Faction.UNCLAIMED
+                    && selectedRegion.attacker() != Faction.HUMANITY
+                    && selectedRegion.attacker() != Faction.UNCLAIMED
+                    && selectedRegion.playerFactionName().isEmpty()
+                    && !selectedRegion.regionReachable();
+            if (isUnreachableWilderness) {
+                if (launchAttackButton != null) { launchAttackButton.visible = false; launchAttackButton.setTooltip(null); }
+                if (defendAreaButton != null) {
+                    defendAreaButton.visible = true;
+                    defendAreaButton.active = false;
+                    defendAreaButton.setTooltip(Tooltip.create(Component.translatable("screen.warfront.tooltip.must_own_bordering")));
+                }
+            } else {
+                if (launchAttackButton != null) {
+                    launchAttackButton.visible = true;
+                    launchAttackButton.active = false;
+                    launchAttackButton.setTooltip(Tooltip.create(Component.translatable("screen.warfront.tooltip.region_in_war")));
+                }
+                if (defendAreaButton != null) defendAreaButton.visible = false;
             }
-            if (defendAreaButton != null) defendAreaButton.visible = false;
-            if (cancelAttackButton != null) cancelAttackButton.visible = false;
             if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
             if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
             for (int i = 0; i < 4; i++) {
@@ -285,7 +293,6 @@ public final class MapActionPanelController {
                 launchAttackButton.setTooltip(null);
             }
             defendAreaButton.visible = false;
-            if (cancelAttackButton != null) cancelAttackButton.visible = false;
             if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
             if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
             for (int i = 0; i < 4; i++) {
@@ -318,11 +325,12 @@ public final class MapActionPanelController {
                     int sx = i % 2;
                     int sz = i / 2;
                     int bit = sz * 2 + sx;
-                    boolean isConquered = !isDefense && ((selectedRegion.conqueredMask() & (1 << bit)) != 0);
-                    boolean reachable = isDefense || ((selectedRegion.reachableMask() & (1 << bit)) != 0);
+                    int settledMask = selectedRegion.conqueredMask() | (isDefense ? selectedRegion.lostMask() : 0);
+                    boolean isSettled = (settledMask & (1 << bit)) != 0;
+                    boolean reachable = (selectedRegion.reachableMask() & (1 << bit)) != 0;
                     subRegionMissionButtons[i].visible = true;
 
-                    if (isConquered || !reachable) {
+                    if (isSettled || !reachable) {
                         subRegionMissionButtons[i].active = false;
                         state.setSubRegionMissionToggled(i, false);
                     } else {
@@ -348,21 +356,26 @@ public final class MapActionPanelController {
             int launchableMask = isArmyRegion
                     ? (selectedRegion.underSiege() ? 0 : 0xF)
                     : (isDefense
-                        ? (0xF & ~selectedRegion.existingSiegeMask())
+                        ? (selectedRegion.reachableMask() & ~selectedRegion.conqueredMask() & ~selectedRegion.lostMask() & ~selectedRegion.existingSiegeMask())
                         : (selectedRegion.reachableMask() & ~selectedRegion.conqueredMask() & ~selectedRegion.existingSiegeMask()));
 
             if (confirmCampaignButton != null) {
                 confirmCampaignButton.visible = true;
+                boolean requiresAlliedStanding = !isDefense
+                        || (selectedRegion.owner() == Faction.UNCLAIMED && selectedRegion.playerFactionName().isEmpty());
                 boolean canConfirm = inFaction && launchableMask != 0;
                 if (!isDefense) {
-                    canConfirm = canConfirm && selectedRegion.regionReachable() && selectedRegion.playerInFactionRegion();
+                    canConfirm = canConfirm && selectedRegion.regionReachable();
+                }
+                if (requiresAlliedStanding) {
+                    canConfirm = canConfirm && selectedRegion.playerInFactionRegion();
                 }
                 confirmCampaignButton.active = canConfirm;
                 if (!inFaction) {
                     confirmCampaignButton.setTooltip(Tooltip.create(Component.translatable("screen.warfront.tooltip.must_be_in_faction")));
                 } else if (!isDefense && !selectedRegion.regionReachable()) {
                     confirmCampaignButton.setTooltip(Tooltip.create(Component.translatable("screen.warfront.tooltip.must_own_bordering")));
-                } else if (!isDefense && !selectedRegion.playerInFactionRegion()) {
+                } else if (requiresAlliedStanding && !selectedRegion.playerInFactionRegion()) {
                     confirmCampaignButton.setTooltip(Tooltip.create(Component.translatable("screen.warfront.tooltip.must_be_in_allied")));
                 } else if (launchableMask == 0) {
                     confirmCampaignButton.setTooltip(Tooltip.create(Component.translatable("screen.warfront.tooltip.no_remaining_missions")));
@@ -384,14 +397,6 @@ public final class MapActionPanelController {
                         ? Tooltip.create(Component.translatable("screen.warfront.tooltip.collapse_region"))
                         : null);
             }
-
-            if (cancelAttackButton != null) {
-                cancelAttackButton.visible = !showCollapse && selectedRegion.underSiege() && isDefense;
-                cancelAttackButton.active = inFaction;
-                if (isDefense) {
-                    cancelAttackButton.setMessage(Component.translatable("screen.warfront.action.cancel_defense"));
-                }
-            }
         }
 
         if (mapTabButton != null) mapTabButton.active = (state.getActiveTab() != RegionMapState.ActiveTab.MAP_VIEW);
@@ -401,7 +406,6 @@ public final class MapActionPanelController {
     private void hideAllCampaignButtons() {
         if (launchAttackButton != null) { launchAttackButton.visible = false; launchAttackButton.setTooltip(null); }
         if (defendAreaButton != null) defendAreaButton.visible = false;
-        if (cancelAttackButton != null) cancelAttackButton.visible = false;
         if (confirmCampaignButton != null) { confirmCampaignButton.visible = false; confirmCampaignButton.setTooltip(null); }
         if (collapseRegionButton != null) { collapseRegionButton.visible = false; collapseRegionButton.setTooltip(null); }
         for (int i = 0; i < 4; i++) {
@@ -475,21 +479,6 @@ public final class MapActionPanelController {
                 selectedRegion.subX(), selectedRegion.subZ(), state.getViewType()));
     }
 
-    private void onCancelAttack() {
-        SelectedRegion selectedRegion = state.getSelectedRegion();
-        if (selectedRegion != null && selectedRegion.underSiege()) {
-            PacketDistributor.sendToServer(new CancelAttackPayload(
-                    selectedRegion.regionX(), selectedRegion.regionZ(),
-                    selectedRegion.subX(), selectedRegion.subZ(), state.getViewType()));
-            state.clearStagedRegion();
-            state.setCampaignConfirmed(false);
-            state.clearConfirmedSubMask(selectedRegion.regionX(), selectedRegion.regionZ());
-            state.resetSubRegionToggles();
-            updateActionButtons();
-            renderer.markTextureDirty();
-        }
-    }
-
     private void onConfirmCampaign() {
         SelectedRegion selectedRegion = state.getSelectedRegion();
         if (selectedRegion == null || !(state.isDebugMap() || selectedRegion.isVisited())) {
@@ -505,7 +494,12 @@ public final class MapActionPanelController {
             return;
         }
 
-        if (isAttack && (!selectedRegion.regionReachable() || !selectedRegion.playerInFactionRegion())) {
+        boolean requiresAlliedStanding = !isDefense
+                || (selectedRegion.owner() == Faction.UNCLAIMED && selectedRegion.playerFactionName().isEmpty());
+        if (requiresAlliedStanding && !selectedRegion.playerInFactionRegion()) {
+            return;
+        }
+        if (isAttack && !selectedRegion.regionReachable()) {
             return;
         }
 
@@ -515,12 +509,14 @@ public final class MapActionPanelController {
                 subMask = 0xF;
             }
         } else {
+            int settledMask = selectedRegion.conqueredMask() | (isDefense ? selectedRegion.lostMask() : 0);
             for (int i = 0; i < 4; i++) {
                 int sx = i % 2;
                 int sz = i / 2;
                 int bit = sz * 2 + sx;
-                boolean isConquered = !isDefense && ((selectedRegion.conqueredMask() & (1 << bit)) != 0);
-                if (!isConquered && state.isSubRegionMissionToggled(i)) {
+                if ((settledMask & (1 << bit)) == 0
+                        && (selectedRegion.reachableMask() & (1 << bit)) != 0
+                        && state.isSubRegionMissionToggled(i)) {
                     subMask |= (1 << bit);
                 }
             }
@@ -572,8 +568,8 @@ public final class MapActionPanelController {
             int sz = i / 2;
             int bit = sz * 2 + sx;
 
-            boolean isConquered = !isDefense && ((sel.conqueredMask() & (1 << bit)) != 0);
-            if (isConquered) continue;
+            int settledMask = sel.conqueredMask() | (isDefense ? sel.lostMask() : 0);
+            if ((settledMask & (1 << bit)) != 0) continue;
 
             boolean isConfirmedActive = (sel.underSiege() && ((sel.existingSiegeMask() & (1 << bit)) != 0))
                     || state.isSubRegionConfirmed(sel.regionX(), sel.regionZ(), i);

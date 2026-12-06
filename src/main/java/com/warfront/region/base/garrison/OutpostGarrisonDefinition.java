@@ -5,7 +5,7 @@ import com.warfront.entity.PillagerCommanderEntity;
 import com.warfront.entity.PillagerMarksmanEntity;
 import com.warfront.entity.PillagerWarriorEntity;
 import com.warfront.ai.goal.MissionPostGuardGoal;
-import com.warfront.entity.ai.goal.OutpostMarksmanPatrolGoal;
+import com.warfront.ai.goal.OutpostMarksmanPatrolGoal;
 import com.warfront.loot.OutpostLootManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

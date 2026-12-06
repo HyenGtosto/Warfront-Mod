@@ -2,7 +2,7 @@ package com.warfront.mission.biome;
 
 import com.warfront.ai.goal.MissionPostGuardGoal;
 import com.warfront.entity.ModEntities;
-import com.warfront.entity.ai.goal.CampPerimeterPatrolGoal;
+import com.warfront.ai.goal.CampPerimeterPatrolGoal;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;

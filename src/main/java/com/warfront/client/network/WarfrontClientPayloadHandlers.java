@@ -1,6 +1,7 @@
 package com.warfront.client.network;
 
 import com.warfront.Warfront;
+import com.warfront.client.QuickRespawnClientState;
 import com.warfront.client.faction.FactionClientState;
 import com.warfront.client.hud.ActiveMissionHudOverlay;
 import com.warfront.client.map.ClientRegionTerrainCache;
@@ -10,6 +11,7 @@ import com.warfront.network.ActiveMissionHudPayload;
 import com.warfront.network.RegionDetailsPayload;
 import com.warfront.network.RegionMapPayload;
 import com.warfront.network.SyncBeaconSignalsPayload;
+import com.warfront.network.SyncQuickRespawnPayload;
 import com.warfront.network.faction.FactionActionFeedbackPayload;
 import com.warfront.network.faction.SyncFactionDataPayload;
 import net.minecraft.client.Minecraft;
@@ -32,6 +34,8 @@ public final class WarfrontClientPayloadHandlers {
                 WarfrontClientPayloadHandlers::handleRegionDetails);
         registrar.playToClient(ActiveMissionHudPayload.TYPE, ActiveMissionHudPayload.STREAM_CODEC,
                 WarfrontClientPayloadHandlers::handleActiveMissionHud);
+        registrar.playToClient(SyncQuickRespawnPayload.TYPE, SyncQuickRespawnPayload.STREAM_CODEC,
+                WarfrontClientPayloadHandlers::handleSyncQuickRespawn);
         registrar.playToClient(SyncBeaconSignalsPayload.TYPE, SyncBeaconSignalsPayload.STREAM_CODEC,
                 WarfrontClientPayloadHandlers::handleSyncBeaconSignals);
         registrar.playToClient(SyncFactionDataPayload.TYPE, SyncFactionDataPayload.STREAM_CODEC,
@@ -65,6 +69,10 @@ public final class WarfrontClientPayloadHandlers {
 
     public static void handleActiveMissionHud(ActiveMissionHudPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> ActiveMissionHudOverlay.updateHud(payload));
+    }
+
+    public static void handleSyncQuickRespawn(SyncQuickRespawnPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> QuickRespawnClientState.setAvailable(payload.available()));
     }
 
     public static void handleSyncBeaconSignals(SyncBeaconSignalsPayload payload, IPayloadContext context) {

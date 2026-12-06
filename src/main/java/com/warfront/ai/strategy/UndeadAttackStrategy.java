@@ -52,7 +52,7 @@ public class UndeadAttackStrategy implements FactionAttackStrategy {
         // 0. Retaliation Bias for connected candidates
         List<ScoredCandidate> retaliationCandidates = new ArrayList<>();
         for (AttackCandidate candidate : connectedCandidates) {
-            int retWeight = regions.getZombieRetaliation(candidate.targetRegionX(), candidate.targetRegionZ());
+            int retWeight = regions.getFactionRetaliation(faction, candidate.targetRegionX(), candidate.targetRegionZ());
             if (retWeight > 0) {
                 retaliationCandidates.add(new ScoredCandidate(candidate, 50.0D * retWeight));
             }

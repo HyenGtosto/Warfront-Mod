@@ -6,6 +6,7 @@ import com.warfront.Warfront;
 import com.warfront.region.generator.ProceduralRegionGenerator;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -28,6 +29,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 public final class RegionData extends SavedData {
     public static final int REGION_SIZE_BLOCKS = 128;
+    public static final long POST_CAPTURE_GRACE_TICKS = 5L * 60L * 20L;
 
     /**
      * Encodes coordinates into a guaranteed non-zero cluster ID so grid cell (0, 0)
@@ -57,7 +59,8 @@ public final class RegionData extends SavedData {
     private final Map<Long, SubRegionState> subRegions = new HashMap<>();
     private final Map<Long, SiegeCampaign> activeSieges = new HashMap<>();
     private final Map<Long, ReinforcementState> activeReinforcements = new HashMap<>();
-    private final Map<Long, Integer> zombieRetaliationWeights = new HashMap<>();
+    private final Map<Faction, Map<Long, Integer>> factionRetaliationWeights = new EnumMap<>(Faction.class);
+    private final Map<Long, Long> postCaptureGraceUntil = new HashMap<>();
     private final List<Component> warfrontLogs = new ArrayList<>();
     private final java.util.Set<Long> visitedRegions = new java.util.HashSet<>();
     private final Map<UUID, Set<Long>> playerVisitedRegions = new HashMap<>();
@@ -260,6 +263,13 @@ public final class RegionData extends SavedData {
             float attackerProgress = sTag.getFloat("attacker_progress");
             float defenderProgress = sTag.getFloat("defender_progress");
             boolean isFieldBattle = sTag.getBoolean("is_field_battle");
+            int defendedSubRegionsMask = sTag.contains("defended_sub_mask", Tag.TAG_INT)
+                    ? (sTag.getInt("defended_sub_mask") & 0xF)
+                    : 0;
+            int lostSubRegionsMask = sTag.contains("lost_sub_mask", Tag.TAG_INT)
+                    ? (sTag.getInt("lost_sub_mask") & 0xF)
+                    : 0;
+            defendedSubRegionsMask &= ~lostSubRegionsMask;
 
             data.activeSieges.put(targetId, new SiegeCampaign(
                     attacker,
@@ -274,7 +284,9 @@ public final class RegionData extends SavedData {
                     defenderPlayerFactionId,
                     attackerProgress,
                     defenderProgress,
-                    isFieldBattle
+                    isFieldBattle,
+                    defendedSubRegionsMask,
+                    lostSubRegionsMask
             ));
         }
 
@@ -334,10 +346,33 @@ public final class RegionData extends SavedData {
             }
         }
 
-        ListTag retTag = tag.getList("zombie_retaliation", Tag.TAG_COMPOUND);
-        for (int index = 0; index < retTag.size(); index++) {
-            CompoundTag rTag = retTag.getCompound(index);
-            data.zombieRetaliationWeights.put(rTag.getLong("region_id"), rTag.getInt("weight"));
+        ListTag legacyRetTag = tag.getList("zombie_retaliation", Tag.TAG_COMPOUND);
+        if (!legacyRetTag.isEmpty()) {
+            Map<Long, Integer> zombieMap = data.factionRetaliationWeights.computeIfAbsent(Faction.UNDEAD_HORDE, k -> new HashMap<>());
+            for (int index = 0; index < legacyRetTag.size(); index++) {
+                CompoundTag rTag = legacyRetTag.getCompound(index);
+                int weight = rTag.getInt("weight");
+                if (weight > 0) {
+                    zombieMap.put(rTag.getLong("region_id"), weight);
+                }
+            }
+        }
+
+        ListTag factionRetTag = tag.getList("faction_retaliation", Tag.TAG_COMPOUND);
+        for (int index = 0; index < factionRetTag.size(); index++) {
+            CompoundTag rTag = factionRetTag.getCompound(index);
+            Faction f = Faction.byId(rTag.getInt("faction_id"));
+            int weight = rTag.getInt("weight");
+            if (f != null && f.isAI() && weight > 0) {
+                data.factionRetaliationWeights.computeIfAbsent(f, k -> new HashMap<>())
+                        .put(rTag.getLong("region_id"), weight);
+            }
+        }
+
+        ListTag graceTag = tag.getList("post_capture_grace", Tag.TAG_COMPOUND);
+        for (int index = 0; index < graceTag.size(); index++) {
+            CompoundTag gTag = graceTag.getCompound(index);
+            data.postCaptureGraceUntil.put(gTag.getLong("region_id"), gTag.getLong("until_tick"));
         }
 
         if (tag.contains("active_campaign_missions", Tag.TAG_LIST)) {
@@ -500,6 +535,8 @@ public final class RegionData extends SavedData {
             sTag.putFloat("attacker_progress", sc.attackerProgress());
             sTag.putFloat("defender_progress", sc.defenderProgress());
             sTag.putBoolean("is_field_battle", sc.isFieldBattle());
+            sTag.putInt("defended_sub_mask", sc.defendedSubRegionsMask() & 0xF);
+            sTag.putInt("lost_sub_mask", sc.lostSubRegionsMask() & 0xF);
 
             ListTag sourcesTag = new ListTag();
             for (SourcePos src : sc.sources()) {
@@ -557,13 +594,28 @@ public final class RegionData extends SavedData {
         tag.put("player_visited_regions", playerVisitedTag);
 
         ListTag retTag = new ListTag();
-        for (Map.Entry<Long, Integer> entry : zombieRetaliationWeights.entrySet()) {
-            CompoundTag rTag = new CompoundTag();
-            rTag.putLong("region_id", entry.getKey());
-            rTag.putInt("weight", entry.getValue());
-            retTag.add(rTag);
+        for (Map.Entry<Faction, Map<Long, Integer>> factionEntry : factionRetaliationWeights.entrySet()) {
+            Faction f = factionEntry.getKey();
+            if (f == null || !f.isAI()) continue;
+            for (Map.Entry<Long, Integer> entry : factionEntry.getValue().entrySet()) {
+                if (entry.getValue() <= 0) continue;
+                CompoundTag rTag = new CompoundTag();
+                rTag.putInt("faction_id", f.id());
+                rTag.putLong("region_id", entry.getKey());
+                rTag.putInt("weight", entry.getValue());
+                retTag.add(rTag);
+            }
         }
-        tag.put("zombie_retaliation", retTag);
+        tag.put("faction_retaliation", retTag);
+
+        ListTag graceTag = new ListTag();
+        for (Map.Entry<Long, Long> entry : postCaptureGraceUntil.entrySet()) {
+            CompoundTag gTag = new CompoundTag();
+            gTag.putLong("region_id", entry.getKey());
+            gTag.putLong("until_tick", entry.getValue());
+            graceTag.add(gTag);
+        }
+        tag.put("post_capture_grace", graceTag);
 
         ListTag activeMissionsTag = new ListTag();
         for (Map.Entry<Long, Map<Integer, com.warfront.mission.ActiveSubRegionProgress>> regEntry :
@@ -803,34 +855,99 @@ public final class RegionData extends SavedData {
         return list;
     }
 
-    public void addZombieRetaliation(int regionX, int regionZ, int boost) {
+    public void addFactionRetaliation(Faction faction, int regionX, int regionZ, int boost) {
+        if (faction == null || !faction.isAI() || boost <= 0) {
+            return;
+        }
         long key = ChunkPos.asLong(regionX, regionZ);
-        int current = zombieRetaliationWeights.getOrDefault(key, 0);
-        zombieRetaliationWeights.put(key, Math.min(10, current + boost));
+        Map<Long, Integer> weights = factionRetaliationWeights.computeIfAbsent(faction, k -> new HashMap<>());
+        int current = weights.getOrDefault(key, 0);
+        weights.put(key, Math.min(10, current + boost));
         setDirty();
     }
 
-    public int getZombieRetaliation(int regionX, int regionZ) {
-        return zombieRetaliationWeights.getOrDefault(ChunkPos.asLong(regionX, regionZ), 0);
+    public int getFactionRetaliation(Faction faction, int regionX, int regionZ) {
+        if (faction == null || !faction.isAI()) {
+            return 0;
+        }
+        Map<Long, Integer> weights = factionRetaliationWeights.get(faction);
+        if (weights == null) {
+            return 0;
+        }
+        return weights.getOrDefault(ChunkPos.asLong(regionX, regionZ), 0);
     }
 
-    public void decayZombieRetaliation() {
-        if (zombieRetaliationWeights.isEmpty()) return;
+    public void clearFactionRetaliation(Faction faction, int regionX, int regionZ) {
+        if (faction == null) {
+            return;
+        }
+        Map<Long, Integer> weights = factionRetaliationWeights.get(faction);
+        if (weights != null && weights.remove(ChunkPos.asLong(regionX, regionZ)) != null) {
+            setDirty();
+        }
+    }
+
+    public void decayFactionRetaliation(Faction faction, long gameTime) {
+        if (faction == null || !faction.isAI()) {
+            return;
+        }
         boolean changed = false;
-        java.util.Iterator<Map.Entry<Long, Integer>> iterator = zombieRetaliationWeights.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<Long, Integer> entry = iterator.next();
-            int val = entry.getValue() - 1;
-            if (val <= 0) {
-                iterator.remove();
-            } else {
-                entry.setValue(val);
+        java.util.Iterator<Map.Entry<Long, Long>> graceIter = postCaptureGraceUntil.entrySet().iterator();
+        while (graceIter.hasNext()) {
+            if (graceIter.next().getValue() <= gameTime) {
+                graceIter.remove();
+                changed = true;
             }
-            changed = true;
+        }
+        Map<Long, Integer> weights = factionRetaliationWeights.get(faction);
+        if (weights != null && !weights.isEmpty()) {
+            java.util.Iterator<Map.Entry<Long, Integer>> iterator = weights.entrySet().iterator();
+            while (iterator.hasNext()) {
+                Map.Entry<Long, Integer> entry = iterator.next();
+                if (gameTime < postCaptureGraceUntil.getOrDefault(entry.getKey(), 0L)) {
+                    continue;
+                }
+                int val = entry.getValue() - 1;
+                if (val <= 0) {
+                    iterator.remove();
+                } else {
+                    entry.setValue(val);
+                }
+                changed = true;
+            }
         }
         if (changed) {
             setDirty();
         }
+    }
+
+    public void setPostCaptureGraceUntil(int regionX, int regionZ, long untilTick) {
+        postCaptureGraceUntil.put(ChunkPos.asLong(regionX, regionZ), untilTick);
+        setDirty();
+    }
+
+    public void clearPostCaptureGrace(int regionX, int regionZ) {
+        if (postCaptureGraceUntil.remove(ChunkPos.asLong(regionX, regionZ)) != null) {
+            setDirty();
+        }
+    }
+
+    public boolean isUnderPostCaptureGrace(int regionX, int regionZ, long gameTime) {
+        Long until = postCaptureGraceUntil.get(ChunkPos.asLong(regionX, regionZ));
+        return until != null && gameTime < until;
+    }
+
+    public void addZombieRetaliation(int regionX, int regionZ, int boost) {
+        addFactionRetaliation(Faction.UNDEAD_HORDE, regionX, regionZ, boost);
+    }
+
+    public int getZombieRetaliation(int regionX, int regionZ) {
+        return getFactionRetaliation(Faction.UNDEAD_HORDE, regionX, regionZ);
+    }
+
+    public void decayZombieRetaliation() {
+        long gameTime = (this.level != null) ? this.level.getGameTime() : Long.MAX_VALUE;
+        decayFactionRetaliation(Faction.UNDEAD_HORDE, gameTime);
     }
 
     public Map<Long, SiegeCampaign> getActiveSieges() {
@@ -974,6 +1091,14 @@ public final class RegionData extends SavedData {
         return RegionTopologyService.computeReachableMask(this, regionX, regionZ, null);
     }
 
+    public boolean hasFriendlyBorderEdge(int targetRX, int targetRZ, int neighborRX, int neighborRZ, UUID playerFactionId) {
+        return RegionTopologyService.hasFriendlyBorderEdge(this, targetRX, targetRZ, neighborRX, neighborRZ, playerFactionId);
+    }
+
+    public boolean isPlayerInUnlostFactionSubRegion(BlockPos pos, UUID playerFactionId) {
+        return RegionTopologyService.isPlayerInUnlostFactionSubRegion(this, pos, playerFactionId);
+    }
+
     public void setSiege(int regionX, int regionZ, int subX, int subZ, boolean underSiege) {
         RegionCaptureService.setSiege(this, regionX, regionZ, subX, subZ, underSiege);
     }
@@ -1044,6 +1169,34 @@ public final class RegionData extends SavedData {
 
     public synchronized void collapseRegionForHumanity(ServerLevel level, int regionX, int regionZ, UUID winningPfId, boolean viaTimeout) {
         RegionCaptureService.collapseRegionForHumanity(this, level, regionX, regionZ, winningPfId, viaTimeout);
+    }
+
+    public int computeDefenseFrontierMask(int regionX, int regionZ) {
+        return RegionTopologyService.computeDefenseFrontierMask(this, regionX, regionZ);
+    }
+
+    public int getDefenseMaxLosses(int regionX, int regionZ) {
+        return RegionTopologyService.getDefenseMaxLosses(this, regionX, regionZ);
+    }
+
+    public boolean isDefenseWon(int regionX, int regionZ) {
+        return RegionTopologyService.isDefenseWon(this, regionX, regionZ);
+    }
+
+    public boolean isDefenseLost(int regionX, int regionZ) {
+        return RegionTopologyService.isDefenseLost(this, regionX, regionZ);
+    }
+
+    public synchronized void failDefenseSubRegion(ServerLevel level, int regionX, int regionZ, int subX, int subZ) {
+        RegionCaptureService.failDefenseSubRegion(this, level, regionX, regionZ, subX, subZ);
+    }
+
+    public synchronized void concludeDefenseVictory(ServerLevel level, int regionX, int regionZ) {
+        RegionCaptureService.concludeDefenseVictory(this, level, regionX, regionZ);
+    }
+
+    public synchronized void concludeDefenseDefeat(ServerLevel level, int regionX, int regionZ) {
+        RegionCaptureService.concludeDefenseDefeat(this, level, regionX, regionZ);
     }
 
     public void setOwner(int regionX, int regionZ, Faction faction) {
@@ -1231,22 +1384,44 @@ public final class RegionData extends SavedData {
             UUID defenderPlayerFactionId,
             float attackerProgress,
             float defenderProgress,
-            boolean isFieldBattle
+            boolean isFieldBattle,
+            int defendedSubRegionsMask,
+            int lostSubRegionsMask
     ) {
+        public SiegeCampaign(
+                Faction attacker,
+                int targetRegionX, int targetRegionZ,
+                List<SourcePos> sources,
+                boolean encircled,
+                long startTick,
+                long durationTicks,
+                int activeSubRegionsMask,
+                long attackerClusterId,
+                UUID attackerPlayerFactionId,
+                UUID defenderPlayerFactionId,
+                float attackerProgress,
+                float defenderProgress,
+                boolean isFieldBattle
+        ) {
+            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, durationTicks,
+                    activeSubRegionsMask, attackerClusterId, attackerPlayerFactionId, defenderPlayerFactionId,
+                    attackerProgress, defenderProgress, isFieldBattle, 0, 0);
+        }
+
         public SiegeCampaign(Faction attacker, int targetRegionX, int targetRegionZ, List<SourcePos> sources, boolean encircled, long startTick) {
-            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, 12000L, 0xF, 0L, null, null, 0.0F, 0.0F, false);
+            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, 12000L, 0xF, 0L, null, null, 0.0F, 0.0F, false, 0, 0);
         }
 
         public SiegeCampaign(Faction attacker, int targetRegionX, int targetRegionZ, List<SourcePos> sources, boolean encircled, long startTick, long durationTicks) {
-            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, durationTicks, 0xF, 0L, null, null, 0.0F, 0.0F, false);
+            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, durationTicks, 0xF, 0L, null, null, 0.0F, 0.0F, false, 0, 0);
         }
 
         public SiegeCampaign(Faction attacker, int targetRegionX, int targetRegionZ, List<SourcePos> sources, boolean encircled, long startTick, long durationTicks, int activeSubRegionsMask) {
-            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, durationTicks, activeSubRegionsMask, 0L, null, null, 0.0F, 0.0F, false);
+            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, durationTicks, activeSubRegionsMask, 0L, null, null, 0.0F, 0.0F, false, 0, 0);
         }
 
         public SiegeCampaign(Faction attacker, int targetRegionX, int targetRegionZ, List<SourcePos> sources, boolean encircled, long startTick, long durationTicks, int activeSubRegionsMask, long attackerClusterId) {
-            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, durationTicks, activeSubRegionsMask, attackerClusterId, null, null, 0.0F, 0.0F, false);
+            this(attacker, targetRegionX, targetRegionZ, sources, encircled, startTick, durationTicks, activeSubRegionsMask, attackerClusterId, null, null, 0.0F, 0.0F, false, 0, 0);
         }
 
         public SiegeCampaign withSources(List<SourcePos> newSources) {
@@ -1255,7 +1430,8 @@ public final class RegionData extends SavedData {
                     newSources, encircled,
                     startTick, durationTicks, activeSubRegionsMask, attackerClusterId,
                     attackerPlayerFactionId, defenderPlayerFactionId,
-                    attackerProgress, defenderProgress, isFieldBattle
+                    attackerProgress, defenderProgress, isFieldBattle,
+                    defendedSubRegionsMask, lostSubRegionsMask
             );
         }
 
@@ -1265,7 +1441,8 @@ public final class RegionData extends SavedData {
                     sources, encircled,
                     startTick, durationTicks, newActiveMask, attackerClusterId,
                     attackerPlayerFactionId, defenderPlayerFactionId,
-                    attackerProgress, defenderProgress, isFieldBattle
+                    attackerProgress, defenderProgress, isFieldBattle,
+                    defendedSubRegionsMask, lostSubRegionsMask
             );
         }
 
@@ -1275,7 +1452,21 @@ public final class RegionData extends SavedData {
                     sources, encircled,
                     startTick, newDurationTicks, activeSubRegionsMask, attackerClusterId,
                     attackerPlayerFactionId, defenderPlayerFactionId,
-                    attackerProgress, defenderProgress, isFieldBattle
+                    attackerProgress, defenderProgress, isFieldBattle,
+                    defendedSubRegionsMask, lostSubRegionsMask
+            );
+        }
+
+        public SiegeCampaign withDefenseMasks(int newDefendedMask, int newLostMask) {
+            int cleanLost = newLostMask & 0xF;
+            int cleanDefended = (newDefendedMask & 0xF) & ~cleanLost;
+            return new SiegeCampaign(
+                    attacker, targetRegionX, targetRegionZ,
+                    sources, encircled,
+                    startTick, durationTicks, activeSubRegionsMask, attackerClusterId,
+                    attackerPlayerFactionId, defenderPlayerFactionId,
+                    attackerProgress, defenderProgress, isFieldBattle,
+                    cleanDefended, cleanLost
             );
         }
     }

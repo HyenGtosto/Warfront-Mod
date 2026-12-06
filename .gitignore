@@ -52,3 +52,5 @@ tools/
 ### Agent ###
 AGENTS.md
 post_code_cleanup.md
+graphify-out/
+.graphifyignore

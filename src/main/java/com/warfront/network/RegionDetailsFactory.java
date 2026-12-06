@@ -50,10 +50,8 @@ public final class RegionDetailsFactory {
         PlayerFaction pf = factionData.getFactionByPlayer(player.getUUID());
         UUID pfId = (pf != null) ? pf.getId() : null;
 
-        RegionData.Region playerRegion = regions.regionAt(player.blockPosition());
         boolean playerInFactionRegion = (pfId != null)
-                && (playerRegion.owner() == Faction.HUMANITY)
-                && pfId.equals(playerRegion.playerFactionId());
+                && regions.isPlayerInUnlostFactionSubRegion(player.blockPosition(), pfId);
 
         int dominoThreshold = regions.calculateDominoThreshold(regionX, regionZ);
         int reachableMask = regions.computeReachableMask(regionX, regionZ, pfId);
@@ -61,11 +59,14 @@ public final class RegionDetailsFactory {
         boolean regionReachable = regions.isRegionReachable(regionX, regionZ, pfId);
 
         int existingSiegeMask = 0;
+        int lostMask = 0;
         if (siege != null) {
             if (siege.attacker() == Faction.HUMANITY) {
                 existingSiegeMask = siege.activeSubRegionsMask() & ~conqueredMask;
             } else {
-                existingSiegeMask = ActiveCampaignMissionManager.getActiveSubRegionsMask(regionX, regionZ);
+                lostMask = siege.lostSubRegionsMask() & 0xF;
+                existingSiegeMask = ActiveCampaignMissionManager.getActiveSubRegionsMask(regionX, regionZ)
+                        & ~(conqueredMask | lostMask);
             }
         }
 
@@ -152,7 +153,7 @@ public final class RegionDetailsFactory {
                         playerFactionName, playerInFactionRegion),
                 new RegionDetailsPayload.SiegeStatus(
                         (siege != null), remainingTicks, dominoThreshold, reachableMask, regionReachable,
-                        existingSiegeMask, conqueredMask, attackerFactionId, attackerFactionName,
+                        existingSiegeMask, conqueredMask, lostMask, attackerFactionId, attackerFactionName,
                         isAwaitingReinf, reinfRemainingTicks, isEncircled, readyToCollapse),
                 new RegionDetailsPayload.FieldBattleStatus(isFieldBattle, attackerProgress, defenderProgress),
                 new RegionDetailsPayload.ArmyInfo(hasArmy, armyOrdinal, armyEpithet),

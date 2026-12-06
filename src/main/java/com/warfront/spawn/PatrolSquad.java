@@ -64,6 +64,7 @@ public class PatrolSquad {
     private long waypointExpectedTicks = PatrolNavigationHelper.MIN_EXPECTED_MARCH_TICKS;
     private UUID homingPlayerUuid = null;
     private BlockPos occupationHub = null;
+    private boolean huntModeActive = false;
 
     public PatrolSquad(UUID squadId, int regionX, int regionZ, int subX, int subZ, BlockPos initialWaypoint) {
         this.squadId = squadId;
@@ -143,6 +144,54 @@ public class PatrolSquad {
         this.occupationHub = null;
     }
 
+    public synchronized boolean isHuntModeActive() {
+        return this.huntModeActive;
+    }
+
+    public synchronized void clearHuntMode() {
+        this.huntModeActive = false;
+    }
+
+    /**
+     * Directs a non-aggroed squad toward an attacking player's position during Eliminate Hostiles.
+     * Aggro/combat resets the march/stuck timer; while unaggroed, the stuck despawn timer keeps ticking.
+     */
+    public synchronized void updatePlayerHuntWaypoint(ServerLevel level, BlockPos playerPos) {
+        if (retired || homingPlayerUuid != null || playerPos == null || level == null) {
+            return;
+        }
+        List<Mob> living = getLivingMembers(level);
+        if (living.isEmpty()) {
+            return;
+        }
+        if (PatrolNavigationHelper.isAnyMemberAggroedOrInCombat(living)) {
+            this.huntModeActive = false;
+            this.waypointElapsedMarchTicks = 0L;
+            return;
+        }
+
+        BlockPos safeTarget = PatrolNavigationHelper.resolveSafeWalkTarget(
+                level, playerPos.getX(), playerPos.getZ(), playerPos.getY(), 5, null);
+        BlockPos target = (safeTarget != null) ? safeTarget.immutable() : playerPos.immutable();
+
+        this.holdingGround = false;
+        this.holdTicksRemaining = 0;
+        this.arrivedMembers.clear();
+
+        if (!this.huntModeActive) {
+            BlockPos fromPos = (!Double.isNaN(this.centroidX) && !Double.isNaN(this.centroidZ))
+                    ? new BlockPos((int) Math.round(this.centroidX), living.get(0).getBlockY(), (int) Math.round(this.centroidZ))
+                    : living.get(0).blockPosition();
+            this.huntModeActive = true;
+            this.currentWaypoint = target;
+            this.lastCentroidRefreshGameTime = Long.MIN_VALUE;
+            resetWaypointReachTimer(fromPos);
+        } else if (this.currentWaypoint == null || this.currentWaypoint.distSqr(target) >= 4.0D) {
+            this.currentWaypoint = target;
+            this.lastCentroidRefreshGameTime = Long.MIN_VALUE;
+        }
+    }
+
     public synchronized void resetWaypointReachTimer(BlockPos fromPos) {
         this.waypointElapsedMarchTicks = 0L;
         this.waypointExpectedTicks = PatrolNavigationHelper.computeExpectedMarchTicks(fromPos, currentWaypoint);
@@ -160,6 +209,7 @@ public class PatrolSquad {
             return false;
         }
         if (PatrolNavigationHelper.isAnyMemberAggroedOrInCombat(living)) {
+            this.waypointElapsedMarchTicks = 0L;
             return false;
         }
         this.waypointElapsedMarchTicks += SubregionPatrolManager.EVAL_INTERVAL_TICKS;
@@ -504,9 +554,15 @@ public class PatrolSquad {
                 : Math.max(2, (int) Math.ceil(livingCount * WAYPOINT_QUORUM_FRACTION));
 
         if (arrivedMembers.size() >= required) {
-            holdingGround = true;
-            holdTicksRemaining = HOLD_GROUND_DURATION_TICKS;
-            arrivedMembers.clear();
+            if (this.huntModeActive) {
+                this.huntModeActive = false;
+                this.arrivedMembers.clear();
+                this.waypointElapsedMarchTicks = 0L;
+            } else {
+                holdingGround = true;
+                holdTicksRemaining = HOLD_GROUND_DURATION_TICKS;
+                arrivedMembers.clear();
+            }
         }
     }
 

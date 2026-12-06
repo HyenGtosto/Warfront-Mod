@@ -5,11 +5,13 @@ import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.ai.goal.SubregionPatrolGoal;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
+import com.warfront.mission.CampaignPresenceTracker;
 import com.warfront.mission.MissionProfile;
 import com.warfront.mission.MissionType;
 import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
+import com.warfront.region.SubRegionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -233,11 +235,15 @@ public final class SubregionPatrolManager {
         }
         Mob mob = event.getEntity();
         CompoundTag data = mob.getPersistentData();
-        boolean isManaged = data.getBoolean("isPatrolMob")
-                || data.getBoolean("isScoutMob")
-                || (data.getBoolean("warfront_roaming")
-                    && !data.getBoolean("warfront_garrison")
-                    && !data.getBoolean("isMissionMob"));
+        boolean isManaged = !data.getBoolean("isAttackRoamer")
+                && !mob.getTags().contains("warfront_attack_roamer")
+                && !data.getBoolean("isHQSquadMob")
+                && !mob.getTags().contains("warfront_hq_patrol")
+                && (data.getBoolean("isPatrolMob")
+                    || data.getBoolean("isScoutMob")
+                    || (data.getBoolean("warfront_roaming")
+                        && !data.getBoolean("warfront_garrison")
+                        && !data.getBoolean("isMissionMob")));
         if (!isManaged) {
             return;
         }
@@ -296,9 +302,30 @@ public final class SubregionPatrolManager {
         }
     }
 
+    public static boolean isActiveHuntSquadMob(UUID mobUuid) {
+        if (mobUuid == null) {
+            return false;
+        }
+        PatrolSquad squad = MOB_TO_SQUAD.get(mobUuid);
+        if (squad == null || squad.isRetired()) {
+            return false;
+        }
+        if (squad.isHuntModeActive()) {
+            return true;
+        }
+        ActiveSubRegionProgress progress = ActiveCampaignMissionManager.getActiveProgress(
+                squad.getRegionX(), squad.getRegionZ(), squad.getSubX(), squad.getSubZ());
+        return progress != null && !progress.isCompleted() && progress.missionType().isEliminateHostiles();
+    }
+
     public static boolean onManagedMobJoin(Mob mob, ServerLevel level) {
         CompoundTag data = mob.getPersistentData();
-        if (data.getBoolean("warfront_garrison") || data.getBoolean("isMissionMob")) {
+        if (data.getBoolean("warfront_garrison")
+                || data.getBoolean("isMissionMob")
+                || data.getBoolean("isAttackRoamer")
+                || mob.getTags().contains("warfront_attack_roamer")
+                || data.getBoolean("isHQSquadMob")
+                || mob.getTags().contains("warfront_hq_patrol")) {
             return false;
         }
 
@@ -433,6 +460,9 @@ public final class SubregionPatrolManager {
                             squad.getUnloadedSinceGameTime() >= 0L ? "unloaded-expired" : "empty");
                     continue;
                 }
+                double refX = !Double.isNaN(squad.getCentroidX()) ? squad.getCentroidX() : squad.getHomeCenterX();
+                double refZ = !Double.isNaN(squad.getCentroidZ()) ? squad.getCentroidZ() : squad.getHomeCenterZ();
+                updateEliminateHostilesHuntTarget(level, squad, refX, refZ);
                 if (squad.tickStuckReachTimer(level, gameTime)) {
                     squad.discardMembers(level);
                     retireSquad(level, subKey, squad, "stuck-timeout");
@@ -512,12 +542,16 @@ public final class SubregionPatrolManager {
                 if (!ActiveCampaignMissionManager.isAttackingPlayerPresentInRegion(level, rx, rz)) {
                     continue;
                 }
-                if (progress.missionType() == MissionType.WAR_HORN_RELAY) {
+                if (progress.missionType() == MissionType.WARHORN_TOWER
+                        || progress.missionType().isDefense()) {
                     continue;
                 }
-                if (progress.missionType() == MissionType.KILL_COUNT) {
+                if (progress.missionType() == MissionType.ELIMINATE_HOSTILES_EASY) {
                     maxSquads = 3;
-                    cooldownTicks = 45L * 20L;
+                    cooldownTicks = 30L * 20L;
+                } else if (progress.missionType() == MissionType.ELIMINATE_HOSTILES_HARD) {
+                    maxSquads = 3;
+                    cooldownTicks = 20L * 20L;
                 } else if (progress.missionType() == MissionType.MOUNTAIN_BEACON_BASTION
                         && progress.secondaryCurrentProgress() < 1) {
                     maxSquads = 2;
@@ -760,7 +794,41 @@ public final class SubregionPatrolManager {
             }
             return null;
         }
+        updateEliminateHostilesHuntTarget(level, squad, spawnBorder.getX() + 0.5D, spawnBorder.getZ() + 0.5D);
         return squad;
+    }
+
+    private static void updateEliminateHostilesHuntTarget(
+            ServerLevel level,
+            PatrolSquad squad,
+            double refX,
+            double refZ
+    ) {
+        if (level == null || squad == null) {
+            return;
+        }
+        ActiveSubRegionProgress progress = ActiveCampaignMissionManager.getActiveProgress(
+                squad.getRegionX(), squad.getRegionZ(), squad.getSubX(), squad.getSubZ());
+        if (progress == null || progress.isCompleted() || !progress.missionType().isEliminateHostiles()) {
+            squad.clearHuntMode();
+            return;
+        }
+
+        ServerPlayer closest = CampaignPresenceTracker.getClosestAttackingPlayerForSubregion(
+                level, squad.getRegionX(), squad.getRegionZ(), squad.getSubX(), squad.getSubZ(), refX, refZ);
+        if (closest == null) {
+            squad.clearHuntMode();
+            return;
+        }
+
+        int subMinX = squad.getRegionX() * RegionData.REGION_SIZE_BLOCKS + squad.getSubX() * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxX = subMinX + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
+        int subMinZ = squad.getRegionZ() * RegionData.REGION_SIZE_BLOCKS + squad.getSubZ() * SubRegionPos.SUBREGION_SIZE_BLOCKS;
+        int subMaxZ = subMinZ + SubRegionPos.SUBREGION_SIZE_BLOCKS - 1;
+
+        int targetX = Math.clamp(closest.getBlockX(), subMinX + 2, subMaxX - 2);
+        int targetZ = Math.clamp(closest.getBlockZ(), subMinZ + 2, subMaxZ - 2);
+        squad.updatePlayerHuntWaypoint(level, new BlockPos(targetX, closest.getBlockY(), targetZ));
     }
 
     /**

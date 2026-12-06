@@ -30,8 +30,7 @@ public class SalvageMachineryBlock extends Block {
     public static final BooleanProperty DISARMED = BooleanProperty.create("disarmed");
 
     public enum SalvageType {
-        WAR_DESK,
-        HORN_BELL
+        WAR_DESK
     }
 
     private final SalvageType salvageType;
@@ -86,10 +85,6 @@ public class SalvageMachineryBlock extends Block {
         List<ItemStack> drops = new ArrayList<>();
         if (!state.getValue(DISARMED)) {
             return drops;
-        }
-
-        if (salvageType == SalvageType.HORN_BELL) {
-            drops.add(new ItemStack(WarfrontBlocks.ACOUSTIC_WAR_HORN_RELAY.get()));
         }
         return drops;
     }

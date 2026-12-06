@@ -63,6 +63,9 @@ final class RegionCaptureService {
 
     static void setRegionSiegeWithCampaign(RegionData data, int targetX, int targetZ, SiegeCampaign campaign) {
         int mask = campaign.activeSubRegionsMask();
+        int defendedMask = campaign.defendedSubRegionsMask() & 0xF;
+        int lostMask = campaign.lostSubRegionsMask() & 0xF;
+        boolean isDefenseCampaign = !campaign.isFieldBattle() && campaign.attacker() != Faction.HUMANITY;
         RegionState targetRegion = data.getSavedRegionState(targetX, targetZ);
         if (targetRegion == null) {
             ServerLevel targetLevel = data.boundLevel();
@@ -72,10 +75,18 @@ final class RegionCaptureService {
         for (int sx = 0; sx <= 1; sx++) {
             for (int sz = 0; sz <= 1; sz++) {
                 int bit = sz * 2 + sx;
-                boolean isSubActive = (mask & (1 << bit)) != 0;
+                int bitMask = 1 << bit;
+                boolean isSubActive = (mask & bitMask) != 0;
                 SubRegionState current = data.subRegionAt(targetX, targetZ, sx, sz);
+                if (isDefenseCampaign && (lostMask & bitMask) != 0) {
+                    data.subRegionMap().put(RegionData.subRegionKey(targetX, targetZ, sx, sz),
+                            new SubRegionState(campaign.attacker(), 0.0F, false, campaign.attackerClusterId(), null));
+                    continue;
+                }
                 boolean siegeFlag;
-                if (targetRegion.owner() == Faction.HUMANITY) {
+                if (isDefenseCampaign) {
+                    siegeFlag = (defendedMask & bitMask) == 0;
+                } else if (targetRegion.owner() == Faction.HUMANITY) {
                     siegeFlag = isSubActive || current.underSiege();
                 } else {
                     siegeFlag = isSubActive && current.owner() != Faction.HUMANITY;
@@ -98,6 +109,18 @@ final class RegionCaptureService {
             }
         }
 
+        Region targetRegion = data.regionAt(regionX, regionZ);
+        boolean isDefenseWar = faction == Faction.HUMANITY && activeCampaign != null
+                && !activeCampaign.isFieldBattle()
+                && activeCampaign.attacker() != Faction.HUMANITY
+                && (targetRegion.owner() == Faction.HUMANITY || (targetRegion.owner() == Faction.UNCLAIMED && activeCampaign.defenderPlayerFactionId() != null));
+        if (isDefenseWar) {
+            int bitMask = 1 << (subZ * 2 + subX);
+            if ((activeCampaign.lostSubRegionsMask() & bitMask) != 0) {
+                return;
+            }
+        }
+
         UUID effectivePfId = playerFactionId;
         if (effectivePfId == null && activeCampaign != null) {
             if (activeCampaign.attacker() == faction) {
@@ -109,8 +132,8 @@ final class RegionCaptureService {
 
         long key = RegionData.subRegionKey(regionX, regionZ, subX, subZ);
         SubRegionState prevSubState = data.subRegionAt(regionX, regionZ, subX, subZ);
-        if (faction == Faction.HUMANITY && prevSubState.owner() == Faction.UNDEAD_HORDE) {
-            data.addZombieRetaliation(regionX, regionZ, 2);
+        if (faction == Faction.HUMANITY && prevSubState.owner() != null && prevSubState.owner().isAI()) {
+            data.addFactionRetaliation(prevSubState.owner(), regionX, regionZ, 2);
         }
         long subClusterId = (faction == Faction.HUMANITY) ? 0L : prevSubState.clusterId();
         if (subClusterId == 0L && faction.isAI()) {
@@ -126,43 +149,24 @@ final class RegionCaptureService {
         }
 
         int dominoThreshold = RegionBalanceCalculator.calculateDominoThreshold(data, regionX, regionZ);
-        Region targetRegion = data.regionAt(regionX, regionZ);
-
-        boolean isDefenseWar = faction == Faction.HUMANITY && activeCampaign != null && activeCampaign.attacker() != Faction.HUMANITY
-                && (targetRegion.owner() == Faction.HUMANITY || (targetRegion.owner() == Faction.UNCLAIMED && activeCampaign.defenderPlayerFactionId() != null));
 
         if (isDefenseWar) {
-            int securedCount = 0;
-            for (int sx = 0; sx <= 1; sx++) {
-                for (int sz = 0; sz <= 1; sz++) {
-                    if (!data.subRegionAt(regionX, regionZ, sx, sz).underSiege()) {
-                        securedCount++;
-                    }
-                }
-            }
+            int bitMask = 1 << (subZ * 2 + subX);
+            int newLost = activeCampaign.lostSubRegionsMask() & 0xF;
+            int newDefended = (activeCampaign.defendedSubRegionsMask() | bitMask) & ~newLost;
+            int newActive = activeCampaign.activeSubRegionsMask() & ~bitMask;
+            SiegeCampaign updatedCampaign = activeCampaign
+                    .withActiveSubRegionsMask(newActive)
+                    .withDefenseMasks(newDefended, newLost);
+            data.activeSiegeMap().put(regionKey, updatedCampaign);
 
-            boolean allMandatorySecured = RegionTopologyService.areAllMandatoryBaseMissionsSecured(data, regionX, regionZ, targetRegion);
-
-            if (securedCount >= dominoThreshold && allMandatorySecured) {
-                UUID winningDefenderPfId = activeCampaign.defenderPlayerFactionId() != null ? activeCampaign.defenderPlayerFactionId() : targetRegion.playerFactionId();
-                Component defNameComp = Faction.HUMANITY.displayName();
-                if (level != null && winningDefenderPfId != null) {
-                    PlayerFaction pf = PlayerFactionData.get(level).getFactionById(winningDefenderPfId);
-                    if (pf != null) defNameComp = Component.literal(pf.getName());
-                }
-
-                if (targetRegion.owner() == Faction.UNCLAIMED && winningDefenderPfId != null) {
-                    claim(data, level, regionX, regionZ, Faction.HUMANITY, 20.0F, 20.0F, BaseTier.BASE_TIER_0, winningDefenderPfId);
-                    data.addLog(level, Component.translatable("log.warfront.wilderness_repelled", regionX, regionZ, defNameComp));
-                    RegionData.broadcastTitle(level, Component.translatable("title.warfront.wilderness_secured"), Component.translatable("subtitle.warfront.wilderness_secured", regionX, regionZ, defNameComp));
-                    Warfront.LOGGER.info("Wilderness incursion repelled: Region ({}, {}) claimed by {}.", regionX, regionZ, defNameComp.getString());
-                } else {
-                    setRegionSiege(data, regionX, regionZ, false);
-                    data.activeSiegeMap().remove(regionKey);
-                    data.addLog(level, Component.translatable("log.warfront.defense_successful", regionX, regionZ, defNameComp));
-                    RegionData.broadcastTitle(level, Component.translatable("title.warfront.defense_successful"), Component.translatable("subtitle.warfront.defense_successful", regionX, regionZ, defNameComp));
-                    Warfront.LOGGER.info("Defense successful: Region ({}, {}), siege cleared by {}.", regionX, regionZ, defNameComp.getString());
-                }
+            if (RegionTopologyService.isDefenseWon(data, regionX, regionZ)) {
+                concludeDefenseVictory(data, level, regionX, regionZ);
+            } else {
+                int defendedCount = Integer.bitCount(newDefended);
+                int remainingFrontier = Integer.bitCount(RegionTopologyService.computeDefenseFrontierMask(data, regionX, regionZ));
+                data.addLog(level, Component.translatable("log.warfront.defense_subregion_won",
+                        subX, subZ, regionX, regionZ, defendedCount, defendedCount + remainingFrontier));
                 if (level != null) {
                     RequestRegionMapPayload.notifyActiveMapTerminals(level);
                 }
@@ -259,6 +263,128 @@ final class RegionCaptureService {
             }
         }
 
+        data.setDirty();
+    }
+
+    static void failDefenseSubRegion(RegionData data, ServerLevel level, int regionX, int regionZ, int subX, int subZ) {
+        long regionKey = ChunkPos.asLong(regionX, regionZ);
+        SiegeCampaign siege = data.activeSiegeMap().get(regionKey);
+        if (siege == null || siege.isFieldBattle() || siege.attacker() == Faction.HUMANITY) {
+            return;
+        }
+        int bit = subZ * 2 + subX;
+        int bitMask = 1 << bit;
+        if (((siege.defendedSubRegionsMask() | siege.lostSubRegionsMask()) & bitMask) != 0) {
+            return;
+        }
+
+        int newLost = (siege.lostSubRegionsMask() | bitMask) & 0xF;
+        int newDefended = (siege.defendedSubRegionsMask() & 0xF) & ~newLost;
+        int newActive = siege.activeSubRegionsMask() & ~bitMask;
+        SiegeCampaign updated = siege
+                .withActiveSubRegionsMask(newActive)
+                .withDefenseMasks(newDefended, newLost);
+        data.activeSiegeMap().put(regionKey, updated);
+
+        // Flip lost quadrant to enemy occupation and switch from siege roamer exclusion to ambient patrols (underSiege = false)
+        data.subRegionMap().put(
+                RegionData.subRegionKey(regionX, regionZ, subX, subZ),
+                new SubRegionState(siege.attacker(), 0.0F, false, siege.attackerClusterId(), null));
+        data.setDirty();
+
+        int lostCount = Integer.bitCount(newLost);
+        int maxLosses = RegionTopologyService.getDefenseMaxLosses(data, regionX, regionZ);
+        data.addLog(level, Component.translatable("log.warfront.defense_subregion_lost",
+                subX, subZ, regionX, regionZ, siege.attacker().displayName(), lostCount, maxLosses));
+        Warfront.LOGGER.info("Defense subregion lost: Region ({}, {}) Sub ({}, {}) occupied by {} ({}/{} losses).",
+                regionX, regionZ, subX, subZ, siege.attacker().commandName(), lostCount, maxLosses);
+
+        if (RegionTopologyService.isDefenseLost(data, regionX, regionZ)) {
+            concludeDefenseDefeat(data, level, regionX, regionZ);
+        } else if (RegionTopologyService.isDefenseWon(data, regionX, regionZ)) {
+            concludeDefenseVictory(data, level, regionX, regionZ);
+        } else if (level != null) {
+            reevaluateAllActiveSiegeVectors(data, level);
+            RequestRegionMapPayload.notifyActiveMapTerminals(level);
+        }
+    }
+
+    static void concludeDefenseVictory(RegionData data, ServerLevel level, int regionX, int regionZ) {
+        long regionKey = ChunkPos.asLong(regionX, regionZ);
+        SiegeCampaign siege = data.activeSiegeMap().remove(regionKey);
+        if (siege == null) {
+            return;
+        }
+
+        Region targetRegion = data.regionAt(regionX, regionZ);
+        UUID winningDefenderPfId = siege.defenderPlayerFactionId() != null ? siege.defenderPlayerFactionId() : targetRegion.playerFactionId();
+        Component defNameComp = Faction.HUMANITY.displayName();
+        if (level != null && winningDefenderPfId != null) {
+            PlayerFaction pf = PlayerFactionData.get(level).getFactionById(winningDefenderPfId);
+            if (pf != null) {
+                defNameComp = Component.literal(pf.getName());
+            }
+        }
+
+        int dominoThreshold = RegionBalanceCalculator.calculateDominoThreshold(data, regionX, regionZ);
+        int defendedCount = Integer.bitCount(siege.defendedSubRegionsMask() & 0xF);
+        int winSectors = Math.max(dominoThreshold, defendedCount);
+
+        if (targetRegion.owner() == Faction.UNCLAIMED && winningDefenderPfId != null) {
+            claim(data, level, regionX, regionZ, Faction.HUMANITY, 20.0F, 20.0F, BaseTier.BASE_TIER_0, winningDefenderPfId);
+            ActiveCampaignMissionManager.endCampaignWithScenario(level, regionX, regionZ, winSectors, dominoThreshold, true);
+            if (level != null) {
+                SubregionPatrolManager.onRegionCaptured(level, regionX, regionZ);
+                RequestRegionMapPayload.notifyActiveMapTerminals(level);
+            }
+            data.addLog(level, Component.translatable("log.warfront.wilderness_repelled", regionX, regionZ, defNameComp));
+            RegionData.broadcastTitle(level, Component.translatable("title.warfront.wilderness_secured"), Component.translatable("subtitle.warfront.wilderness_secured", regionX, regionZ, defNameComp));
+            Warfront.LOGGER.info("Wilderness incursion repelled: Region ({}, {}) claimed by {}.", regionX, regionZ, defNameComp.getString());
+        } else {
+            revertRegionSubRegionsToOwner(data, regionX, regionZ);
+            ActiveCampaignMissionManager.endCampaignWithScenario(level, regionX, regionZ, winSectors, dominoThreshold, true);
+            if (level != null) {
+                SubregionPatrolManager.onRegionCaptured(level, regionX, regionZ);
+                RequestRegionMapPayload.notifyActiveMapTerminals(level);
+            }
+            data.addLog(level, Component.translatable("log.warfront.defense_successful", regionX, regionZ, defNameComp));
+            RegionData.broadcastTitle(level, Component.translatable("title.warfront.defense_successful"), Component.translatable("subtitle.warfront.defense_successful", regionX, regionZ, defNameComp));
+            Warfront.LOGGER.info("Defense successful: Region ({}, {}), frontline cleared by {}.", regionX, regionZ, defNameComp.getString());
+        }
+        data.setDirty();
+    }
+
+    static void concludeDefenseDefeat(RegionData data, ServerLevel level, int regionX, int regionZ) {
+        long regionKey = ChunkPos.asLong(regionX, regionZ);
+        SiegeCampaign siege = data.activeSiegeMap().get(regionKey);
+        if (siege == null || siege.isFieldBattle() || siege.attacker() == Faction.HUMANITY) {
+            return;
+        }
+
+        Faction attacker = siege.attacker();
+        Region targetRegion = data.regionAt(regionX, regionZ);
+        UUID defPfId = siege.defenderPlayerFactionId() != null ? siege.defenderPlayerFactionId() : targetRegion.playerFactionId();
+        Component defenderComp = Faction.HUMANITY.displayName();
+        if (level != null && defPfId != null) {
+            PlayerFaction pf = PlayerFactionData.get(level).getFactionById(defPfId);
+            if (pf != null) {
+                defenderComp = Component.literal(pf.getName());
+            }
+        }
+
+        int dominoThreshold = RegionBalanceCalculator.calculateDominoThreshold(data, regionX, regionZ);
+        BaseTier baseTier = data.determineBaseTierForConqueredRegion(level, regionX, regionZ, attacker);
+        // claim() reads attackerClusterId from activeSiegeMap before setRegion() clears the siege and active missions
+        claim(data, level, regionX, regionZ, attacker, 0.0F, 0.0F, baseTier, null);
+        data.activeSiegeMap().remove(regionKey);
+        ActiveCampaignMissionManager.endCampaignWithScenario(level, regionX, regionZ, 0, dominoThreshold, false);
+        data.addLog(level, Component.translatable("log.warfront.defense_collapsed",
+                regionX, regionZ, defenderComp, attacker.displayName()));
+        Warfront.LOGGER.info("Defense collapsed (loss quota exceeded): Region ({}, {}) [{}] conquered by {}.",
+                regionX, regionZ, defenderComp.getString(), attacker.commandName());
+        if (level != null) {
+            RequestRegionMapPayload.notifyActiveMapTerminals(level);
+        }
         data.setDirty();
     }
 
@@ -390,7 +516,24 @@ final class RegionCaptureService {
 
         long finalClusterId = (faction == Faction.HUMANITY) ? 0L : clusterId;
         RegionState existing = data.regionMap().get(regionId);
-        Faction oldFaction = (existing != null) ? existing.owner() : Faction.UNCLAIMED;
+        Faction oldFaction = (existing != null)
+                ? existing.owner()
+                : (effectiveLevel != null
+                        ? ProceduralRegionGenerator.getInstance().generateRawRegionState(
+                                effectiveLevel, data.rawWorldSeedField(), regionX, regionZ).owner()
+                        : Faction.UNCLAIMED);
+        if (faction == Faction.HUMANITY && oldFaction != null && oldFaction.isAI()) {
+            data.addFactionRetaliation(oldFaction, regionX, regionZ, 6);
+            if (effectiveLevel != null) {
+                data.setPostCaptureGraceUntil(regionX, regionZ,
+                        effectiveLevel.getGameTime() + RegionData.POST_CAPTURE_GRACE_TICKS);
+            }
+        } else if (faction != Faction.HUMANITY) {
+            data.clearPostCaptureGrace(regionX, regionZ);
+            if (faction != null && faction.isAI()) {
+                data.clearFactionRetaliation(faction, regionX, regionZ);
+            }
+        }
         UUID oldPlayerFactionId = (existing != null) ? existing.playerFactionId() : null;
         boolean basePlaced = (existing != null && existing.baseTier() == baseTier) && existing.basePlaced();
         float finalStability = (faction == Faction.HUMANITY) ? 20.0F : Math.clamp(stability, 0.0F, 100.0F);
@@ -803,6 +946,11 @@ final class RegionCaptureService {
                     int targetZ = campaign.targetRegionZ();
 
                     setRegionSiege(data, targetX, targetZ, false);
+                    revertRegionSubRegionsToOwner(data, targetX, targetZ);
+                    ActiveCampaignMissionManager.clearCampaign(level, targetX, targetZ);
+                    if (level != null) {
+                        SubregionPatrolManager.onRegionCaptured(level, targetX, targetZ);
+                    }
 
                     data.addLog(Component.translatable("log.warfront.staging_captured",
                             claimedRegionX, claimedRegionZ, targetX, targetZ));
@@ -837,7 +985,10 @@ final class RegionCaptureService {
                     int nx = trx + off[0];
                     int nz = trz + off[1];
                     Region neighbor = data.regionAt(nx, nz);
-                    if (neighbor.owner() == Faction.HUMANITY && (attackerPfId == null || attackerPfId.equals(neighbor.playerFactionId()))) {
+                    boolean validEdge = (attackerPfId == null)
+                            ? (neighbor.owner() == Faction.HUMANITY)
+                            : RegionTopologyService.hasFriendlyBorderEdge(data, trx, trz, nx, nz, attackerPfId);
+                    if (validEdge) {
                         currentValidSources.add(new SourcePos(nx, nz));
                     }
                 }
@@ -883,6 +1034,7 @@ final class RegionCaptureService {
                 setRegionSiege(data, trx, trz, false);
                 ActiveCampaignMissionManager.clearCampaign(level, trx, trz);
                 revertRegionSubRegionsToOwner(data, trx, trz);
+                SubregionPatrolManager.onRegionCaptured(level, trx, trz);
                 if (campaign.isFieldBattle()) {
                     FieldBattleManager.clearHudForFieldBattle(level, trx, trz, campaign.attackerPlayerFactionId(), campaign.defenderPlayerFactionId());
                 }
@@ -894,6 +1046,14 @@ final class RegionCaptureService {
         for (Map.Entry<Long, SiegeCampaign> update : updatedSieges.entrySet()) {
             data.activeSiegeMap().put(update.getKey(), update.getValue());
             anyChanges = true;
+        }
+
+        for (Map.Entry<Long, SiegeCampaign> update : updatedSieges.entrySet()) {
+            SiegeCampaign updated = update.getValue();
+            if (!updated.isFieldBattle() && updated.attacker() != Faction.HUMANITY
+                    && RegionTopologyService.isDefenseWon(data, updated.targetRegionX(), updated.targetRegionZ())) {
+                concludeDefenseVictory(data, level, updated.targetRegionX(), updated.targetRegionZ());
+            }
         }
 
         if (anyChanges) {

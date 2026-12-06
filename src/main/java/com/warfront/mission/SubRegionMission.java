@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
  * Stores structured generation metadata required for UI display and
  * server-side mission execution:
  * <ul>
- *   <li>{@code type}: category of mission (e.g. FORWARD_PATROL, COMMAND_BUNKER)</li>
+ *   <li>{@code type}: category of mission (e.g. ELIMINATE_HOSTILES_EASY, COMMAND_BUNKER)</li>
  *   <li>{@code objectiveType}: gameplay mechanics category (e.g. DESTROY_STRUCTURE, ELIMINATE_LEADER)</li>
  *   <li>{@code targetFaction}: enemy faction to be engaged</li>
  *   <li>{@code subX}, {@code subZ}: subregion index coordinates (0 or 1)</li>
@@ -44,14 +44,14 @@ public record SubRegionMission(
      * Localized mission name component.
      */
     public Component localizedName() {
-        return Component.translatable(nameKey != null ? nameKey : "mission.warfront.kill_count.name");
+        return Component.translatable(nameKey != null ? nameKey : "mission.warfront.eliminate_hostiles.name");
     }
 
     /**
      * Localized mission description component.
      */
     public Component localizedDescription() {
-        return Component.translatable(descriptionKey != null ? descriptionKey : "mission.warfront.kill_count.desc");
+        return Component.translatable(descriptionKey != null ? descriptionKey : "mission.warfront.eliminate_hostiles.desc");
     }
 
     /**

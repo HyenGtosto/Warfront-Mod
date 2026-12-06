@@ -108,7 +108,7 @@ public final class MapOverlayRenderer {
         missionLogoLoc = loadTexture("mission_logo");
         warAttackLoc = loadTexture("war_attack");
         warDefenseLoc = loadTexture("war_defense");
-        MISSION_TYPE_TEXTURES.put(MissionType.WAR_HORN_RELAY, loadTexture("mission_war_horn_relay"));
+        MISSION_TYPE_TEXTURES.put(MissionType.WARHORN_TOWER, loadTexture("mission_warhorn_tower"));
     }
 
     private static ResourceLocation loadTexture(String name) {
@@ -565,7 +565,7 @@ public final class MapOverlayRenderer {
             int subX = i % 2;
             int subZ = i / 2;
             int bit = subZ * 2 + subX;
-            if ((sel.conqueredMask() & (1 << bit)) != 0) continue; // skip conquered
+            if (((sel.conqueredMask() | sel.lostMask()) & (1 << bit)) != 0) continue; // skip settled
 
             int subMinCX = sel.regionX() * 8 + subX * 4;
             int subMinCZ = sel.regionZ() * 8 + subZ * 4;
@@ -623,7 +623,7 @@ public final class MapOverlayRenderer {
             int subX = i % 2;
             int subZ = i / 2;
             int bit = subZ * 2 + subX;
-            if ((sel.conqueredMask() & (1 << bit)) != 0) continue; // conquered — no icon
+            if (((sel.conqueredMask() | sel.lostMask()) & (1 << bit)) != 0) continue; // settled — no icon
 
             // Center of this subregion in chunk coordinates
             double centerCX = sel.regionX() * 8 + subX * 4 + 2.0;

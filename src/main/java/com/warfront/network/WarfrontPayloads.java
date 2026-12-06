@@ -23,6 +23,8 @@ public final class WarfrontPayloads {
                 CollapseRegionPayload::handle);
         registrar.playToServer(CloseMapSessionPayload.TYPE, CloseMapSessionPayload.STREAM_CODEC,
                 CloseMapSessionPayload::handle);
+        registrar.playToServer(RequestQuickRespawnPayload.TYPE, RequestQuickRespawnPayload.STREAM_CODEC,
+                RequestQuickRespawnPayload::handle);
 
         // Faction Payloads (C2S)
         registrar.playToServer(com.warfront.network.faction.CreateFactionPayload.TYPE, com.warfront.network.faction.CreateFactionPayload.STREAM_CODEC,
@@ -64,6 +66,7 @@ public final class WarfrontPayloads {
         registrar.playToClient(RegionMapPayload.TYPE, RegionMapPayload.STREAM_CODEC, (payload, context) -> {});
         registrar.playToClient(RegionDetailsPayload.TYPE, RegionDetailsPayload.STREAM_CODEC, (payload, context) -> {});
         registrar.playToClient(ActiveMissionHudPayload.TYPE, ActiveMissionHudPayload.STREAM_CODEC, (payload, context) -> {});
+        registrar.playToClient(SyncQuickRespawnPayload.TYPE, SyncQuickRespawnPayload.STREAM_CODEC, (payload, context) -> {});
         registrar.playToClient(SyncBeaconSignalsPayload.TYPE, SyncBeaconSignalsPayload.STREAM_CODEC, (payload, context) -> {});
         registrar.playToClient(com.warfront.network.faction.SyncFactionDataPayload.TYPE,
                 com.warfront.network.faction.SyncFactionDataPayload.STREAM_CODEC, (payload, context) -> {});

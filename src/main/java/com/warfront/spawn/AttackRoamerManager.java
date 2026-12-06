@@ -67,6 +67,10 @@ public final class AttackRoamerManager {
     /** Holding box half-extent around selected frontline goal spot (8x8 holding area). */
     private static final double GOAL_BOX_HALF_EXTENT = 4.0D;
 
+    /** Minimum horizontal separation between concurrent active squad frontline goals in the same region. */
+    public static final double MIN_GOAL_SEPARATION_BLOCKS = 24.0D;
+    private static final double MIN_GOAL_SEPARATION_SQ = MIN_GOAL_SEPARATION_BLOCKS * MIN_GOAL_SEPARATION_BLOCKS;
+
     private static volatile UUID SESSION_ID = UUID.randomUUID();
 
     public static UUID getSessionId() {
@@ -98,6 +102,8 @@ public final class AttackRoamerManager {
         public int initialSize() { return initialSize; }
         public void setInitialSize(int initialSize) { this.initialSize = initialSize; }
         public List<UUID> memberUuids() { return memberUuids; }
+        public int goalX() { return goalX; }
+        public int goalZ() { return goalZ; }
         public long spawnGameTime() { return spawnGameTime; }
         public boolean isRetired() { return retired; }
         public void markRetired() { this.retired = true; }
@@ -443,13 +449,19 @@ public final class AttackRoamerManager {
                         rx, rz, wipedSquads.size(), squads.size(), maxSquads);
             }
 
+            // Pause new Attack Roamer squad spawns while any defense mission is active in this region,
+            // leaving pre-existing Attack Roamer squads alive on the field.
+            if (com.warfront.mission.ActiveCampaignMissionManager.getActiveSubRegionsMask(rx, rz) != 0) {
+                continue;
+            }
+
             // Check if we can spawn a new squad (below cap and timer ready)
             if (squads.size() < maxSquads) {
                 Long lastSpawn = LAST_SPAWN_TIME_BY_REGION.get(regionKey);
                 boolean timerReady = (lastSpawn == null) || ((gameTime - lastSpawn) >= spawnInterval);
 
                 if (timerReady) {
-                    ActiveSquad newSquad = spawnNewSquadForSiege(level, regions, rx, rz, campaign);
+                    ActiveSquad newSquad = spawnNewSquadForSiege(level, regions, rx, rz, campaign, squads);
                     if (newSquad != null) {
                         squads.add(newSquad);
                         LAST_SPAWN_TIME_BY_REGION.put(regionKey, gameTime);
@@ -465,17 +477,54 @@ public final class AttackRoamerManager {
             ServerLevel level,
             RegionData regions,
             int rx, int rz,
-            RegionData.SiegeCampaign campaign) {
+            RegionData.SiegeCampaign campaign,
+            List<ActiveSquad> existingSquads) {
 
-        FrontlineShape shape = new FrontlineShape(rx, rz, campaign.sources());
-        BlockPos borderSpawnPos = shape.getRandomBorderSpawnPos(level, level.getRandom());
-        if (borderSpawnPos == null) {
+        FrontlineShape shape = new FrontlineShape(
+                rx, rz, campaign.sources(),
+                campaign.lostSubRegionsMask(), campaign.defendedSubRegionsMask());
+
+        BlockPos borderSpawnPos = null;
+        BlockPos destPos = null;
+        double bestMinDistSq = -1.0D;
+
+        for (int candidate = 0; candidate < 12; candidate++) {
+            BlockPos candSpawn = shape.getRandomBorderSpawnPos(level, level.getRandom());
+            if (candSpawn == null) {
+                continue;
+            }
+            BlockPos candDest = shape.calculateFrontlineDestination(candSpawn.getX(), candSpawn.getZ(), level);
+
+            double minDistSq = Double.MAX_VALUE;
+            if (existingSquads != null) {
+                for (ActiveSquad existing : existingSquads) {
+                    if (existing == null || existing.isRetired()) {
+                        continue;
+                    }
+                    double dx = candDest.getX() - existing.goalX();
+                    double dz = candDest.getZ() - existing.goalZ();
+                    double dSq = dx * dx + dz * dz;
+                    if (dSq < minDistSq) {
+                        minDistSq = dSq;
+                    }
+                }
+            }
+
+            if (minDistSq > bestMinDistSq) {
+                bestMinDistSq = minDistSq;
+                borderSpawnPos = candSpawn;
+                destPos = candDest;
+            }
+            if (minDistSq >= MIN_GOAL_SEPARATION_SQ) {
+                break;
+            }
+        }
+
+        if (borderSpawnPos == null || destPos == null) {
             return null;
         }
 
-        BlockPos destPos = shape.calculateFrontlineDestination(borderSpawnPos.getX(), borderSpawnPos.getZ(), level);
-
-        // Determine which attacking source region this squad is staging from based on the border spawn position
+        // Determine attacking source resistance from an external edge source if adjacent, otherwise max of campaign sources
         int minX = rx * RegionData.REGION_SIZE_BLOCKS;
         int maxX = minX + RegionData.REGION_SIZE_BLOCKS - 1;
         int minZ = rz * RegionData.REGION_SIZE_BLOCKS;
@@ -489,25 +538,36 @@ public final class AttackRoamerManager {
         int srcX = rx;
         int srcZ = rz;
         int minDist = Math.min(Math.min(distNorth, distSouth), Math.min(distWest, distEast));
+        float attackerResistance = 0.0F;
 
-        if (minDist == distNorth) {
-            srcZ = rz - 1;
-        } else if (minDist == distSouth) {
-            srcZ = rz + 1;
-        } else if (minDist == distWest) {
-            srcX = rx - 1;
-        } else {
-            srcX = rx + 1;
+        if (minDist <= 8) {
+            if (minDist == distNorth) {
+                srcZ = rz - 1;
+            } else if (minDist == distSouth) {
+                srcZ = rz + 1;
+            } else if (minDist == distWest) {
+                srcX = rx - 1;
+            } else {
+                srcX = rx + 1;
+            }
+            if (campaign.sources() != null) {
+                for (RegionData.SourcePos declared : campaign.sources()) {
+                    if (declared.x() == srcX && declared.z() == srcZ) {
+                        attackerResistance = regions.calculateEffectiveResistance(srcX, srcZ);
+                        break;
+                    }
+                }
+            }
         }
 
-        float attackerResistance = regions.calculateEffectiveResistance(srcX, srcZ);
-
-        // Fallback: If border source region resistance is non-positive, evaluate all declared campaign sources
+        // Fallback: If spawn is from an internal lost-subregion breach or source has non-positive resistance, use max declared source resistance
         if (attackerResistance <= 0.0F && campaign.sources() != null && !campaign.sources().isEmpty()) {
             for (RegionData.SourcePos src : campaign.sources()) {
                 float r = regions.calculateEffectiveResistance(src.x(), src.z());
                 if (r > attackerResistance) {
                     attackerResistance = r;
+                    srcX = src.x();
+                    srcZ = src.z();
                 }
             }
         }

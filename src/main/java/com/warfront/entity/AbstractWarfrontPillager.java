@@ -6,6 +6,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.DifficultyInstance;
@@ -23,6 +24,7 @@ import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
+import java.util.UUID;
 
 /**
  * Shared base for all Warfront Pillager Conquerors combat units.
@@ -43,6 +45,9 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private boolean terrainVariantResolved = false;
     private long commanderOrderExpiryGameTime = 0L;
+    @Nullable
+    private UUID lastPlayerTargetUuid = null;
+    private long lastPlayerTargetGameTime = -1L;
 
     protected AbstractWarfrontPillager(EntityType<? extends AbstractIllager> entityType, Level level) {
         super(entityType, level);
@@ -50,6 +55,12 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
 
     protected boolean usesTerrainVariant() {
         return false;
+    }
+
+    @Override
+    protected void registerGoals() {
+        super.registerGoals();
+        this.goalSelector.addGoal(0, new com.warfront.ai.goal.EvacuateBlastZoneGoal(this));
     }
 
     @Override
@@ -168,6 +179,32 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
             return;
         }
         super.setTarget(target);
+        if (target instanceof ServerPlayer sp && !this.level().isClientSide) {
+            this.lastPlayerTargetUuid = sp.getUUID();
+            this.lastPlayerTargetGameTime = this.level().getGameTime();
+        }
+    }
+
+    @Nullable
+    public ServerPlayer getRecentAggroedPlayer(ServerLevel level, long maxAgeTicks) {
+        if (level == null) {
+            return null;
+        }
+        if (this.getTarget() instanceof ServerPlayer sp && sp.isAlive() && !sp.isSpectator()) {
+            this.lastPlayerTargetUuid = sp.getUUID();
+            this.lastPlayerTargetGameTime = level.getGameTime();
+            return sp;
+        }
+        if (this.lastPlayerTargetUuid != null
+                && this.lastPlayerTargetGameTime >= 0L
+                && (level.getGameTime() - this.lastPlayerTargetGameTime) <= maxAgeTicks) {
+            if (level.getPlayerByUUID(this.lastPlayerTargetUuid) instanceof ServerPlayer sp
+                    && sp.isAlive()
+                    && !sp.isSpectator()) {
+                return sp;
+            }
+        }
+        return null;
     }
 
     @Override

@@ -2,11 +2,13 @@ package com.warfront;
 
 import com.warfront.ai.AIAttackManager;
 import com.warfront.ai.MeleeEngagementManager;
+import com.warfront.ai.WallBreakerDistressManager;
 import com.warfront.entity.AlliedFactionHelper;
 import com.warfront.entity.SmokeScreenEntity;
 import com.warfront.event.RegionTriggerEvents;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.FieldBattleManager;
+import com.warfront.mission.QuickRespawnManager;
 import com.warfront.mission.site.MissionSiteSnapshotManager;
 import com.warfront.mission.site.PendingSalvageManager;
 import com.warfront.network.RequestRegionMapPayload;
@@ -59,6 +61,8 @@ public final class WarfrontSessionLifecycle {
         AlliedFactionHelper.clearPendingKnockback();
         RegionTriggerEvents.clearAll();
         FieldBattleManager.clearAll();
+        QuickRespawnManager.clearSessionState();
+        WallBreakerDistressManager.clearSessionState();
     }
 
     public static void onOverworldLoad() {
@@ -85,5 +89,6 @@ public final class WarfrontSessionLifecycle {
         RequestRegionMapPayload.clearPlayerTerrainCache(player.getUUID());
         RegionTriggerEvents.removePlayer(player.getUUID());
         FieldBattleManager.removePlayer(player.getUUID());
+        QuickRespawnManager.removePlayer(player.getUUID());
     }
 }

@@ -270,7 +270,7 @@ public final class RegionScoutManager {
             }
 
             List<int[]> candidates = regEntry.getValue();
-            int[] chosenSub = candidates.get(level.getRandom().nextInt(candidates.size()));
+            int[] chosenSub = pickPreferredSubregion(level, candidates);
             int rx = chosenSub[0];
             int rz = chosenSub[1];
             int sx = chosenSub[2];
@@ -306,6 +306,31 @@ public final class RegionScoutManager {
         long lastHorn = LAST_REINFORCEMENT_HORN_TIME.getOrDefault(subKey, 0L);
         long reinforcementCooldown = com.warfront.region.WarfrontDifficultyHelper.scaleScoutCooldownTicks(level, REINFORCEMENT_COOLDOWN_TICKS);
         return gameTime < lastHorn + reinforcementCooldown;
+    }
+
+    private static int[] pickPreferredSubregion(ServerLevel level, List<int[]> candidates) {
+        if (candidates.size() <= 1 || level.getServer() == null) {
+            return candidates.get(level.getRandom().nextInt(candidates.size()));
+        }
+        int[] best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (int[] sub : candidates) {
+            double centerX = sub[0] * 128.0D + sub[2] * 64.0D + 32.0D;
+            double centerZ = sub[1] * 128.0D + sub[3] * 64.0D + 32.0D;
+            for (ServerPlayer player : level.players()) {
+                if (!player.isAlive() || player.isSpectator() || player.isCreative()) {
+                    continue;
+                }
+                double dx = player.getX() - centerX;
+                double dz = player.getZ() - centerZ;
+                double distSq = dx * dx + dz * dz;
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    best = sub;
+                }
+            }
+        }
+        return best != null ? best : candidates.get(level.getRandom().nextInt(candidates.size()));
     }
 
     public static void triggerScoutReinforcements(ServerLevel level, int rx, int rz, int sx, int sz, Player player) {

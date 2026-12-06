@@ -24,7 +24,7 @@ public record RegionDetailsPayload(
                 new RegionIdentity(regionX, regionZ, subX, subZ,
                         Faction.UNCLAIMED.id(), 0.0F, 0.0F, BaseTier.BASE_TIER_0.id(),
                         false, null, 0L, 0L, "", false),
-                new SiegeStatus(false, 0L, 3, 0xF, true, 0, 0,
+                new SiegeStatus(false, 0L, 3, 0xF, true, 0, 0, 0,
                         Faction.UNCLAIMED.id(), "", false, 0L, false, false),
                 new FieldBattleStatus(false, 0.0F, 0.0F),
                 new ArmyInfo(false, 0, 0),
@@ -61,6 +61,7 @@ public record RegionDetailsPayload(
             boolean regionReachable = ByteBufCodecs.BOOL.decode(buf);
             int existingSiegeMask = ByteBufCodecs.VAR_INT.decode(buf);
             int conqueredMask = ByteBufCodecs.VAR_INT.decode(buf);
+            int lostMask = ByteBufCodecs.VAR_INT.decode(buf);
             int attackerFactionId = ByteBufCodecs.VAR_INT.decode(buf);
             String attackerFactionName = ByteBufCodecs.STRING_UTF8.decode(buf);
             boolean isAwaitingReinforcements = ByteBufCodecs.BOOL.decode(buf);
@@ -85,7 +86,7 @@ public record RegionDetailsPayload(
                     new RegionIdentity(rx, rz, sx, sz, factionId, stability, resistance, baseTierId,
                             isVisited, baseAnchor, missionSeed, baseSeed, playerFactionName, playerInFactionRegion),
                     new SiegeStatus(underSiege, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable,
-                            existingSiegeMask, conqueredMask, attackerFactionId, attackerFactionName,
+                            existingSiegeMask, conqueredMask, lostMask, attackerFactionId, attackerFactionName,
                             isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, readyToCollapse),
                     new FieldBattleStatus(isFieldBattle, attackerProgress, defenderProgress),
                     new ArmyInfo(hasArmy, armyOrdinalIndex, armyEpithetIndex),
@@ -122,6 +123,7 @@ public record RegionDetailsPayload(
             ByteBufCodecs.BOOL.encode(buf, s.regionReachable());
             ByteBufCodecs.VAR_INT.encode(buf, s.existingSiegeMask());
             ByteBufCodecs.VAR_INT.encode(buf, s.conqueredMask());
+            ByteBufCodecs.VAR_INT.encode(buf, s.lostMask());
             ByteBufCodecs.VAR_INT.encode(buf, s.attackerFactionId());
             ByteBufCodecs.STRING_UTF8.encode(buf, s.attackerFactionName() != null ? s.attackerFactionName() : "");
             ByteBufCodecs.BOOL.encode(buf, s.isAwaitingReinforcements());
@@ -177,6 +179,7 @@ public record RegionDetailsPayload(
             boolean regionReachable,
             int existingSiegeMask,
             int conqueredMask,
+            int lostMask,
             int attackerFactionId,
             String attackerFactionName,
             boolean isAwaitingReinforcements,

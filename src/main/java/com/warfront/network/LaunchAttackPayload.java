@@ -81,9 +81,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                         player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.bordering_required_defend"));
                         return;
                     }
-                    RegionData.Region playerRegion = regions.regionAt(player.blockPosition());
-                    boolean playerInFactionRegion = (playerRegion.owner() == com.warfront.region.Faction.HUMANITY) && playerFaction.getId().equals(playerRegion.playerFactionId());
-                    if (!playerInFactionRegion) {
+                    if (!regions.isPlayerInUnlostFactionSubRegion(player.blockPosition(), playerFaction.getId())) {
                         player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.must_be_in_friendly_defend"));
                         return;
                     }
@@ -99,16 +97,29 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             if (requestedMask == 0) {
                 return;
             }
-            int validDefenseMask = requestedMask;
+            int defendedMask = existingSiege.defendedSubRegionsMask() & 0xF;
+            int lostMask = existingSiege.lostSubRegionsMask() & 0xF;
+            int frontierMask = regions.computeDefenseFrontierMask(payload.regionX(), payload.regionZ());
+            int validDefenseMask = requestedMask & frontierMask & ~defendedMask & ~lostMask;
+            if (validDefenseMask == 0) {
+                if ((requestedMask & lostMask) != 0) {
+                    player.sendSystemMessage(Component.translatable("chat.warfront.attack.defense_subregion_lost"));
+                } else if ((requestedMask & defendedMask) != 0) {
+                    player.sendSystemMessage(Component.translatable("chat.warfront.attack.defense_subregion_already_defended"));
+                } else {
+                    player.sendSystemMessage(Component.translatable("chat.warfront.attack.defense_backline_locked"));
+                }
+                return;
+            }
 
-            int finalMask = existingSiege.activeSubRegionsMask() | validDefenseMask;
+            int finalMask = (existingSiege.activeSubRegionsMask() & ~(defendedMask | lostMask)) | validDefenseMask;
             regions.setRegionSiegeWithCampaign(payload.regionX(), payload.regionZ(),
                     new RegionData.SiegeCampaign(existingSiege.attacker(), payload.regionX(), payload.regionZ(),
                             existingSiege.sources(), existingSiege.encircled(),
                             existingSiege.startTick(), existingSiege.durationTicks(), finalMask,
                             existingSiege.attackerClusterId(), existingSiege.attackerPlayerFactionId(),
                             defPfId, existingSiege.attackerProgress(), existingSiege.defenderProgress(),
-                            existingSiege.isFieldBattle()));
+                            existingSiege.isFieldBattle(), defendedMask, lostMask));
 
             float effectiveResistance = regions.calculateEffectiveResistance(payload.regionX(), payload.regionZ());
             float effectiveStability = regions.calculateEffectiveStability(payload.regionX(), payload.regionZ());
@@ -135,9 +146,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             if (!isAuthorizedDebug && !regions.isRegionVisitedForPlayer(level, player.getUUID(), payload.regionX(), payload.regionZ())) {
                 return;
             }
-            RegionData.Region playerRegion = regions.regionAt(player.blockPosition());
-            boolean playerInFactionRegion = (playerRegion.owner() == com.warfront.region.Faction.HUMANITY) && playerFaction.getId().equals(playerRegion.playerFactionId());
-            if (!playerInFactionRegion) {
+            if (!regions.isPlayerInUnlostFactionSubRegion(player.blockPosition(), playerFaction.getId())) {
                 player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.must_be_in_friendly_attack"));
                 return;
             }
@@ -152,14 +161,13 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                 return;
             }
 
-            // Find all bordering regions owned by the attacking faction
+            // Find all bordering regions with an unlost allied subregion edge owned by the attacking faction
             java.util.List<RegionData.SourcePos> sources = new java.util.ArrayList<>();
             int[][] cardinalOffsets = new int[][] { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
             for (int[] offset : cardinalOffsets) {
                 int nx = payload.regionX() + offset[0];
                 int nz = payload.regionZ() + offset[1];
-                RegionData.Region neighbor = regions.regionAt(nx, nz);
-                if (neighbor.owner() == com.warfront.region.Faction.HUMANITY && playerFaction.getId().equals(neighbor.playerFactionId())) {
+                if (regions.hasFriendlyBorderEdge(payload.regionX(), payload.regionZ(), nx, nz, playerFaction.getId())) {
                     sources.add(new RegionData.SourcePos(nx, nz));
                 }
             }
@@ -249,23 +257,20 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         int finalMask = validRequestedMask;
         long startTick = level.getGameTime();
 
-        // Find all bordering regions owned by the attacking faction
+        // Find all bordering regions with an unlost allied subregion edge owned by the attacking faction
         java.util.List<RegionData.SourcePos> sources = new java.util.ArrayList<>();
         int[][] cardinalOffsets = new int[][] { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
         for (int[] offset : cardinalOffsets) {
             int nx = payload.regionX() + offset[0];
             int nz = payload.regionZ() + offset[1];
-            RegionData.Region neighbor = regions.regionAt(nx, nz);
-            if (neighbor.owner() == com.warfront.region.Faction.HUMANITY && playerFaction.getId().equals(neighbor.playerFactionId())) {
+            if (regions.hasFriendlyBorderEdge(payload.regionX(), payload.regionZ(), nx, nz, playerFaction.getId())) {
                 sources.add(new RegionData.SourcePos(nx, nz));
             }
         }
         long durationTicks = regions.calculateAttackDurationTicks(payload.regionX(), payload.regionZ(), sources);
 
         if (existingSiege == null) {
-            RegionData.Region playerRegion = regions.regionAt(player.blockPosition());
-            boolean playerInFactionRegion = (playerRegion.owner() == com.warfront.region.Faction.HUMANITY) && playerFaction.getId().equals(playerRegion.playerFactionId());
-            if (!playerInFactionRegion) {
+            if (!regions.isPlayerInUnlostFactionSubRegion(player.blockPosition(), playerFaction.getId())) {
                 player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.must_be_in_friendly_attack"));
                 return;
             }

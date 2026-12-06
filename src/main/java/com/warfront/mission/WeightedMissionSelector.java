@@ -64,6 +64,19 @@ public final class WeightedMissionSelector {
         return roll < pHard;
     }
 
+    private static boolean isMutuallyExcluded(MissionType type, Map<MissionType, Integer> regionTypeCounts) {
+        if (regionTypeCounts == null || type == null) {
+            return false;
+        }
+        if (type == MissionType.ELIMINATE_HOSTILES_EASY) {
+            return regionTypeCounts.getOrDefault(MissionType.ELIMINATE_HOSTILES_HARD, 0) > 0;
+        }
+        if (type == MissionType.ELIMINATE_HOSTILES_HARD) {
+            return regionTypeCounts.getOrDefault(MissionType.ELIMINATE_HOSTILES_EASY, 0) > 0;
+        }
+        return false;
+    }
+
     private WeightedMissionSelector() {
     }
 
@@ -209,10 +222,10 @@ public final class WeightedMissionSelector {
     ) {
         float clampedRes = Math.clamp(resistance, 0.0f, 100.0f);
 
-        // 1. Filter candidate definitions by BaseTier, Resistance eligibility, and Regional Quota
+        // 1. Filter candidate definitions by BaseTier, Resistance eligibility, mutual exclusion, and Regional Quota
         List<MissionDefinition> eligible = new ArrayList<>();
         for (MissionDefinition def : candidatePool) {
-            if (def.isEligible(baseTier, clampedRes)) {
+            if (def.isEligible(baseTier, clampedRes) && !isMutuallyExcluded(def.type(), regionTypeCounts)) {
                 int count = (regionTypeCounts != null) ? regionTypeCounts.getOrDefault(def.type(), 0) : 0;
                 if (count < MAX_MISSION_TYPE_INSTANCES_PER_REGION) {
                     eligible.add(def);
@@ -221,10 +234,10 @@ public final class WeightedMissionSelector {
         }
 
         // If quota filtering left no candidates (e.g., custom pool with fewer than 2 types),
-        // gracefully fall back to base eligibility without quota cap to prevent selection failure
+        // gracefully fall back to base eligibility without quota cap while preserving mutual exclusion
         if (eligible.isEmpty()) {
             for (MissionDefinition def : candidatePool) {
-                if (def.isEligible(baseTier, clampedRes)) {
+                if (def.isEligible(baseTier, clampedRes) && !isMutuallyExcluded(def.type(), regionTypeCounts)) {
                     eligible.add(def);
                 }
             }

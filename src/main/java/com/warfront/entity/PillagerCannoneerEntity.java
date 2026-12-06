@@ -2,7 +2,10 @@ package com.warfront.entity;
 
 import java.util.List;
 
+import com.warfront.ai.WallBreakerDistressManager;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -31,8 +34,12 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.raid.Raider;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import javax.annotation.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -59,6 +66,8 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
     private static final EntityDataAccessor<Byte> COMBAT_STATE =
             SynchedEntityData.defineId(PillagerCannoneerEntity.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Boolean> WALL_BREAKER_MODE =
+            SynchedEntityData.defineId(PillagerCannoneerEntity.class, EntityDataSerializers.BOOLEAN);
 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
@@ -68,6 +77,9 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
     private static final RawAnimation RELOADING = RawAnimation.begin().thenPlay("reloading");
 
     private byte lastCombatState = STATE_IDLE;
+    @Nullable
+    private BlockPos breachTargetPos = null;
+    private long lastShotGameTime = 0L;
 
     public boolean isAllyNearTargetBlast(LivingEntity target) {
         if (target == null) return false;
@@ -112,6 +124,74 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(COMBAT_STATE, STATE_IDLE);
+        builder.define(WALL_BREAKER_MODE, false);
+    }
+
+    public boolean isWallBreaker() {
+        return this.entityData.get(WALL_BREAKER_MODE);
+    }
+
+    public void setWallBreaker(boolean wallBreaker) {
+        this.entityData.set(WALL_BREAKER_MODE, wallBreaker);
+        if (wallBreaker) {
+            this.setTarget(null);
+            this.targetSelector.removeAllGoals(g -> true);
+            this.goalSelector.removeAllGoals(g -> g instanceof WaterAvoidingRandomStrollGoal || g instanceof LookAtPlayerGoal);
+        }
+    }
+
+    @Nullable
+    public BlockPos getBreachTargetPos() {
+        return this.breachTargetPos;
+    }
+
+    public void assignBreachTarget(@Nullable BlockPos pos) {
+        this.breachTargetPos = pos;
+    }
+
+    public void clearBreachTarget() {
+        this.breachTargetPos = null;
+    }
+
+    public long getLastShotGameTime() {
+        return this.lastShotGameTime;
+    }
+
+    public void setLastShotGameTime(long gameTime) {
+        this.lastShotGameTime = gameTime;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag compound) {
+        super.addAdditionalSaveData(compound);
+        compound.putBoolean("wallBreakerMode", this.isWallBreaker());
+        compound.putLong("lastShotGameTime", this.lastShotGameTime);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag compound) {
+        super.readAdditionalSaveData(compound);
+        if (compound.getBoolean("wallBreakerMode")) {
+            this.setWallBreaker(true);
+        }
+        this.lastShotGameTime = compound.getLong("lastShotGameTime");
+    }
+
+    @Override
+    public boolean canAttack(LivingEntity target) {
+        if (this.isWallBreaker()) {
+            return false;
+        }
+        return super.canAttack(target);
+    }
+
+    @Override
+    public void setTarget(@Nullable LivingEntity target) {
+        if (this.isWallBreaker()) {
+            super.setTarget(null);
+            return;
+        }
+        super.setTarget(target);
     }
 
     public byte getCombatState() {
@@ -126,6 +206,7 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
     protected void registerGoals() {
         super.registerGoals();
         this.goalSelector.addGoal(0, new FloatGoal(this));
+        this.goalSelector.addGoal(1, new WallBreakerBreachGoal(this));
         this.goalSelector.addGoal(1, new CannoneerAttackGoal(this, 36.0F));
         this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 0.8D));
         this.goalSelector.addGoal(9, new LookAtPlayerGoal(this, Player.class, 12.0F));
@@ -209,12 +290,18 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
 
         @Override
         public boolean canUse() {
+            if (this.cannoneer.isWallBreaker()) {
+                return false;
+            }
             LivingEntity target = this.cannoneer.getTarget();
             return target != null && target.isAlive();
         }
 
         @Override
         public boolean canContinueToUse() {
+            if (this.cannoneer.isWallBreaker()) {
+                return false;
+            }
             LivingEntity target = this.cannoneer.getTarget();
             return (target != null && target.isAlive()) || this.currentPhase != STATE_IDLE;
         }
@@ -371,6 +458,257 @@ public class PillagerCannoneerEntity extends AbstractWarfrontPillager {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * AI Goal for Wall-Breaker Cannoneer mode: stands by idle until assigned a blocking wall
+     * BlockPos, posts a 14m BlastZone so allied Pillagers evacuate at priority 0, fires one 2x-TNT
+     * destructive cannon bomb at the obstruction, reloads, and returns to standby.
+     */
+    static class WallBreakerBreachGoal extends Goal {
+        private static final double MIN_FIRE_RANGE = 12.0D;
+        private static final double MAX_FIRE_RANGE = 26.0D;
+        private static final double BLAST_EVAC_RADIUS = 14.0D;
+        private static final int MAX_APPROACH_TICKS = 160;
+        private static final int MAX_EVAC_HOLD_TICKS = 90;
+
+        private final PillagerCannoneerEntity cannoneer;
+        private byte currentPhase = STATE_IDLE;
+        private int phaseTicks = 0;
+        private int approachTicks = 0;
+        private int reloadSoundStage = 0;
+
+        WallBreakerBreachGoal(PillagerCannoneerEntity cannoneer) {
+            this.cannoneer = cannoneer;
+            this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public boolean canUse() {
+            return this.cannoneer.isWallBreaker()
+                    && this.cannoneer.isAlive()
+                    && this.cannoneer.getBreachTargetPos() != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return this.cannoneer.isWallBreaker()
+                    && this.cannoneer.isAlive()
+                    && (this.cannoneer.getBreachTargetPos() != null || this.currentPhase != STATE_IDLE);
+        }
+
+        @Override
+        public void start() {
+            this.currentPhase = STATE_IDLE;
+            this.phaseTicks = 0;
+            this.approachTicks = 0;
+            this.reloadSoundStage = 0;
+            this.cannoneer.setCombatState(STATE_IDLE);
+        }
+
+        @Override
+        public void stop() {
+            this.currentPhase = STATE_IDLE;
+            this.phaseTicks = 0;
+            this.approachTicks = 0;
+            this.cannoneer.setCombatState(STATE_IDLE);
+            this.cannoneer.getNavigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            BlockPos targetPos = this.cannoneer.getBreachTargetPos();
+            Level level = this.cannoneer.level();
+            if (!(level instanceof ServerLevel serverLevel)) {
+                return;
+            }
+
+            if (this.currentPhase == STATE_IDLE) {
+                if (targetPos == null || CannonBombEntity.isProtectedWallBreakerBlock(serverLevel, targetPos, serverLevel.getBlockState(targetPos), null)) {
+                    this.cannoneer.clearBreachTarget();
+                    stop();
+                    return;
+                }
+
+                Vec3 targetCenter = Vec3.atCenterOf(targetPos);
+                double distSq = this.cannoneer.position().distanceToSqr(targetCenter);
+                boolean inRange = distSq >= (MIN_FIRE_RANGE * MIN_FIRE_RANGE) && distSq <= (MAX_FIRE_RANGE * MAX_FIRE_RANGE);
+
+                BlockHitResult los = serverLevel.clip(new ClipContext(
+                        this.cannoneer.getEyePosition(),
+                        targetCenter,
+                        ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE,
+                        this.cannoneer));
+                boolean clearLine = (los.getType() == HitResult.Type.MISS)
+                        || los.getBlockPos().distSqr(targetPos) <= 9.0D;
+
+                if (inRange && clearLine) {
+                    this.currentPhase = STATE_AIMING;
+                    this.phaseTicks = 0;
+                    this.cannoneer.setCombatState(STATE_AIMING);
+                    this.cannoneer.getNavigation().stop();
+                    WallBreakerDistressManager.registerBlastZone(
+                            this.cannoneer.getUUID(), targetPos, BLAST_EVAC_RADIUS, serverLevel.getGameTime() + 120L);
+                    return;
+                }
+
+                this.approachTicks++;
+                if (this.approachTicks > MAX_APPROACH_TICKS) {
+                    this.cannoneer.clearBreachTarget();
+                    stop();
+                    return;
+                }
+
+                if (distSq < MIN_FIRE_RANGE * MIN_FIRE_RANGE) {
+                    Vec3 away = this.cannoneer.position().subtract(targetCenter);
+                    double horiz = Math.sqrt(away.x * away.x + away.z * away.z);
+                    double nx = (horiz > 0.01D) ? (away.x / horiz) : 1.0D;
+                    double nz = (horiz > 0.01D) ? (away.z / horiz) : 0.0D;
+                    this.cannoneer.getNavigation().moveTo(
+                            targetCenter.x + nx * 16.0D,
+                            this.cannoneer.getY(),
+                            targetCenter.z + nz * 16.0D,
+                            1.1D);
+                } else {
+                    Vec3 toShooter = this.cannoneer.position().subtract(targetCenter);
+                    double horiz = Math.sqrt(toShooter.x * toShooter.x + toShooter.z * toShooter.z);
+                    double nx = (horiz > 0.01D) ? (toShooter.x / horiz) : 1.0D;
+                    double nz = (horiz > 0.01D) ? (toShooter.z / horiz) : 0.0D;
+                    this.cannoneer.getNavigation().moveTo(
+                            targetCenter.x + nx * 16.0D,
+                            targetCenter.y,
+                            targetCenter.z + nz * 16.0D,
+                            1.1D);
+                }
+                return;
+            }
+
+            if (targetPos != null && this.currentPhase != STATE_RELOADING) {
+                Vec3 tc = Vec3.atCenterOf(targetPos);
+                double dX = tc.x - this.cannoneer.getX();
+                double dZ = tc.z - this.cannoneer.getZ();
+                float yaw = (float) (Mth.atan2(dZ, dX) * (180.0D / Math.PI)) - 90.0F;
+                this.cannoneer.setYRot(yaw);
+                this.cannoneer.yBodyRot = yaw;
+                this.cannoneer.yHeadRot = yaw;
+                this.cannoneer.getLookControl().setLookAt(tc.x, tc.y, tc.z, 30.0F, 30.0F);
+            }
+
+            this.phaseTicks++;
+
+            switch (this.currentPhase) {
+                case STATE_AIMING -> {
+                    this.cannoneer.getNavigation().stop();
+                    if (targetPos == null) {
+                        stop();
+                        return;
+                    }
+                    WallBreakerDistressManager.registerBlastZone(
+                            this.cannoneer.getUUID(), targetPos, BLAST_EVAC_RADIUS, serverLevel.getGameTime() + 80L);
+
+                    if (this.phaseTicks % 5 == 0) {
+                        serverLevel.sendParticles(ParticleTypes.SMALL_FLAME,
+                                this.cannoneer.getX(), this.cannoneer.getEyeY() - 0.1D, this.cannoneer.getZ(),
+                                2, 0.1D, 0.1D, 0.1D, 0.01D);
+                        serverLevel.sendParticles(ParticleTypes.SMOKE,
+                                this.cannoneer.getX(), this.cannoneer.getEyeY() - 0.1D, this.cannoneer.getZ(),
+                                2, 0.1D, 0.1D, 0.1D, 0.01D);
+                        this.cannoneer.playSound(SoundEvents.FIRECHARGE_USE, 0.8F, 1.6F);
+                    }
+
+                    if (this.phaseTicks >= 30) {
+                        boolean allyInDanger = this.phaseTicks < MAX_EVAC_HOLD_TICKS && hasAllyNearBlast(serverLevel, targetPos);
+                        if (!allyInDanger) {
+                            this.currentPhase = STATE_SHOOTING;
+                            this.phaseTicks = 0;
+                            this.cannoneer.setCombatState(STATE_SHOOTING);
+                        }
+                    }
+                }
+                case STATE_SHOOTING -> {
+                    this.cannoneer.getNavigation().stop();
+                    if (this.phaseTicks == 3 && targetPos != null) {
+                        CannonBombEntity bomb = new CannonBombEntity(serverLevel, this.cannoneer);
+                        bomb.configureWallBreaker(8.0F);
+                        Vec3 tc = Vec3.atCenterOf(targetPos);
+                        double dX = tc.x - this.cannoneer.getX();
+                        double dY = tc.y - bomb.getY();
+                        double dZ = tc.z - this.cannoneer.getZ();
+                        double horizDist = Math.sqrt(dX * dX + dZ * dZ);
+
+                        double flightTicks = Math.max(1.0D, horizDist / 1.722D);
+                        double aimY = dY + 0.5D * 0.085D * flightTicks * flightTicks;
+                        float launchSpeed = (float) (Math.sqrt(horizDist * horizDist + aimY * aimY) / flightTicks);
+                        bomb.shoot(dX, aimY, dZ, launchSpeed, 0.4F);
+                        serverLevel.addFreshEntity(bomb);
+
+                        this.cannoneer.setLastShotGameTime(serverLevel.getGameTime());
+                        WallBreakerDistressManager.registerBlastZone(
+                                this.cannoneer.getUUID(), targetPos, BLAST_EVAC_RADIUS, serverLevel.getGameTime() + 40L);
+                        this.cannoneer.clearBreachTarget();
+
+                        Vec3 recoil = this.cannoneer.getLookAngle().reverse().scale(0.20D);
+                        this.cannoneer.push(recoil.x, 0.05D, recoil.z);
+                        this.cannoneer.hurtMarked = true;
+                        this.cannoneer.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6F, 1.4F);
+                    }
+
+                    if (this.phaseTicks >= 17) {
+                        this.currentPhase = STATE_RELOADING;
+                        this.phaseTicks = 0;
+                        this.reloadSoundStage = 0;
+                        this.cannoneer.setCombatState(STATE_RELOADING);
+                    }
+                }
+                case STATE_RELOADING -> {
+                    this.cannoneer.getNavigation().stop();
+                    if (this.reloadSoundStage == 0 && this.phaseTicks >= 27) {
+                        this.cannoneer.playSound(SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.8F, 1.0F);
+                        this.reloadSoundStage = 1;
+                    }
+                    if (this.reloadSoundStage == 1 && this.phaseTicks >= 40) {
+                        this.cannoneer.playSound(SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 0.9F, 0.9F);
+                        this.reloadSoundStage = 2;
+                    }
+                    if (this.reloadSoundStage == 2 && this.phaseTicks >= 43) {
+                        this.cannoneer.playSound(SoundEvents.PISTON_CONTRACT, 0.7F, 1.2F);
+                        this.reloadSoundStage = 3;
+                    }
+                    if (this.reloadSoundStage == 3 && this.phaseTicks >= 50) {
+                        this.cannoneer.playSound(SoundEvents.ARMOR_EQUIP_CHAIN.value(), 0.7F, 1.1F);
+                        this.reloadSoundStage = 4;
+                    }
+                    if (this.phaseTicks >= 55) {
+                        stop();
+                    }
+                }
+            }
+        }
+
+        private boolean hasAllyNearBlast(ServerLevel level, BlockPos targetPos) {
+            Vec3 center = Vec3.atCenterOf(targetPos);
+            List<AbstractWarfrontPillager> allies = level.getEntitiesOfClass(
+                    AbstractWarfrontPillager.class,
+                    new net.minecraft.world.phys.AABB(
+                            center.x - BLAST_EVAC_RADIUS, center.y - 10.0D, center.z - BLAST_EVAC_RADIUS,
+                            center.x + BLAST_EVAC_RADIUS, center.y + 10.0D, center.z + BLAST_EVAC_RADIUS),
+                    ally -> ally != this.cannoneer && ally.isAlive()
+            );
+            for (AbstractWarfrontPillager ally : allies) {
+                double dx = ally.getX() - center.x;
+                double dz = ally.getZ() - center.z;
+                if (dx * dx + dz * dz <= BLAST_EVAC_RADIUS * BLAST_EVAC_RADIUS) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

@@ -59,25 +59,25 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
 
     static {
         // ==========================================
-        // 4 Easy Named Missions (Progressive S-Curve)
+        // Universal Easy Mission
         // ==========================================
-        MissionDefinition killCount = new MissionDefinition(
-                "pillager_kill_count",
-                MissionType.KILL_COUNT,
+        MissionDefinition eliminateHostilesEasy = new MissionDefinition(
+                "pillager_eliminate_hostiles_easy",
+                MissionType.ELIMINATE_HOSTILES_EASY,
                 ObjectiveType.ELIMINATE_TARGETS,
                 Faction.PILLAGER_CONQUERORS,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                40, 50,
+                25, 25,
                 0.0f,
                 List.of("WARRIOR", "MARKSMAN"),
-                "mission.warfront.kill_count.name",
-                "mission.warfront.kill_count.desc"
+                "mission.warfront.eliminate_hostiles.name",
+                "mission.warfront.eliminate_hostiles.desc"
         );
-        EASY_DEFINITIONS.add(killCount);
-        FALLBACK_EASY_DEF = killCount;
+        EASY_DEFINITIONS.add(eliminateHostilesEasy);
+        FALLBACK_EASY_DEF = eliminateHostilesEasy;
 
         // Biome-Specific Easy Missions
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_lookout_post", MissionType.MOUNTAIN_LOOKOUT_POST, ObjectiveType.DESTROY_OBJECTIVES,
@@ -136,20 +136,37 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 "mission.warfront.tundra_frozen_watchpost.name", "mission.warfront.tundra_frozen_watchpost.desc"));
 
         // ==========================================
-        // 4 Hard Named Missions (Progressive S-Curve)
+        // Universal Hard Missions (Progressive S-Curve)
         // ==========================================
-        MissionDefinition strongpointAssault = new MissionDefinition(
-                "pillager_strongpoint_assault",
-                MissionType.STRONGPOINT_ASSAULT,
-                ObjectiveType.DESTROY_STRUCTURE,
+        MissionDefinition eliminateHostilesHard = new MissionDefinition(
+                "pillager_eliminate_hostiles_hard",
+                MissionType.ELIMINATE_HOSTILES_HARD,
+                ObjectiveType.ELIMINATE_TARGETS,
                 Faction.PILLAGER_CONQUERORS,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                8, 14,
-                0.06f,
-                List.of("WARRIOR", "ARMORED_ELITE"),
+                50, 50,
+                0.0f,
+                List.of("WARRIOR", "MARKSMAN", "ARMORED_ELITE"),
+                "mission.warfront.eliminate_hostiles.name",
+                "mission.warfront.eliminate_hostiles.desc"
+        );
+        HARD_DEFINITIONS.add(eliminateHostilesHard);
+
+        MissionDefinition strongpointAssault = new MissionDefinition(
+                "pillager_strongpoint_assault",
+                MissionType.STRONGPOINT_ASSAULT,
+                ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS,
+                EnumSet.allOf(BaseTier.class),
+                0.0f, 100.0f,
+                100,
+                Map.of(),
+                11, 11,
+                0.0f,
+                List.of("WARRIOR", "ARMORED_ELITE", "RAPIDBOW"),
                 "mission.warfront.strongpoint_assault.name",
                 "mission.warfront.strongpoint_assault.desc"
         );
@@ -190,22 +207,22 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         );
         HARD_DEFINITIONS.add(artilleryBattery);
 
-        MissionDefinition warHornRelay = new MissionDefinition(
-                "pillager_war_horn_relay",
-                MissionType.WAR_HORN_RELAY,
+        MissionDefinition warhornTower = new MissionDefinition(
+                "pillager_warhorn_tower",
+                MissionType.WARHORN_TOWER,
                 ObjectiveType.MULTI_PHASE,
                 Faction.PILLAGER_CONQUERORS,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                1, 1,
+                4, 4,
                 0.02f,
-                List.of("WARRIOR", "MARKSMAN", "ARMORED_ELITE"),
-                "mission.warfront.war_horn_relay.name",
-                "mission.warfront.war_horn_relay.desc"
+                List.of("RAPIDBOW", "IRONCLAD", "MARKSMAN", "ARMORED_ELITE"),
+                "mission.warfront.warhorn_tower.name",
+                "mission.warfront.warhorn_tower.desc"
         );
-        HARD_DEFINITIONS.add(warHornRelay);
+        HARD_DEFINITIONS.add(warhornTower);
 
         // Biome-Specific Hard Missions
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_beacon_bastion", MissionType.MOUNTAIN_BEACON_BASTION, ObjectiveType.DESTROY_OBJECTIVES,
@@ -433,8 +450,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                12, 16,
-                0.05f,
+                50, 50,
+                0.0f,
                 List.of("WARRIOR", "MARKSMAN", "ARMORED_ELITE"),
                 "mission.warfront.defeat_invading_forces.name",
                 "mission.warfront.defeat_invading_forces.desc"
@@ -451,8 +468,8 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                3, 3,
-                0.05f,
+                100, 100,
+                0.0f,
                 List.of("WARRIOR", "ARMORED_ELITE", "COMMANDER"),
                 "mission.warfront.hold_the_chokepoint.name",
                 "mission.warfront.hold_the_chokepoint.desc"

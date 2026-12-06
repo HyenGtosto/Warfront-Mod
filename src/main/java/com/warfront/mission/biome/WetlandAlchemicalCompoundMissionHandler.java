@@ -6,7 +6,7 @@ import com.warfront.entity.ModEntities;
 import com.warfront.entity.PillagerAlchemistEntity;
 import com.warfront.entity.PillagerIroncladEntity;
 import com.warfront.entity.PillagerWarriorEntity;
-import com.warfront.entity.ai.goal.CampPerimeterPatrolGoal;
+import com.warfront.ai.goal.CampPerimeterPatrolGoal;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;

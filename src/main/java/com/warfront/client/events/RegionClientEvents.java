@@ -1,6 +1,7 @@
 package com.warfront.client.events;
 
 import com.warfront.Warfront;
+import com.warfront.client.QuickRespawnClientState;
 import com.warfront.client.gui.FriendlyMortarScreen;
 import com.warfront.client.hud.ActiveMissionHudOverlay;
 import com.warfront.client.renderer.FriendlyArtilleryShellRenderer;
@@ -39,18 +40,26 @@ public final class RegionClientEvents {
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onClientLoggingOut);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onInteractionKeyMappingTriggered);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onClientTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.client.sound.MissionMusicManager::onClientTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.stim.StimClientHandler::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.BeaconSignalClientRenderer::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.MissionWayfinderClientRenderer::onRenderLevelStage);
+        NeoForge.EVENT_BUS.addListener(RegionClientEvents::onScreenInitPost);
     }
 
     public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
-        event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(
-                com.warfront.block.WarfrontBlocks.PILLAGER_JAVELIN.get(),
-                ResourceLocation.withDefaultNamespace("throwing"),
-                (stack, level, entity, seed) ->
-                        entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F
-        ));
+        event.enqueueWork(() -> {
+            net.minecraft.client.renderer.item.ItemProperties.register(
+                    com.warfront.block.WarfrontBlocks.PILLAGER_JAVELIN.get(),
+                    ResourceLocation.withDefaultNamespace("throwing"),
+                    (stack, level, entity, seed) ->
+                            entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F
+            );
+            com.warfront.block.entity.MortarAudioBridge.registerClientHooks(
+                    com.warfront.client.sound.MortarTurnAudioManager::tick,
+                    com.warfront.client.sound.MortarTurnAudioManager::onRemoved
+            );
+        });
     }
 
     public static void onInteractionKeyMappingTriggered(
@@ -67,13 +76,47 @@ public final class RegionClientEvents {
 
     public static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         ActiveMissionHudOverlay.clear();
+        QuickRespawnClientState.clear();
     }
 
     public static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ActiveMissionHudOverlay.clear();
+        QuickRespawnClientState.clear();
         WarfrontGeoEntityRenderer.clearRenderCaches();
         com.warfront.client.stim.StimClientHandler.clear();
         com.warfront.client.renderer.BeaconSignalClientRenderer.clear();
+        com.warfront.client.sound.MortarTurnAudioManager.clear();
+        com.warfront.client.sound.MissionMusicManager.clear();
+    }
+
+    public static void onScreenInitPost(net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) {
+        if (!(event.getScreen() instanceof net.minecraft.client.gui.screens.DeathScreen deathScreen)) {
+            return;
+        }
+        if (!QuickRespawnClientState.isAvailable()) {
+            return;
+        }
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.level != null && mc.level.getLevelData().isHardcore()) {
+            return;
+        }
+
+        int btnX = deathScreen.width / 2 - 100;
+        int btnY = deathScreen.height / 4 + 120;
+        net.minecraft.client.gui.components.Button quickRespawnBtn =
+                net.minecraft.client.gui.components.Button.builder(
+                        net.minecraft.network.chat.Component.translatable("gui.warfront.respawn.quick_nearby"),
+                        btn -> {
+                            btn.active = false;
+                            net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                                    new com.warfront.network.RequestQuickRespawnPayload());
+                            if (mc.player != null) {
+                                mc.player.respawn();
+                            }
+                        })
+                        .bounds(btnX, btnY, 200, 20)
+                        .build();
+        event.addListener(quickRespawnBtn);
     }
 
     public static void registerGuiLayers(RegisterGuiLayersEvent event) {

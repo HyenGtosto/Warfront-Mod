@@ -4,7 +4,7 @@ import com.warfront.ai.goal.MissionPostGuardGoal;
 import com.warfront.ai.goal.ScoutReconGoal;
 import com.warfront.entity.ModEntities;
 import com.warfront.entity.PillagerScoutEntity;
-import com.warfront.entity.ai.goal.TowerCornerPatrolScoutGoal;
+import com.warfront.ai.goal.TowerCornerPatrolScoutGoal;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;

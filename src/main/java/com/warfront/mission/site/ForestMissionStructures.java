@@ -684,8 +684,6 @@ public final class ForestMissionStructures {
      * - Anchors template Y=10 flush to surface ground (origin = anchor - (18, 11, 20)).
      * - Selectively clears trees/foliage over the South surface entrance bulge and guard yard,
      *   preserving natural woodland canopy over the hidden underground rooms.
-     * - Grounds sloped outer edges beneath the surface grass bulge with dirt foundation skirts while
-     *   explicitly skipping the stairwell corridor so stairs stay clear.
      * - Dynamically discovers TNT and Ammo Rack targets in the Forward Storage Room.
      */
     public static ForestUndergroundBunkerResult buildForestUndergroundBunkerDetailed(
@@ -700,7 +698,6 @@ public final class ForestMissionStructures {
         BlockPos origin = new BlockPos(bx - 18, surfaceY - 11, bz - 20);
 
         BlockState air = Blocks.AIR.defaultBlockState();
-        BlockState dirt = Blocks.DIRT.defaultBlockState();
 
         // 1. Selectively clear foliage/trees only over the South grass bulge & exterior guard yard
         for (int dx = -11; dx <= 11; dx++) {
@@ -736,11 +733,6 @@ public final class ForestMissionStructures {
                             allPlaced.add(imm);
                             if (snapshot != null && dy >= 10) {
                                 snapshot.recordOriginalState(imm, air);
-                            }
-                            boolean overStairwell = (dx >= 15 && dx <= 21 && dz >= 21 && dz <= 36);
-                            if (dy == 10 && dz >= 24 && !overStairwell && !st.is(Blocks.STONE_BRICK_STAIRS)) {
-                                MissionTemplatePlacer.buildTowerFoundationColumn(
-                                        level, imm.getX(), imm.getZ(), surfaceY - 2, dirt, dirt, allPlaced, snapshot);
                             }
                             // Dynamically discover TNT & Ammo Rack blocks inside Forward Storage Room (dx=14..22, dz=1..8, dy=1..5)
                             if (dx >= 14 && dx <= 22 && dz >= 1 && dz <= 8 && dy >= 1 && dy <= 5

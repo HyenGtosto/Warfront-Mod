@@ -24,6 +24,7 @@ public record SelectedRegion(
         boolean regionReachable,
         int existingSiegeMask,
         int conqueredMask,
+        int lostMask,
         Faction attacker,
         boolean isAwaitingReinforcements,
         long reinforcementRemainingTicks,
@@ -69,6 +70,7 @@ public record SelectedRegion(
                 s.regionReachable(),
                 s.existingSiegeMask(),
                 s.conqueredMask(),
+                s.lostMask(),
                 Faction.byId(s.attackerFactionId()),
                 s.isAwaitingReinforcements(),
                 s.reinforcementRemainingTicks(),
@@ -121,10 +123,10 @@ public record SelectedRegion(
     }
 
     public SelectedRegion withRemainingSiegeTicks(long newTicks) {
-        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, newTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
+        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, newTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, lostMask, attacker, isAwaitingReinforcements, reinforcementRemainingTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
     }
 
     public SelectedRegion withReinforcementRemainingTicks(long newReinfTicks) {
-        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, attacker, isAwaitingReinforcements, newReinfTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
+        return new SelectedRegion(regionX, regionZ, subX, subZ, owner, stability, resistance, baseTier, underSiege, isVisited, remainingSiegeTicks, dominoThreshold, reachableMask, regionReachable, existingSiegeMask, conqueredMask, lostMask, attacker, isAwaitingReinforcements, newReinfTicks, isEncircled, baseAnchor, missionSeed, baseSeed, playerFactionName, attackerFactionName, isFieldBattle, attackerProgress, defenderProgress, playerInFactionRegion, terrainName, subTerrainsPacked, subElevationsPacked, subMissionProfilesPacked, hasArmy, armyOrdinalIndex, armyEpithetIndex, readyToCollapse);
     }
 }

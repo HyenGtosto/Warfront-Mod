@@ -60,9 +60,31 @@ public class PillagerAttackStrategy implements FactionAttackStrategy {
             return Optional.empty();
         }
 
-        // Partition candidates into priority tiers
-        List<ScoredCandidate> tier1Frontline = new ArrayList<>();
-        List<ScoredCandidate> tier2Fallback = new ArrayList<>();
+        // 0. Retaliation Bias for connected candidates
+        List<ScoredCandidate> retaliationCandidates = new ArrayList<>();
+        for (AttackCandidate candidate : connectedCandidates) {
+            int retWeight = regions.getFactionRetaliation(faction, candidate.targetRegionX(), candidate.targetRegionZ());
+            if (retWeight > 0) {
+                double retScore = 50.0D * retWeight;
+                if (regions.hasArmyAt(candidate.sourceRegionX(), candidate.sourceRegionZ())) {
+                    retScore = (retScore * 3.0D) + 60.0D;
+                }
+                retaliationCandidates.add(new ScoredCandidate(candidate, retScore));
+            }
+        }
+        if (!retaliationCandidates.isEmpty()) {
+            AttackCandidate picked = selectWeightedRandom(retaliationCandidates, context);
+            long cid = getRawOrSavedRegionState(context, picked.sourceRegionX(), picked.sourceRegionZ()).clusterId();
+            return Optional.of(picked.toTarget(cid));
+        }
+
+        // Partition candidates into strict 3-tier priority:
+        // Tier 1: Direct HUMANITY attacks (exclusive)
+        // Tier 2: 90-degree frontline sector / Field Army spearheads
+        // Tier 3: Fallback outside sector
+        List<ScoredCandidate> tier1DirectHumanity = new ArrayList<>();
+        List<ScoredCandidate> tier2Frontline = new ArrayList<>();
+        List<ScoredCandidate> tier3Fallback = new ArrayList<>();
 
         java.util.Map<Long, Optional<HQPos>> hqToHumanityTargetCache = new java.util.HashMap<>();
         java.util.Map<Long, Double> sourceAvgClusterDistCache = new java.util.HashMap<>();
@@ -150,14 +172,21 @@ public class PillagerAttackStrategy implements FactionAttackStrategy {
             double finalScore = Math.max(0.1D, arcScore + frontCompletionBonus + humanityDistanceScore + humanityBonus + neighborBonus - overExtensionPenalty - corridorTipPenalty);
 
             boolean sourceHasArmy = regions.hasArmyAt(candidate.sourceRegionX(), candidate.sourceRegionZ());
-            if (sourceHasArmy) {
-                finalScore = (finalScore * 3.0D) + 60.0D;
-            }
-
-            if (isInsideSector || sourceHasArmy) {
-                tier1Frontline.add(new ScoredCandidate(candidate, finalScore));
+            if (isDirectHumanityAttack) {
+                double t1Score = Math.max(1.0D, arcScore + humanityDistanceScore + neighborBonus + 100.0D);
+                if (sourceHasArmy) {
+                    t1Score = (t1Score * 3.0D) + 60.0D;
+                }
+                tier1DirectHumanity.add(new ScoredCandidate(candidate, t1Score));
             } else {
-                tier2Fallback.add(new ScoredCandidate(candidate, finalScore));
+                if (sourceHasArmy) {
+                    finalScore = (finalScore * 3.0D) + 60.0D;
+                }
+                if (isInsideSector || sourceHasArmy) {
+                    tier2Frontline.add(new ScoredCandidate(candidate, finalScore));
+                } else {
+                    tier3Fallback.add(new ScoredCandidate(candidate, finalScore));
+                }
             }
         }
 
@@ -165,15 +194,21 @@ public class PillagerAttackStrategy implements FactionAttackStrategy {
         com.warfront.Warfront.LOGGER.info("[PERF AI] Pillager attack scoring completed in {} ms ({} candidates evaluated, 0 strength calculations)",
                 elapsedMs, connectedCandidates.size());
 
-        // Tiered Selection: 90° sector candidates execute first!
-        if (!tier1Frontline.isEmpty()) {
-            AttackCandidate picked = selectWeightedRandom(tier1Frontline, context);
+        // Strict Tiered Selection: Direct Humanity attacks execute first, then 90° frontline sector, then fallback!
+        if (!tier1DirectHumanity.isEmpty()) {
+            AttackCandidate picked = selectWeightedRandom(tier1DirectHumanity, context);
             long cid = getRawOrSavedRegionState(context, picked.sourceRegionX(), picked.sourceRegionZ()).clusterId();
             return Optional.of(picked.toTarget(cid));
         }
 
-        if (!tier2Fallback.isEmpty()) {
-            AttackCandidate picked = selectWeightedRandom(tier2Fallback, context);
+        if (!tier2Frontline.isEmpty()) {
+            AttackCandidate picked = selectWeightedRandom(tier2Frontline, context);
+            long cid = getRawOrSavedRegionState(context, picked.sourceRegionX(), picked.sourceRegionZ()).clusterId();
+            return Optional.of(picked.toTarget(cid));
+        }
+
+        if (!tier3Fallback.isEmpty()) {
+            AttackCandidate picked = selectWeightedRandom(tier3Fallback, context);
             long cid = getRawOrSavedRegionState(context, picked.sourceRegionX(), picked.sourceRegionZ()).clusterId();
             return Optional.of(picked.toTarget(cid));
         }

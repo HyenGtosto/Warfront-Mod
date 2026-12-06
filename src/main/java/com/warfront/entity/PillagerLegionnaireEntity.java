@@ -1,8 +1,8 @@
 package com.warfront.entity;
 
 import com.warfront.ai.MeleeEngagementManager;
-import com.warfront.entity.ai.goal.LegionnaireCombatGoal;
-import com.warfront.entity.ai.goal.LegionnaireSpearRetrievalGoal;
+import com.warfront.ai.goal.LegionnaireCombatGoal;
+import com.warfront.ai.goal.LegionnaireSpearRetrievalGoal;
 import com.warfront.entity.part.LegionnaireShieldPart;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;

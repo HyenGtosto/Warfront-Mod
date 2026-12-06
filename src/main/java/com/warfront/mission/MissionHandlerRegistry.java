@@ -16,14 +16,18 @@ import com.warfront.mission.biome.PlainsBallistaLineMissionHandler;
 import com.warfront.mission.biome.PlainsScoutPaddockMissionHandler;
 import com.warfront.mission.biome.PlainsTrenchRedoubtMissionHandler;
 import com.warfront.mission.biome.StiltRedoubtMissionHandler;
+import com.warfront.mission.biome.SupplyConvoyMissionHandler;
 import com.warfront.mission.biome.TundraHeatingFurnaceMissionHandler;
 import com.warfront.mission.biome.TundraMissionsHandler;
 import com.warfront.mission.biome.TundraSupplyCacheMissionHandler;
 import com.warfront.mission.biome.WetlandAlchemicalCompoundMissionHandler;
 import com.warfront.mission.biome.WetlandScoutAmbushMissionHandler;
 import com.warfront.mission.biome.WetlandSupplyCacheMissionHandler;
-import com.warfront.mission.easy.ForwardPatrolMissionHandler;
-import com.warfront.mission.easy.SupplyConvoyMissionHandler;
+import com.warfront.mission.universal.ArtilleryBatteryMissionHandler;
+import com.warfront.mission.universal.EliminateHostilesMissionHandler;
+import com.warfront.mission.universal.OfficerHuntMissionHandler;
+import com.warfront.mission.universal.StrongpointAssaultMissionHandler;
+import com.warfront.mission.universal.WarhornTowerMissionHandler;
 
 import java.util.Collections;
 import java.util.EnumMap;
@@ -33,18 +37,17 @@ import java.util.Set;
 
 /**
  * Central registry mapping {@link MissionType} values to their dedicated {@link MissionObjectiveHandler}.
- * Falls back to {@link KillCountMissionHandler} for any unmigrated mission types.
+ * Falls back to {@link EliminateHostilesMissionHandler} for any unmigrated mission types.
  */
 public final class MissionHandlerRegistry {
 
     private static final Map<MissionType, MissionObjectiveHandler> HANDLERS = new EnumMap<>(MissionType.class);
-    private static final MissionObjectiveHandler DEFAULT_HANDLER = KillCountMissionHandler.getInstance();
+    private static final MissionObjectiveHandler DEFAULT_HANDLER = EliminateHostilesMissionHandler.getInstance();
 
     static {
-        // Easy Tier Mission Handlers (Iteration 2)
-        HANDLERS.put(MissionType.KILL_COUNT, KillCountMissionHandler.getInstance());
-        HANDLERS.put(MissionType.FORWARD_PATROL, ForwardPatrolMissionHandler.getInstance());
-        HANDLERS.put(MissionType.SUPPLY_CONVOY, SupplyConvoyMissionHandler.getInstance());
+        // Universal Easy & Hard Eliminate Hostiles
+        HANDLERS.put(MissionType.ELIMINATE_HOSTILES_EASY, EliminateHostilesMissionHandler.getInstance());
+        HANDLERS.put(MissionType.ELIMINATE_HOSTILES_HARD, EliminateHostilesMissionHandler.getInstance());
 
         // Base Outpost & Headquarters Mission Handlers
         HANDLERS.put(MissionType.OUTPOST_DESTROY_BUILDING, com.warfront.mission.base.OutpostDestructionMissionHandler.getInstance());
@@ -53,12 +56,11 @@ public final class MissionHandlerRegistry {
         // Mobile Field Army Battle Handler
         HANDLERS.put(MissionType.FIELD_BATTLE, ArmyFieldBattleMissionHandler.getInstance());
 
-        // Hard Tier Mission Handlers (Iteration 3)
-        HANDLERS.put(MissionType.STRONGPOINT_ASSAULT, com.warfront.mission.hard.StrongpointAssaultMissionHandler.getInstance());
-        HANDLERS.put(MissionType.OFFICER_HUNT, com.warfront.mission.hard.OfficerHuntMissionHandler.getInstance());
-        HANDLERS.put(MissionType.ARTILLERY_BATTERY, com.warfront.mission.hard.ArtilleryBatteryMissionHandler.getInstance());
-        HANDLERS.put(MissionType.WAR_HORN_RELAY, com.warfront.mission.hard.WarHornRelayMissionHandler.getInstance());
-        HANDLERS.put(MissionType.CUT_THE_SUPPLY_LINE, com.warfront.mission.hard.WarHornRelayMissionHandler.getInstance());
+        // Universal Hard Tier Mission Handlers
+        HANDLERS.put(MissionType.STRONGPOINT_ASSAULT, StrongpointAssaultMissionHandler.getInstance());
+        HANDLERS.put(MissionType.OFFICER_HUNT, OfficerHuntMissionHandler.getInstance());
+        HANDLERS.put(MissionType.ARTILLERY_BATTERY, ArtilleryBatteryMissionHandler.getInstance());
+        HANDLERS.put(MissionType.WARHORN_TOWER, WarhornTowerMissionHandler.getInstance());
 
         // Defense Mission Handlers (Zero-Structure Defend Operations)
         HANDLERS.put(MissionType.DEFEAT_INVADING_FORCES, com.warfront.mission.defense.DefeatInvadingForcesMissionHandler.getInstance());
@@ -86,6 +88,7 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.ARID_EXCAVATION_SITE, AridExcavationSiteMissionHandler.getInstance());
 
         HANDLERS.put(MissionType.PLAINS_SCOUT_PADDOCK, PlainsScoutPaddockMissionHandler.getInstance());
+        HANDLERS.put(MissionType.SUPPLY_CONVOY, SupplyConvoyMissionHandler.getInstance());
         HANDLERS.put(MissionType.PLAINS_TRENCH_REDOUBT, PlainsTrenchRedoubtMissionHandler.getInstance());
         HANDLERS.put(MissionType.PLAINS_BALLISTA_LINE, PlainsBallistaLineMissionHandler.getInstance());
 

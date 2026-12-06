@@ -2,6 +2,7 @@ package com.warfront.block.entity;
 
 import com.warfront.entity.FriendlyArtilleryShellEntity;
 import com.warfront.menu.FriendlyMortarMenu;
+import com.warfront.sound.WarfrontSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
@@ -9,7 +10,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
@@ -18,6 +18,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -35,17 +36,19 @@ import java.util.List;
  * BlockEntity controlling the automated targeting, fuel consumption, random chambering,
  * and ballistic firing logic of the Friendly Mortar Support emplacement.
  */
-public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockEntity {
+public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockEntity implements MortarAudioSource {
 
     public static final float YAW_SPEED_DEG_PER_TICK = 0.5F;
     public static final float PITCH_SPEED_DEG_PER_TICK = 0.25F;
     public static final int COOLDOWN_TICKS = 300; // 15 seconds
+    public static final int POST_FIRE_ROTATION_LOCK_TICKS = 60; // 3 seconds
     public static final double MUZZLE_VELOCITY = 3.0D; // 60 m/s
     public static final double GRAVITY = 0.05D;
 
     private static final RawAnimation RECOIL_ANIM = RawAnimation.begin().thenPlay("recoil");
 
     private int recoilTicks = 0;
+    private int rotationLockTicks = 0;
     private LoadedShellType currentLoadedShell = LoadedShellType.NONE;
     private float targetGroundY = 64.0F;
     private Vec3 currentAimTarget = null;
@@ -118,6 +121,19 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
             stateChanged = true;
         }
 
+        if (this.rotationLockTicks > 0) {
+            this.rotationLockTicks--;
+            this.targetYaw = this.currentYaw;
+            this.targetPitch = this.currentPitch;
+            this.prevYaw = this.currentYaw;
+            this.prevPitch = this.currentPitch;
+            if (this.rotationLockTicks == 0) {
+                stateChanged = true;
+            }
+            syncAnglesIfChanged(serverLevel, stateChanged, 10);
+            return;
+        }
+
         // 3. Target Acquisition & Aiming (Only operates if fueled)
         if (isOperational() && this.currentLoadedShell != LoadedShellType.NONE) {
             this.scanInterval++;
@@ -158,12 +174,50 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
         if (this.deactivated) {
             this.prevYaw = this.currentYaw;
             this.prevPitch = this.currentPitch;
+            MortarAudioBridge.onClientTick(this);
             return;
         }
-        clientSlewTick(YAW_SPEED_DEG_PER_TICK, PITCH_SPEED_DEG_PER_TICK);
+        if (this.rotationLockTicks > 0) {
+            this.rotationLockTicks--;
+            this.prevYaw = this.currentYaw;
+            this.prevPitch = this.currentPitch;
+        } else {
+            clientSlewTick(YAW_SPEED_DEG_PER_TICK, PITCH_SPEED_DEG_PER_TICK);
+        }
         if (this.recoilTicks > 0) {
             this.recoilTicks--;
         }
+        MortarAudioBridge.onClientTick(this);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (this.level != null && this.level.isClientSide) {
+            MortarAudioBridge.onClientRemoved(this);
+        }
+    }
+
+    @Override
+    public BlockEntity asBlockEntity() {
+        return this;
+    }
+
+    @Override
+    public boolean isTurningForAudio() {
+        return this.rotationLockTicks <= 0
+                && isAudioActive()
+                && MortarAudioSource.hasAngularDelta(this.prevYaw, this.currentYaw, this.prevPitch, this.currentPitch);
+    }
+
+    @Override
+    public boolean isRotationLockedForAudio() {
+        return this.rotationLockTicks > 0;
+    }
+
+    @Override
+    public boolean isAudioActive() {
+        return !this.isRemoved() && !this.deactivated;
     }
 
     private void acquireTarget(ServerLevel serverLevel) {
@@ -280,8 +334,7 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
         shell.setDeltaMovement(vx, vy, vz);
         serverLevel.addFreshEntity(shell);
 
-        serverLevel.playSound(null, worldPosition, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 10.0F, 0.65F);
-        serverLevel.playSound(null, worldPosition, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, 8.0F, 0.90F);
+        serverLevel.playSound(null, worldPosition, WarfrontSounds.MORTAR_FIRE.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
 
         serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, spawnX, spawnY, spawnZ, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, spawnX, spawnY, spawnZ, 18, 0.3D, 0.3D, 0.3D, 0.12D);
@@ -289,6 +342,7 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
 
         this.recoilTicks = 15;
         this.reloadCooldown = COOLDOWN_TICKS;
+        this.rotationLockTicks = POST_FIRE_ROTATION_LOCK_TICKS;
         this.currentLoadedShell = LoadedShellType.NONE;
 
         triggerAnim("recoil_controller", "recoil");
@@ -312,6 +366,7 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putInt("RecoilTicks", this.recoilTicks);
+        tag.putInt("RotationLockTicks", this.rotationLockTicks);
         tag.putByte("LoadedShell", (byte) this.currentLoadedShell.getId());
     }
 
@@ -319,6 +374,7 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         this.recoilTicks = tag.getInt("RecoilTicks");
+        this.rotationLockTicks = tag.getInt("RotationLockTicks");
         this.currentLoadedShell = LoadedShellType.fromId(tag.getByte("LoadedShell"));
     }
 
@@ -326,6 +382,7 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
     protected void writeExtraUpdateTag(CompoundTag tag) {
         super.writeExtraUpdateTag(tag);
         tag.putInt("RecoilTicks", this.recoilTicks);
+        tag.putInt("RotationLockTicks", this.rotationLockTicks);
         tag.putByte("LoadedShell", (byte) this.currentLoadedShell.getId());
     }
 
@@ -338,6 +395,7 @@ public class FriendlyMortarBlockEntity extends AbstractPlayerFortificationBlockE
             triggerAnim("recoil_controller", "recoil");
         }
         this.recoilTicks = newRecoil;
+        this.rotationLockTicks = tag.getInt("RotationLockTicks");
     }
 
     @Override

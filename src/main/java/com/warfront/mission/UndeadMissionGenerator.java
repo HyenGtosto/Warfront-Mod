@@ -55,44 +55,44 @@ public final class UndeadMissionGenerator implements FactionMissionGenerator {
 
     static {
         // ==========================================
-        // 4 Easy Named Missions (Progressive S-Curve)
+        // Universal Easy Mission
         // ==========================================
-        MissionDefinition patrolSweep = new MissionDefinition(
-                "zombie_patrol_sweep",
-                MissionType.FORWARD_PATROL,
+        MissionDefinition eliminateHostilesEasy = new MissionDefinition(
+                "zombie_eliminate_hostiles_easy",
+                MissionType.ELIMINATE_HOSTILES_EASY,
                 Faction.UNDEAD_HORDE,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                5, 8,
-                0.05f,
+                25, 25,
+                0.0f,
                 List.of("FODDER", "BASIC"),
-                "mission.warfront.zombie_patrol_sweep.name",
-                "mission.warfront.zombie_patrol_sweep.desc"
+                "mission.warfront.eliminate_hostiles.name",
+                "mission.warfront.eliminate_hostiles.desc"
         );
-        EASY_DEFINITIONS.add(patrolSweep);
-        FALLBACK_EASY_DEF = patrolSweep;
+        EASY_DEFINITIONS.add(eliminateHostilesEasy);
+        FALLBACK_EASY_DEF = eliminateHostilesEasy;
 
-        MissionDefinition scoutIntercept = new MissionDefinition(
-                "zombie_scout_interception",
-                MissionType.SUPPLY_CONVOY,
+        // ==========================================
+        // Universal Hard Missions
+        // ==========================================
+        MissionDefinition eliminateHostilesHard = new MissionDefinition(
+                "zombie_eliminate_hostiles_hard",
+                MissionType.ELIMINATE_HOSTILES_HARD,
                 Faction.UNDEAD_HORDE,
                 EnumSet.allOf(BaseTier.class),
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                4, 6,
-                0.05f,
-                List.of("FAST_CHASER"),
-                "mission.warfront.zombie_scout_interception.name",
-                "mission.warfront.zombie_scout_interception.desc"
+                50, 50,
+                0.0f,
+                List.of("TANK", "FAST_CHASER", "FODDER"),
+                "mission.warfront.eliminate_hostiles.name",
+                "mission.warfront.eliminate_hostiles.desc"
         );
-        EASY_DEFINITIONS.add(scoutIntercept);
+        HARD_DEFINITIONS.add(eliminateHostilesHard);
 
-        // ==========================================
-        // 4 Hard Named Missions (Progressive S-Curve)
-        // ==========================================
         MissionDefinition heavySiege = new MissionDefinition(
                 "zombie_heavy_siege",
                 MissionType.STRONGPOINT_ASSAULT,
@@ -101,8 +101,8 @@ public final class UndeadMissionGenerator implements FactionMissionGenerator {
                 0.0f, 100.0f,
                 100,
                 Map.of(),
-                10, 15,
-                0.08f,
+                11, 11,
+                0.0f,
                 List.of("TANK", "FODDER"),
                 "mission.warfront.zombie_heavy_siege.name",
                 "mission.warfront.zombie_heavy_siege.desc"
@@ -141,22 +141,6 @@ public final class UndeadMissionGenerator implements FactionMissionGenerator {
                 "mission.warfront.zombie_spore_battery.desc"
         );
         HARD_DEFINITIONS.add(sporeBattery);
-
-        MissionDefinition attritionStand = new MissionDefinition(
-                "zombie_attrition_stand",
-                MissionType.CUT_THE_SUPPLY_LINE,
-                Faction.UNDEAD_HORDE,
-                EnumSet.allOf(BaseTier.class),
-                0.0f, 100.0f,
-                100,
-                Map.of(),
-                12, 20,
-                0.10f,
-                List.of("TANK", "FAST_CHASER", "FODDER"),
-                "mission.warfront.zombie_attrition_stand.name",
-                "mission.warfront.zombie_attrition_stand.desc"
-        );
-        HARD_DEFINITIONS.add(attritionStand);
 
         // ==========================================
         // Mandatory Base Missions

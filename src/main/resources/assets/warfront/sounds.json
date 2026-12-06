@@ -1,0 +1,89 @@
+{
+  "block.mortar.fire": {
+    "subtitle": "subtitles.warfront.block.mortar.fire",
+    "sounds": [
+      {
+        "name": "warfront:block/mortar_fire",
+        "attenuation_distance": 128
+      }
+    ]
+  },
+  "block.mortar.turn_start": {
+    "subtitle": "subtitles.warfront.block.mortar.turn_start",
+    "sounds": [
+      {
+        "name": "warfront:block/mortar_turn_start",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "block.mortar.turn_loop": {
+    "subtitle": "subtitles.warfront.block.mortar.turn_loop",
+    "sounds": [
+      {
+        "name": "warfront:block/mortar_turn_loop",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "block.mortar.turn_end": {
+    "subtitle": "subtitles.warfront.block.mortar.turn_end",
+    "sounds": [
+      {
+        "name": "warfront:block/mortar_turn_end",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "block.ballista.fire": {
+    "subtitle": "subtitles.warfront.block.ballista.fire",
+    "sounds": [
+      {
+        "name": "warfront:block/ballista_fire",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "block.ballista.reload": {
+    "subtitle": "subtitles.warfront.block.ballista.reload",
+    "sounds": [
+      {
+        "name": "warfront:block/ballista_reload",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "entity.ballista_bolt.hit": {
+    "subtitle": "subtitles.warfront.entity.ballista_bolt.hit",
+    "sounds": [
+      {
+        "name": "warfront:entity/ballista_bolt_hit",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "music.pillager_mission_1.start": {
+    "sounds": [
+      {
+        "name": "warfront:music/pillager_mission_1_start",
+        "stream": true
+      }
+    ]
+  },
+  "music.pillager_mission_1.loop": {
+    "sounds": [
+      {
+        "name": "warfront:music/pillager_mission_1_loop",
+        "stream": true
+      }
+    ]
+  },
+  "music.pillager_mission_1.end": {
+    "sounds": [
+      {
+        "name": "warfront:music/pillager_mission_1_end",
+        "stream": true
+      }
+    ]
+  }
+}

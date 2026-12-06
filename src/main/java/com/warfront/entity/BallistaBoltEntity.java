@@ -1,10 +1,13 @@
 package com.warfront.entity;
 
 import com.warfront.faction.PlayerFactionData;
+import com.warfront.sound.WarfrontSounds;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -49,12 +52,23 @@ public class BallistaBoltEntity extends Projectile implements GeoEntity {
     public static final double GRAVITY = 0.005D;
     public static final float PIERCING_DAMAGE = 15.0F;
     public static final double SHOCKWAVE_RADIUS = 4.0D;
+    public static final int MAX_IN_GROUND_TICKS = 1200;
+
+    private static final EntityDataAccessor<Boolean> DATA_IN_GROUND =
+            SynchedEntityData.defineId(BallistaBoltEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> DATA_STUCK_YAW =
+            SynchedEntityData.defineId(BallistaBoltEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_STUCK_PITCH =
+            SynchedEntityData.defineId(BallistaBoltEntity.class, EntityDataSerializers.FLOAT);
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private final IntOpenHashSet hitEntityIds = new IntOpenHashSet();
     private final IntOpenHashSet shockwavedEntityIds = new IntOpenHashSet();
 
     private int ticksInAir = 0;
+    private int inGroundTicks = 0;
+    private BlockPos stuckBlockPos = null;
+    private boolean hasImpacted = false;
     private double distanceTraveled = 0.0D;
     private double nextSonicRingDist = 1.5D;
     private boolean pillagerFired = true;
@@ -79,11 +93,46 @@ public class BallistaBoltEntity extends Projectile implements GeoEntity {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(DATA_IN_GROUND, false);
+        builder.define(DATA_STUCK_YAW, 0.0F);
+        builder.define(DATA_STUCK_PITCH, 0.0F);
+    }
+
+    public boolean isInGround() {
+        return this.entityData.get(DATA_IN_GROUND);
+    }
+
+    public float getStuckYaw() {
+        return this.entityData.get(DATA_STUCK_YAW);
+    }
+
+    public float getStuckPitch() {
+        return this.entityData.get(DATA_STUCK_PITCH);
     }
 
     @Override
     public void tick() {
         super.tick();
+
+        if (isInGround()) {
+            if (!level().isClientSide && level() instanceof ServerLevel serverLevel) {
+                this.inGroundTicks++;
+                if (this.inGroundTicks >= MAX_IN_GROUND_TICKS) {
+                    discard();
+                    return;
+                }
+                if (this.stuckBlockPos != null && isPassableBlock(serverLevel.getBlockState(this.stuckBlockPos), this.stuckBlockPos)) {
+                    this.entityData.set(DATA_IN_GROUND, false);
+                    this.inGroundTicks = 0;
+                    this.ticksInAir = 0;
+                    this.stuckBlockPos = null;
+                    setDeltaMovement(0.0D, -0.05D, 0.0D);
+                    this.hasImpulse = true;
+                }
+            }
+            return;
+        }
+
         ticksInAir++;
 
         Vec3 movement = getDeltaMovement();
@@ -132,30 +181,46 @@ public class BallistaBoltEntity extends Projectile implements GeoEntity {
                 }
             }
 
-            // 2. Swept-segment piercing entity collision & sonic boom shockwave knockback
-            processSweptEntitiesAndSonicBoom(serverLevel, startPos, endPos, movement.normalize());
+            if (!this.hasImpacted) {
+                // 2. Swept-segment piercing entity collision & sonic boom shockwave knockback
+                processSweptEntitiesAndSonicBoom(serverLevel, startPos, endPos, movement.normalize());
 
-            // 3. Emit Sonic Boom rings along the segment every ~2.5 blocks
-            double segmentLen = startPos.distanceTo(endPos);
-            Vec3 dir = segmentLen > 1.0E-4D ? endPos.subtract(startPos).scale(1.0D / segmentLen) : movement.normalize();
-            double prevDist = this.distanceTraveled;
-            this.distanceTraveled += segmentLen;
+                // 3. Emit Sonic Boom rings along the segment every ~2.5 blocks
+                double segmentLen = startPos.distanceTo(endPos);
+                Vec3 dir = segmentLen > 1.0E-4D ? endPos.subtract(startPos).scale(1.0D / segmentLen) : movement.normalize();
+                double prevDist = this.distanceTraveled;
+                this.distanceTraveled += segmentLen;
 
-            while (this.nextSonicRingDist <= this.distanceTraveled) {
-                double offsetAlongSegment = this.nextSonicRingDist - prevDist;
-                Vec3 ringPos = startPos.add(dir.scale(offsetAlongSegment));
-                serverLevel.sendParticles(ParticleTypes.SONIC_BOOM, ringPos.x, ringPos.y, ringPos.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-                serverLevel.sendParticles(ParticleTypes.CLOUD, ringPos.x, ringPos.y, ringPos.z, 6, 0.25D, 0.25D, 0.25D, 0.04D);
-                this.nextSonicRingDist += 2.5D;
+                while (this.nextSonicRingDist <= this.distanceTraveled) {
+                    double offsetAlongSegment = this.nextSonicRingDist - prevDist;
+                    Vec3 ringPos = startPos.add(dir.scale(offsetAlongSegment));
+                    serverLevel.sendParticles(ParticleTypes.SONIC_BOOM, ringPos.x, ringPos.y, ringPos.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                    serverLevel.sendParticles(ParticleTypes.CLOUD, ringPos.x, ringPos.y, ringPos.z, 6, 0.25D, 0.25D, 0.25D, 0.04D);
+                    this.nextSonicRingDist += 2.5D;
+                }
             }
 
-            // 4. Stop immediately if a solid block was struck
+            // 4. Embed into struck solid block like a vanilla arrow
             if (hitSolidBlock && solidHitPos != null) {
-                serverLevel.sendParticles(ParticleTypes.CRIT, endPos.x, endPos.y, endPos.z, 18, 0.2D, 0.2D, 0.2D, 0.25D);
-                serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, endPos.x, endPos.y, endPos.z, 6, 0.15D, 0.15D, 0.15D, 0.03D);
-                serverLevel.playSound(null, solidHitPos, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 1.8F, 1.35F);
-                serverLevel.playSound(null, solidHitPos, SoundEvents.ARROW_HIT, SoundSource.BLOCKS, 2.5F, 0.65F);
-                discard();
+                if (!this.hasImpacted) {
+                    serverLevel.sendParticles(ParticleTypes.CRIT, endPos.x, endPos.y, endPos.z, 18, 0.2D, 0.2D, 0.2D, 0.25D);
+                    serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, endPos.x, endPos.y, endPos.z, 6, 0.15D, 0.15D, 0.15D, 0.03D);
+                    serverLevel.playSound(null, solidHitPos, WarfrontSounds.BALLISTA_BOLT_HIT.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
+
+                    double horizSpeed = Math.sqrt(movement.x * movement.x + movement.z * movement.z);
+                    float stuckYaw = (float) Math.toDegrees(Math.atan2(movement.x, -movement.z));
+                    float stuckPitch = (float) Math.toDegrees(Math.atan2(movement.y, Math.max(1.0E-4D, horizSpeed)));
+                    this.entityData.set(DATA_STUCK_YAW, stuckYaw);
+                    this.entityData.set(DATA_STUCK_PITCH, stuckPitch);
+                }
+
+                this.hasImpacted = true;
+                this.stuckBlockPos = solidHitPos.immutable();
+                this.inGroundTicks = 0;
+                this.entityData.set(DATA_IN_GROUND, true);
+                setPos(endPos.x, endPos.y, endPos.z);
+                setDeltaMovement(Vec3.ZERO);
+                this.hasImpulse = true;
                 return;
             }
 
@@ -163,7 +228,7 @@ public class BallistaBoltEntity extends Projectile implements GeoEntity {
                 discard();
                 return;
             }
-        } else if (level().isClientSide) {
+        } else if (level().isClientSide && movement.lengthSqr() > 0.25D) {
             // Client high-speed vapor trail
             for (int i = 0; i < 4; i++) {
                 double t = i / 4.0D;
@@ -296,6 +361,16 @@ public class BallistaBoltEntity extends Projectile implements GeoEntity {
     protected void readAdditionalSaveData(CompoundTag compound) {
         super.readAdditionalSaveData(compound);
         this.ticksInAir = compound.getInt("TicksInAir");
+        this.inGroundTicks = compound.getInt("InGroundTicks");
+        this.hasImpacted = compound.getBoolean("HasImpacted");
+        this.entityData.set(DATA_IN_GROUND, compound.getBoolean("InGround"));
+        this.entityData.set(DATA_STUCK_YAW, compound.getFloat("StuckYaw"));
+        this.entityData.set(DATA_STUCK_PITCH, compound.getFloat("StuckPitch"));
+        if (compound.contains("StuckX") && compound.contains("StuckY") && compound.contains("StuckZ")) {
+            this.stuckBlockPos = new BlockPos(compound.getInt("StuckX"), compound.getInt("StuckY"), compound.getInt("StuckZ"));
+        } else {
+            this.stuckBlockPos = null;
+        }
         this.pillagerFired = !compound.contains("PillagerFired") || compound.getBoolean("PillagerFired");
         if (compound.hasUUID("OwnerFactionId")) {
             this.ownerFactionId = compound.getUUID("OwnerFactionId");
@@ -306,6 +381,16 @@ public class BallistaBoltEntity extends Projectile implements GeoEntity {
     protected void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
         compound.putInt("TicksInAir", this.ticksInAir);
+        compound.putInt("InGroundTicks", this.inGroundTicks);
+        compound.putBoolean("HasImpacted", this.hasImpacted);
+        compound.putBoolean("InGround", isInGround());
+        compound.putFloat("StuckYaw", getStuckYaw());
+        compound.putFloat("StuckPitch", getStuckPitch());
+        if (this.stuckBlockPos != null) {
+            compound.putInt("StuckX", this.stuckBlockPos.getX());
+            compound.putInt("StuckY", this.stuckBlockPos.getY());
+            compound.putInt("StuckZ", this.stuckBlockPos.getZ());
+        }
         compound.putBoolean("PillagerFired", this.pillagerFired);
         if (this.ownerFactionId != null) {
             compound.putUUID("OwnerFactionId", this.ownerFactionId);

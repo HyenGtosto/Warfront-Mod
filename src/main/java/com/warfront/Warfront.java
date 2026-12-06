@@ -26,6 +26,7 @@ public final class Warfront {
         com.warfront.entity.ModEntities.register(modEventBus);
         com.warfront.effect.WarfrontMobEffects.MOB_EFFECTS.register(modEventBus);
         com.warfront.stim.WarfrontAttachments.ATTACHMENT_TYPES.register(modEventBus);
+        com.warfront.sound.WarfrontSounds.SOUND_EVENTS.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(ClaimCoreEvents::onBlockPlaced);
         NeoForge.EVENT_BUS.addListener(com.warfront.stim.StimServerEvents::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.stim.StimServerEvents::onPlayerLoggedIn);
@@ -63,10 +64,14 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.claim.PlayerConstructionTracker::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.region.base.PersistentBaseProtectionManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionDeathEventHandler::onLivingDeath);
+        NeoForge.EVENT_BUS.addListener(com.warfront.mission.QuickRespawnManager::onPlayerDeath);
+        NeoForge.EVENT_BUS.addListener(com.warfront.mission.QuickRespawnManager::onPlayerRespawn);
+        NeoForge.EVENT_BUS.addListener(com.warfront.mission.QuickRespawnManager::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onBlockBreak);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onExplosionDetonate);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.PendingSalvageManager::onContainerClose);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.AIAttackManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.warfront.ai.WallBreakerDistressManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.FieldBattleManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.ActiveCampaignMissionManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.spawn.RoamingEntityTracker::onServerTick);
@@ -90,7 +95,7 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onProjectileImpact);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingIncomingDamage);
         NeoForge.EVENT_BUS.addListener(com.warfront.entity.AlliedFactionHelper::onLivingKnockBack);
-        com.warfront.mission.easy.SupplyConvoyMissionHandler.registerCartCallbacks();
+        com.warfront.mission.biome.SupplyConvoyMissionHandler.registerCartCallbacks();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) -> {
             net.minecraft.world.entity.Entity target = event.getTarget();
             if (target instanceof com.warfront.entity.PillagerLegionnaireEntity legionnaire) {

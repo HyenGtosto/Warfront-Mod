@@ -53,9 +53,14 @@ public final class RegionCommands {
                                         .executes(RegionCommands::wipeFaction)))
                         .then(Commands.literal("turbo")
                                 .requires(source -> source.hasPermission(2))
-                                .executes(ctx -> RegionCommands.setTurboMode(ctx, !com.warfront.ai.AIAttackManager.isTurboMode()))
+                                .executes(ctx -> RegionCommands.setTurboMode(ctx, !com.warfront.ai.AIAttackManager.isTurboMode(), com.warfront.ai.AIAttackManager.TurboScope.BOTH))
                                 .then(Commands.argument("enabled", com.mojang.brigadier.arguments.BoolArgumentType.bool())
-                                        .executes(ctx -> RegionCommands.setTurboMode(ctx, com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "enabled")))))
+                                        .executes(ctx -> RegionCommands.setTurboMode(ctx, com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "enabled"), com.warfront.ai.AIAttackManager.TurboScope.BOTH))
+                                        .then(Commands.argument("scope", StringArgumentType.word())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                        Arrays.stream(com.warfront.ai.AIAttackManager.TurboScope.values())
+                                                                .map(com.warfront.ai.AIAttackManager.TurboScope::commandName), builder))
+                                                .executes(RegionCommands::setTurboModeWithScope))))
                         .then(Commands.literal("difficulty")
                                 .requires(source -> source.hasPermission(2))
                                 .executes(RegionCommands::getDifficulty)
@@ -167,10 +172,22 @@ public final class RegionCommands {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static int setTurboMode(CommandContext<CommandSourceStack> context, boolean enabled) {
+    private static int setTurboModeWithScope(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        boolean enabled = com.mojang.brigadier.arguments.BoolArgumentType.getBool(context, "enabled");
+        com.warfront.ai.AIAttackManager.TurboScope scope = com.warfront.ai.AIAttackManager.TurboScope
+                .byCommandName(StringArgumentType.getString(context, "scope"))
+                .orElseThrow(() -> CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument().create());
+        return setTurboMode(context, enabled, scope);
+    }
+
+    private static int setTurboMode(CommandContext<CommandSourceStack> context, boolean enabled, com.warfront.ai.AIAttackManager.TurboScope scope) {
         ServerLevel level = context.getSource().getLevel();
-        com.warfront.ai.AIAttackManager.setTurboMode(level, enabled);
-        String key = enabled ? "command.warfront.turbo.enabled" : "command.warfront.turbo.disabled";
+        com.warfront.ai.AIAttackManager.setTurboMode(level, enabled, scope);
+        String key = switch (scope) {
+            case COOLDOWN -> enabled ? "command.warfront.turbo.cooldown.enabled" : "command.warfront.turbo.cooldown.disabled";
+            case TIMER -> enabled ? "command.warfront.turbo.timer.enabled" : "command.warfront.turbo.timer.disabled";
+            case BOTH -> enabled ? "command.warfront.turbo.enabled" : "command.warfront.turbo.disabled";
+        };
         context.getSource().sendSuccess(() -> Component.translatable(key), true);
         return Command.SINGLE_SUCCESS;
     }

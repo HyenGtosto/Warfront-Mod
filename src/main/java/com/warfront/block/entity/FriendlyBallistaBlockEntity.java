@@ -6,13 +6,13 @@ import com.warfront.entity.SmokeScreenEntity;
 import com.warfront.faction.PlayerFaction;
 import com.warfront.faction.PlayerFactionData;
 import com.warfront.menu.FriendlyBallistaMenu;
+import com.warfront.sound.WarfrontSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
@@ -107,7 +107,12 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         }
 
         if (reloadCooldown > 0) reloadCooldown--;
-        if (fireAnimTicks > 0) fireAnimTicks--;
+        if (fireAnimTicks > 0) {
+            fireAnimTicks--;
+            if (fireAnimTicks == 80) {
+                serverLevel.playSound(null, worldPosition, WarfrontSounds.BALLISTA_RELOAD.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
+            }
+        }
 
         boolean stateChanged = false;
 
@@ -315,9 +320,7 @@ public class FriendlyBallistaBlockEntity extends AbstractPlayerFortificationBloc
         bolt.setDeltaMovement(vx, vy, vz);
         serverLevel.addFreshEntity(bolt);
 
-        serverLevel.playSound(null, worldPosition, SoundEvents.CROSSBOW_SHOOT, SoundSource.BLOCKS, 6.0F, 0.55F);
-        serverLevel.playSound(null, worldPosition, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.BLOCKS, 4.5F, 1.35F);
-        serverLevel.playSound(null, worldPosition, SoundEvents.IRON_GOLEM_ATTACK, SoundSource.BLOCKS, 3.5F, 0.75F);
+        serverLevel.playSound(null, worldPosition, WarfrontSounds.BALLISTA_FIRE.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
 
         serverLevel.sendParticles(ParticleTypes.SONIC_BOOM, spawnX, spawnY, spawnZ, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         serverLevel.sendParticles(ParticleTypes.CLOUD, spawnX, spawnY, spawnZ, 14, 0.25D, 0.25D, 0.25D, 0.08D);

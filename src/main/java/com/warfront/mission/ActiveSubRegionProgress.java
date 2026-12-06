@@ -155,9 +155,9 @@ public class ActiveSubRegionProgress {
         this.subZ = subZ;
         this.targetFaction = targetFaction != null ? targetFaction : Faction.PILLAGER_CONQUERORS;
         this.targetRoleName = targetRoleName != null ? targetRoleName : "BASIC";
-        this.nameKey = (nameKey != null && !nameKey.isEmpty()) ? nameKey : "mission.warfront.kill_count.name";
-        this.descriptionKey = (descriptionKey != null && !descriptionKey.isEmpty()) ? descriptionKey : "mission.warfront.kill_count.desc";
-        this.missionType = missionType != null ? missionType : MissionType.FORWARD_PATROL;
+        this.nameKey = (nameKey != null && !nameKey.isEmpty()) ? nameKey : "mission.warfront.eliminate_hostiles.name";
+        this.descriptionKey = (descriptionKey != null && !descriptionKey.isEmpty()) ? descriptionKey : "mission.warfront.eliminate_hostiles.desc";
+        this.missionType = missionType != null ? missionType : MissionType.ELIMINATE_HOSTILES_EASY;
         this.objectiveType = objectiveType != null ? objectiveType : (missionType != null ? missionType.defaultObjectiveType() : ObjectiveType.ELIMINATE_TARGETS);
         this.targetProgress = targetProgress;
         this.currentProgress = currentProgress;
@@ -258,6 +258,8 @@ public class ActiveSubRegionProgress {
             return Component.translatable("hud.warfront.mission.riflemen_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER
+                || missionType == MissionType.STRONGPOINT_ASSAULT
+                || missionType == MissionType.ARTILLERY_BATTERY
                 || missionType == MissionType.STILT_REDOUBT
                 || missionType == MissionType.ARID_BALLISTA_BATTERY
                 || missionType == MissionType.PLAINS_BALLISTA_LINE
@@ -313,12 +315,7 @@ public class ActiveSubRegionProgress {
             int pct = totalBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalBlocks) : 0;
             return Component.translatable("hud.warfront.mission.structure_destroyed_pct", pct, 50);
         }
-        if (missionType == MissionType.STRONGPOINT_ASSAULT) {
-            int totalBlocks = trackedBlockPositions.size() + currentProgress;
-            int pct = totalBlocks > 0 ? Math.min(100, (currentProgress * 100) / totalBlocks) : 0;
-            return Component.translatable("hud.warfront.mission.strongpoint_demolished_pct", pct);
-        }
-        if (missionType == MissionType.ARTILLERY_BATTERY || missionType == MissionType.MOUNTAIN_RIDGE_BATTERY) {
+        if (missionType == MissionType.MOUNTAIN_RIDGE_BATTERY) {
             return Component.translatable("hud.warfront.mission.mortars_destroyed", currentProgress, targetProgress);
         }
         if (missionType == MissionType.BASE_KILL_COMMANDER) {
@@ -332,9 +329,9 @@ public class ActiveSubRegionProgress {
             }
             return Component.translatable("hud.warfront.mission.survive_seconds", currentProgress, targetProgress);
         }
-        if (missionType == MissionType.WAR_HORN_RELAY || missionType == MissionType.CUT_THE_SUPPLY_LINE) {
+        if (missionType == MissionType.WARHORN_TOWER) {
             if (phaseIndex == 0) {
-                return Component.translatable("hud.warfront.mission.sabotage_fuse_seconds", currentProgress, targetProgress);
+                return Component.translatable("hud.warfront.mission.warhorns_destroyed", currentProgress, targetProgress);
             }
             return Component.translatable("hud.warfront.mission.eliminate_battalion", currentProgress, targetProgress);
         }
@@ -342,8 +339,7 @@ public class ActiveSubRegionProgress {
             return Component.translatable("hud.warfront.mission.repelled_count", currentProgress, targetProgress);
         }
         if (missionType == MissionType.HOLD_THE_CHOKEPOINT) {
-            int wave = Math.min(3, Math.max(1, phaseIndex));
-            return Component.translatable("hud.warfront.mission.integrity_wave", currentProgress, wave);
+            return Component.translatable("hud.warfront.mission.defense_integrity", currentProgress);
         }
         return Component.translatable("hud.warfront.mission.progress_ratio", currentProgress, targetProgress);
     }
@@ -365,6 +361,12 @@ public class ActiveSubRegionProgress {
         }
         if (missionType == MissionType.FOREST_UNDERGROUND_BUNKER) {
             return Component.translatable("hud.warfront.mission.bunker_storage_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.STRONGPOINT_ASSAULT) {
+            return Component.translatable("hud.warfront.mission.strongpoint_munitions_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.ARTILLERY_BATTERY) {
+            return Component.translatable("hud.warfront.mission.mortars_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
         }
         if (missionType == MissionType.STILT_REDOUBT) {
             int totalBuildingBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
@@ -391,6 +393,25 @@ public class ActiveSubRegionProgress {
                 return Component.translatable("hud.warfront.mission.mortars_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
             }
             return Component.translatable("hud.warfront.mission.trench_time_remaining", secondaryCurrentProgress);
+        }
+        if (missionType == MissionType.DEFEAT_INVADING_FORCES) {
+            if (phaseIndex > 0) {
+                int secsLeft = Math.max(0, 10 - phaseIndex);
+                return Component.translatable("hud.warfront.mission.overrun_countdown",
+                        secondaryCurrentProgress, secondaryTargetProgress, secsLeft);
+            }
+            return Component.translatable("hud.warfront.mission.overrun_count",
+                    secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.HOLD_THE_CHOKEPOINT) {
+            if (phaseIndex > 10) {
+                int nextWave = Math.min(5, Math.max(2, phaseIndex - 10));
+                return Component.translatable("hud.warfront.mission.next_wave_grace",
+                        nextWave, secondaryCurrentProgress);
+            }
+            int wave = Math.min(5, Math.max(1, phaseIndex));
+            return Component.translatable("hud.warfront.mission.wave_progress",
+                    wave, secondaryCurrentProgress, secondaryTargetProgress);
         }
         return Component.translatable("hud.warfront.mission.progress_ratio", secondaryCurrentProgress, secondaryTargetProgress);
     }
@@ -472,17 +493,31 @@ public class ActiveSubRegionProgress {
         Faction faction = Faction.byId(tag.getInt("faction"));
         String role = tag.getString("role");
         String nameKey = tag.getString("name_key");
+        if ("mission.warfront.kill_count.name".equals(nameKey)) {
+            nameKey = "mission.warfront.eliminate_hostiles.name";
+        } else if ("mission.warfront.war_horn_relay.name".equals(nameKey)) {
+            nameKey = "mission.warfront.warhorn_tower.name";
+        }
         String descKey = tag.getString("description_key");
+        if ("mission.warfront.kill_count.desc".equals(descKey)) {
+            descKey = "mission.warfront.eliminate_hostiles.desc";
+        } else if ("mission.warfront.war_horn_relay.desc".equals(descKey)) {
+            descKey = "mission.warfront.warhorn_tower.desc";
+        }
 
         MissionType mType;
         String mTypeStr = tag.getString("mission_type");
         if ("MOUNTAIN_PASS_BARRICADE".equals(mTypeStr)) {
             mType = MissionType.MOUNTAIN_RIDGE_CAMP;
+        } else if ("KILL_COUNT".equals(mTypeStr) || "FORWARD_PATROL".equals(mTypeStr)) {
+            mType = MissionType.ELIMINATE_HOSTILES_EASY;
+        } else if ("CUT_THE_SUPPLY_LINE".equals(mTypeStr) || "WAR_HORN_RELAY".equals(mTypeStr)) {
+            mType = MissionType.WARHORN_TOWER;
         } else {
             try {
                 mType = MissionType.valueOf(mTypeStr);
             } catch (Exception e) {
-                mType = MissionType.FORWARD_PATROL;
+                mType = MissionType.ELIMINATE_HOSTILES_EASY;
             }
         }
 

@@ -221,9 +221,16 @@ public final class RegionTriggerEvents {
                     com.warfront.spawn.MissionEntityTracker.registerMissionEntity(mob, missionId, rx, rz, sx, sz, faction);
                 }
             } else if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-                if (com.warfront.region.base.hq.HQSquadPatrolManager.onManagedMobJoin(mob, serverLevel)
-                        || com.warfront.spawn.AttackRoamerManager.onManagedMobJoin(mob, serverLevel)
-                        || com.warfront.spawn.SubregionPatrolManager.onManagedMobJoin(mob, serverLevel)) {
+                net.minecraft.nbt.CompoundTag mobData = mob.getPersistentData();
+                boolean rejectMob;
+                if (mobData.getBoolean("isHQSquadMob") || mob.getTags().contains("warfront_hq_patrol")) {
+                    rejectMob = com.warfront.region.base.hq.HQSquadPatrolManager.onManagedMobJoin(mob, serverLevel);
+                } else if (mobData.getBoolean("isAttackRoamer") || mob.getTags().contains("warfront_attack_roamer")) {
+                    rejectMob = com.warfront.spawn.AttackRoamerManager.onManagedMobJoin(mob, serverLevel);
+                } else {
+                    rejectMob = com.warfront.spawn.SubregionPatrolManager.onManagedMobJoin(mob, serverLevel);
+                }
+                if (rejectMob) {
                     event.setCanceled(true);
                     mob.discard();
                     return;

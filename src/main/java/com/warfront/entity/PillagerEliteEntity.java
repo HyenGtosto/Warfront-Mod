@@ -1,7 +1,6 @@
 package com.warfront.entity;
 
 import com.warfront.ai.MeleeEngagementManager;
-import com.warfront.entity.ai.goal.EliteDuelCombatController;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;

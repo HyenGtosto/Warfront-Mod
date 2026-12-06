@@ -58,33 +58,8 @@ public record CancelAttackPayload(int regionX, int regionZ, int subX, int subZ, 
                 return;
             }
             boolean isDefense = existingSiege.attacker() != Faction.HUMANITY;
-            if (!isDefense) {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.cancel.commitment_to_war"));
-                return;
-            }
-            java.util.UUID defenderId = existingSiege.defenderPlayerFactionId();
-            if (defenderId == null) {
-                RegionData.Region target = regions.regionAt(payload.regionX(), payload.regionZ());
-                if (target.owner() == Faction.HUMANITY) {
-                    defenderId = target.playerFactionId();
-                }
-            }
-            if (defenderId != null && !defenderId.equals(playerFaction.getId())) {
-                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.cancel.defense_owner_only"));
-                return;
-            }
-            // Cancel player defense missions on server (AI siege remains active at region level)
-            ActiveCampaignMissionManager.clearCampaign(level, payload.regionX(), payload.regionZ());
-            regions.addLog(level, net.minecraft.network.chat.Component.translatable(
-                    "log.warfront.defense_cancelled", payload.regionX(), payload.regionZ()));
-            Warfront.LOGGER.info("Defense missions cancelled by player {} for Region ({}, {}).",
-                    player.getName().getString(), payload.regionX(), payload.regionZ());
-
-            RequestRegionMapPayload.notifyActiveMapTerminals(level);
-
-            // Send updated details payload back to player
-            PacketDistributor.sendToPlayer(player,
-                    RegionDetailsFactory.build(player, payload.regionX(), payload.regionZ(), safeSubX, safeSubZ, payload.viewType()));
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                    isDefense ? "chat.warfront.cancel.defense_committed" : "chat.warfront.cancel.commitment_to_war"));
         }
     }
 

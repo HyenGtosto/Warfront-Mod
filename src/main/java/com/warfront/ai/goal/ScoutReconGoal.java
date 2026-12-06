@@ -14,6 +14,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -39,11 +42,14 @@ public class ScoutReconGoal extends Goal {
     public static final int LOOK_DURATION_TICKS = 82; // 4.125s animation length
     public static final int LOOK_COOLDOWN_TICKS = 10 * 20; // 10 seconds = 200 ticks
     public static final int ALERT_HORN_DURATION_TICKS = 60; // 3.0s horn alert
-    public static final int REQUIRED_EXPOSURE_TICKS = 15; // ~0.75s exposure in 150° cone required to trigger alarm
+    public static final int REQUIRED_EXPOSURE_TICKS = 12; // ~0.6s exposure in 150° cone required to trigger alarm
     public static final double SCAN_RANGE_BLOCKS = 30.0D;
     public static final double SCAN_RANGE_SQ = SCAN_RANGE_BLOCKS * SCAN_RANGE_BLOCKS;
     // 150 degree frontal arc: cos(75°) ≈ 0.258819
     public static final double HORIZONTAL_COS_HALF_ANGLE = Math.cos(Math.toRadians(75.0D));
+    public static final double MOVING_SIGHT_RANGE_BLOCKS = 16.0D;
+    public static final double MOVING_COS_HALF_ANGLE = Math.cos(Math.toRadians(60.0D));
+    private static final double LOOK_SWEEP_HALF_ANGLE_DEG = 70.0D;
 
     private final PillagerScoutEntity scout;
     private BlockPos currentWaypoint = null;
@@ -53,6 +59,9 @@ public class ScoutReconGoal extends Goal {
     private Player detectedPlayer = null;
     private Player spottedPlayer = null;
     private int playerExposureTicks = 0;
+    private double lookCenterAngleRad = 0.0D;
+    private double lookSweepDirection = 1.0D;
+    private boolean forcedLookDirection = false;
 
     private enum ReconSubState {
         MOVING,
@@ -103,6 +112,7 @@ public class ScoutReconGoal extends Goal {
         this.detectedPlayer = null;
         this.spottedPlayer = null;
         this.playerExposureTicks = 0;
+        this.forcedLookDirection = false;
         pickNextRegionWaypoint();
     }
 
@@ -115,6 +125,7 @@ public class ScoutReconGoal extends Goal {
         }
         this.spottedPlayer = null;
         this.playerExposureTicks = 0;
+        this.forcedLookDirection = false;
     }
 
     @Override
@@ -139,10 +150,24 @@ public class ScoutReconGoal extends Goal {
             return;
         }
 
+        // Close-range frontal check while moving so sprinting past a Scout stops and focuses on them
+        if (this.moveTicks % 4 == 0) {
+            Player glimpsed = scanForHostilePlayer(MOVING_SIGHT_RANGE_BLOCKS, MOVING_COS_HALF_ANGLE);
+            if (glimpsed != null) {
+                this.forcedLookDirection = true;
+                this.lookCenterAngleRad = Math.atan2(
+                        glimpsed.getZ() - this.scout.getZ(),
+                        glimpsed.getX() - this.scout.getX());
+                enterLookState();
+                return;
+            }
+        }
+
         boolean arrivedAtWaypoint = this.currentWaypoint == null || this.scout.blockPosition().closerThan(this.currentWaypoint, 3.5D);
 
         // Can enter look state if 10-second cooldown has expired and either arrived at waypoint or moved for 10 seconds
         if (this.lookCooldownTicks <= 0 && (arrivedAtWaypoint || this.moveTicks >= LOOK_COOLDOWN_TICKS)) {
+            this.forcedLookDirection = false;
             enterLookState();
             return;
         }
@@ -167,8 +192,22 @@ public class ScoutReconGoal extends Goal {
         this.stateTicks = LOOK_DURATION_TICKS;
         this.spottedPlayer = null;
         this.playerExposureTicks = 0;
+        if (!this.forcedLookDirection) {
+            this.lookCenterAngleRad = chooseBestLookAngleRad();
+        }
+        this.lookSweepDirection = this.scout.getRandom().nextBoolean() ? 1.0D : -1.0D;
+        double startAngle = this.forcedLookDirection
+                ? this.lookCenterAngleRad
+                : this.lookCenterAngleRad + this.lookSweepDirection * Math.toRadians(-LOOK_SWEEP_HALF_ANGLE_DEG);
         this.scout.getNavigation().stop();
         this.scout.setActionState(PillagerScoutEntity.ACTION_LOOK, LOOK_DURATION_TICKS + 20);
+        this.scout.getLookControl().setLookAt(
+                this.scout.getX() + Math.cos(startAngle) * 16.0D,
+                this.scout.getEyeY(),
+                this.scout.getZ() + Math.sin(startAngle) * 16.0D,
+                25.0F,
+                25.0F
+        );
     }
 
     private void tickLooking() {
@@ -179,6 +218,7 @@ public class ScoutReconGoal extends Goal {
             this.lookCooldownTicks = LOOK_COOLDOWN_TICKS;
             this.spottedPlayer = null;
             this.playerExposureTicks = 0;
+            this.forcedLookDirection = false;
             pickNextRegionWaypoint();
             return;
         }
@@ -186,20 +226,52 @@ public class ScoutReconGoal extends Goal {
         this.scout.getNavigation().stop();
         this.stateTicks--;
 
-        // Accumulate player exposure without decay if player is in the 150-degree arc with line-of-sight (throttled to every 4 ticks)
+        double progress = Math.clamp(
+                1.0D - ((double) this.stateTicks / (double) LOOK_DURATION_TICKS),
+                0.0D,
+                1.0D
+        );
+        double targetAngle;
+        if (this.forcedLookDirection) {
+            if (progress < 0.25D) {
+                targetAngle = this.lookCenterAngleRad;
+            } else {
+                double sweepT = (progress - 0.25D) / 0.75D;
+                double offsetRad = this.lookSweepDirection * Math.toRadians(-45.0D + 90.0D * sweepT);
+                targetAngle = this.lookCenterAngleRad + offsetRad;
+            }
+        } else {
+            double offsetRad = this.lookSweepDirection
+                    * Math.toRadians(-LOOK_SWEEP_HALF_ANGLE_DEG + (2.0D * LOOK_SWEEP_HALF_ANGLE_DEG) * progress);
+            targetAngle = this.lookCenterAngleRad + offsetRad;
+        }
+        this.scout.getLookControl().setLookAt(
+                this.scout.getX() + Math.cos(targetAngle) * 16.0D,
+                this.scout.getEyeY(),
+                this.scout.getZ() + Math.sin(targetAngle) * 16.0D,
+                20.0F,
+                20.0F
+        );
+
+        // Accumulate player exposure in the 150-degree arc with line-of-sight and fire alarm once lock threshold completes
         Player candidate = null;
-        if (this.stateTicks % 4 == 0 || this.stateTicks <= 0) {
+        if (this.stateTicks % 2 == 0 || this.stateTicks <= 0) {
             candidate = scanForHostilePlayer();
             if (candidate != null) {
                 this.spottedPlayer = candidate;
-                this.playerExposureTicks += 4;
+                this.playerExposureTicks += 2;
+                if (this.spottedPlayer.isAlive() && this.playerExposureTicks >= REQUIRED_EXPOSURE_TICKS) {
+                    this.forcedLookDirection = false;
+                    enterAlertState(this.spottedPlayer);
+                    return;
+                }
             }
         }
 
-        // Trigger alarm AFTER the look animation completes (conclusion scan)
         if (this.stateTicks <= 0) {
-            if (this.spottedPlayer != null && this.spottedPlayer.isAlive() &&
-                (this.playerExposureTicks >= REQUIRED_EXPOSURE_TICKS || candidate != null)) {
+            this.forcedLookDirection = false;
+            if (this.spottedPlayer != null && this.spottedPlayer.isAlive()
+                    && (this.playerExposureTicks >= REQUIRED_EXPOSURE_TICKS || candidate != null)) {
                 enterAlertState(this.spottedPlayer);
             } else {
                 // Clear horizon: resume swift patrol with 10-second cooldown
@@ -305,10 +377,14 @@ public class ScoutReconGoal extends Goal {
         }
     }
 
-    /**
-     * Evaluates all players within range for 150-degree horizontal field of view and line-of-sight.
-     */
     private Player scanForHostilePlayer() {
+        return scanForHostilePlayer(getEffectiveScanRange(), HORIZONTAL_COS_HALF_ANGLE);
+    }
+
+    /**
+     * Evaluates all players within range for horizontal field of view and line-of-sight.
+     */
+    private Player scanForHostilePlayer(double rangeBlocks, double cosHalfAngle) {
         Player closest = null;
         double closestDistSq = Double.MAX_VALUE;
 
@@ -319,8 +395,7 @@ public class ScoutReconGoal extends Goal {
             return null;
         }
 
-        double effectiveScanRange = getEffectiveScanRange();
-        double effectiveScanRangeSq = effectiveScanRange * effectiveScanRange;
+        double effectiveScanRangeSq = rangeBlocks * rangeBlocks;
 
         for (Player player : this.scout.level().players()) {
             if (!player.isAlive() || player.isSpectator() || player.isCreative()) {
@@ -346,7 +421,7 @@ public class ScoutReconGoal extends Goal {
             }
 
             double dot = (lookVec.x * toPlayer.x + lookVec.z * toPlayer.z) / (lookHorizLen * toPlayerHorizLen);
-            if (dot >= HORIZONTAL_COS_HALF_ANGLE) {
+            if (dot >= cosHalfAngle) {
                 if (distSq < closestDistSq) {
                     closestDistSq = distSq;
                     closest = player;
@@ -355,6 +430,101 @@ public class ScoutReconGoal extends Goal {
         }
 
         return closest;
+    }
+
+    private double chooseBestLookAngleRad() {
+        Vec3 eyePos = this.scout.getEyePosition();
+        CompoundTag data = this.scout.getPersistentData();
+        int curRx = Math.floorDiv(this.scout.getBlockX(), 128);
+        int curRz = Math.floorDiv(this.scout.getBlockZ(), 128);
+        int rx = data.contains("originRegionX") ? data.getInt("originRegionX") : curRx;
+        int rz = data.contains("originRegionZ") ? data.getInt("originRegionZ") : curRz;
+
+        double regCenterX = rx * 128 + 64.0D;
+        double regCenterZ = rz * 128 + 64.0D;
+        double toCenterX = regCenterX - this.scout.getX();
+        double toCenterZ = regCenterZ - this.scout.getZ();
+        double toCenterLen = Math.hypot(toCenterX, toCenterZ);
+        boolean nearRegionEdge = Math.abs(toCenterX) >= 24.0D || Math.abs(toCenterZ) >= 24.0D;
+
+        Player nearbyPlayer = findNearestActiveHostilePlayer(rx, rz, 64.0D);
+        double toPlayerX = 0.0D;
+        double toPlayerZ = 0.0D;
+        double toPlayerLen = 0.0D;
+        if (nearbyPlayer != null) {
+            toPlayerX = nearbyPlayer.getX() - this.scout.getX();
+            toPlayerZ = nearbyPlayer.getZ() - this.scout.getZ();
+            toPlayerLen = Math.hypot(toPlayerX, toPlayerZ);
+        }
+
+        double bestAngle = this.scout.getYHeadRot() * (Math.PI / 180.0D) + Math.PI / 2.0D;
+        double bestScore = Double.NEGATIVE_INFINITY;
+
+        for (int i = 0; i < 8; i++) {
+            double angle = i * (Math.PI / 4.0D);
+            double dirX = Math.cos(angle);
+            double dirZ = Math.sin(angle);
+
+            double openDist = 24.0D;
+            Vec3 endPos = eyePos.add(dirX * 24.0D, 0.0D, dirZ * 24.0D);
+            BlockHitResult hit = this.scout.level().clip(new ClipContext(
+                    eyePos,
+                    endPos,
+                    ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE,
+                    this.scout
+            ));
+            if (hit.getType() != HitResult.Type.MISS) {
+                openDist = hit.getLocation().distanceTo(eyePos);
+            }
+
+            double score = openDist;
+            if (nearRegionEdge && toCenterLen > 0.001D) {
+                double dotCenter = (dirX * toCenterX + dirZ * toCenterZ) / toCenterLen;
+                score += 8.0D * Math.max(0.0D, dotCenter);
+            }
+            if (nearbyPlayer != null && openDist >= 8.0D && toPlayerLen > 0.001D) {
+                double dotPlayer = (dirX * toPlayerX + dirZ * toPlayerZ) / toPlayerLen;
+                if (dotPlayer > 0.35D) {
+                    score += 10.0D * dotPlayer;
+                }
+            }
+            score += (this.scout.getRandom().nextDouble() - 0.5D) * 3.0D;
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestAngle = angle;
+            }
+        }
+
+        return bestAngle;
+    }
+
+    private Player findNearestActiveHostilePlayer(int regionX, int regionZ, double maxRangeBlocks) {
+        Player best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        double maxRangeSq = maxRangeBlocks * maxRangeBlocks;
+
+        for (Player player : this.scout.level().players()) {
+            if (!player.isAlive() || player.isSpectator() || player.isCreative()) {
+                continue;
+            }
+            if (AlliedFactionHelper.isAllied(this.scout, player)) {
+                continue;
+            }
+            int prx = Math.floorDiv(player.getBlockX(), 128);
+            int prz = Math.floorDiv(player.getBlockZ(), 128);
+            double dx = player.getX() - this.scout.getX();
+            double dz = player.getZ() - this.scout.getZ();
+            double horizSq = dx * dx + dz * dz;
+            if ((prx == regionX && prz == regionZ) || horizSq <= maxRangeSq) {
+                if (horizSq < bestDistSq) {
+                    bestDistSq = horizSq;
+                    best = player;
+                }
+            }
+        }
+        return best;
     }
 
     private void pickNextRegionWaypoint() {
@@ -369,9 +539,9 @@ public class ScoutReconGoal extends Goal {
         int minZ = rz * 128 + 8;
         int maxZ = rz * 128 + 120;
 
+        List<int[]> eligible = new ArrayList<>(4);
         if (this.scout.level() instanceof ServerLevel sl) {
             RegionData regions = RegionData.get(sl);
-            List<int[]> eligible = new ArrayList<>(4);
             for (int sx = 0; sx <= 1; sx++) {
                 for (int sz = 0; sz <= 1; sz++) {
                     if (RegionScoutManager.isEligibleScoutSubRegion(regions, rx, rz, sx, sz)) {
@@ -380,10 +550,60 @@ public class ScoutReconGoal extends Goal {
                 }
             }
 
+            Player activityPlayer = findNearestActiveHostilePlayer(rx, rz, 96.0D);
+            if (activityPlayer != null && !eligible.isEmpty() && this.scout.getRandom().nextDouble() < 0.70D) {
+                BlockPos bestRingPos = null;
+                double bestRingScore = Double.NEGATIVE_INFINITY;
+                int regMinX = rx * 128 + 4;
+                int regMaxX = rx * 128 + 123;
+                int regMinZ = rz * 128 + 4;
+                int regMaxZ = rz * 128 + 123;
+
+                for (int i = 0; i < 6; i++) {
+                    double angle = this.scout.getRandom().nextDouble() * (Math.PI * 2.0D);
+                    double dist = 20.0D + this.scout.getRandom().nextDouble() * 25.0D;
+                    int cx = (int) Math.round(activityPlayer.getX() + Math.cos(angle) * dist);
+                    int cz = (int) Math.round(activityPlayer.getZ() + Math.sin(angle) * dist);
+                    if (cx < regMinX || cx > regMaxX || cz < regMinZ || cz > regMaxZ) {
+                        continue;
+                    }
+                    int candSx = Math.floorMod(cx, 128) >= 64 ? 1 : 0;
+                    int candSz = Math.floorMod(cz, 128) >= 64 ? 1 : 0;
+                    boolean isEligible = false;
+                    for (int[] e : eligible) {
+                        if (e[0] == candSx && e[1] == candSz) {
+                            isEligible = true;
+                            break;
+                        }
+                    }
+                    if (!isEligible) {
+                        continue;
+                    }
+                    int surfaceY = EnemyEncounterSpawner.findDryLandSurfaceY(sl, cx, cz);
+                    if (surfaceY == Integer.MIN_VALUE) {
+                        continue;
+                    }
+                    double score = scoreVantagePoint(sl, cx, surfaceY, cz);
+                    if (dist < 24.0D) {
+                        score -= (24.0D - dist) * 1.5D;
+                    } else if (dist > 40.0D) {
+                        score -= (dist - 40.0D) * 1.5D;
+                    }
+                    if (score > bestRingScore) {
+                        bestRingScore = score;
+                        bestRingPos = new BlockPos(cx, surfaceY, cz);
+                    }
+                }
+                if (bestRingPos != null) {
+                    this.currentWaypoint = bestRingPos;
+                    return;
+                }
+            }
+
             if (!eligible.isEmpty()) {
                 int[] chosen;
                 boolean insideAssignedRegion = curRx == rx && curRz == rz;
-                if (eligible.size() > 1 && insideAssignedRegion) {
+                if (eligible.size() > 1 && insideAssignedRegion && this.scout.getRandom().nextDouble() < 0.75D) {
                     int curSx = Math.floorMod(this.scout.getBlockX(), 128) >= 64 ? 1 : 0;
                     int curSz = Math.floorMod(this.scout.getBlockZ(), 128) >= 64 ? 1 : 0;
                     List<int[]> otherSubregions = new ArrayList<>(3);
@@ -405,16 +625,41 @@ public class ScoutReconGoal extends Goal {
             }
         }
 
-        int targetX = minX + this.scout.getRandom().nextInt(Math.max(1, maxX - minX));
-        int targetZ = minZ + this.scout.getRandom().nextInt(Math.max(1, maxZ - minZ));
         if (this.scout.level() instanceof ServerLevel sl) {
-            int surfaceY = EnemyEncounterSpawner.findDryLandSurfaceY(sl, targetX, targetZ);
-            if (surfaceY != Integer.MIN_VALUE) {
-                this.currentWaypoint = new BlockPos(targetX, surfaceY, targetZ);
+            BlockPos bestPos = null;
+            double bestScore = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < 5; i++) {
+                int targetX = minX + this.scout.getRandom().nextInt(Math.max(1, maxX - minX));
+                int targetZ = minZ + this.scout.getRandom().nextInt(Math.max(1, maxZ - minZ));
+                int surfaceY = EnemyEncounterSpawner.findDryLandSurfaceY(sl, targetX, targetZ);
+                if (surfaceY != Integer.MIN_VALUE) {
+                    double score = scoreVantagePoint(sl, targetX, surfaceY, targetZ);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestPos = new BlockPos(targetX, surfaceY, targetZ);
+                    }
+                }
+            }
+            if (bestPos != null) {
+                this.currentWaypoint = bestPos;
                 return;
             }
         }
+        int targetX = minX + this.scout.getRandom().nextInt(Math.max(1, maxX - minX));
+        int targetZ = minZ + this.scout.getRandom().nextInt(Math.max(1, maxZ - minZ));
         this.currentWaypoint = new BlockPos(targetX, this.scout.getBlockY(), targetZ);
+    }
+
+    private static double scoreVantagePoint(ServerLevel sl, int x, int y, int z) {
+        int openSides = 0;
+        int[][] cardinals = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (int[] c : cardinals) {
+            BlockPos adj = new BlockPos(x + c[0], y + 1, z + c[1]);
+            if (!sl.getBlockState(adj).blocksMotion()) {
+                openSides++;
+            }
+        }
+        return y * 1.2D + openSides * 3.0D;
     }
 
     private double getEffectiveScanRange() {

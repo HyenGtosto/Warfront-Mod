@@ -24,8 +24,9 @@ import java.util.EnumSet;
 public class AdvanceToLocationGoal extends Goal {
 
     private final Mob mob;
-    private final int targetX;
-    private final int targetZ;
+    private int targetX;
+    private int explicitTargetY = Integer.MIN_VALUE;
+    private int targetZ;
     private final double speedModifier;
     private int repathCooldownTicks = 0;
     private long bridgeBlacklistUntil = 0L;
@@ -46,6 +47,22 @@ public class AdvanceToLocationGoal extends Goal {
         this.targetZ = targetZ;
         this.speedModifier = speedModifier;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
+    }
+
+    public void setTargetLocation(int newTargetX, int newTargetZ) {
+        this.targetX = newTargetX;
+        this.explicitTargetY = Integer.MIN_VALUE;
+        this.targetZ = newTargetZ;
+    }
+
+    public void setTargetLocation(int newTargetX, int newTargetY, int newTargetZ) {
+        this.targetX = newTargetX;
+        this.explicitTargetY = newTargetY;
+        this.targetZ = newTargetZ;
+    }
+
+    public int getTargetY() {
+        return explicitTargetY;
     }
 
     @Override
@@ -195,7 +212,9 @@ public class AdvanceToLocationGoal extends Goal {
 
         int targetY;
         if (dist <= 20.0D) {
-            targetY = (navY != -1) ? navY : mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, navX, navZ);
+            targetY = (navY != -1) ? navY
+                    : (this.explicitTargetY != Integer.MIN_VALUE ? this.explicitTargetY
+                    : mob.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, navX, navZ));
             mob.getNavigation().moveTo(navX + 0.5D, targetY, navZ + 0.5D, effectiveSpeed);
         } else {
             // Incremental waypoint step (20 blocks forward)

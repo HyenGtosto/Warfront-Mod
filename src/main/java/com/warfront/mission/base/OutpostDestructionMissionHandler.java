@@ -6,7 +6,7 @@ import com.warfront.entity.ModEntities;
 import com.warfront.entity.PillagerCommanderEntity;
 import com.warfront.entity.PillagerMarksmanEntity;
 import com.warfront.entity.PillagerWarriorEntity;
-import com.warfront.entity.ai.goal.OutpostMarksmanPatrolGoal;
+import com.warfront.ai.goal.OutpostMarksmanPatrolGoal;
 import com.warfront.loot.OutpostLootManager;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;

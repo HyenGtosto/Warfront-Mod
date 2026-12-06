@@ -1,6 +1,11 @@
 package com.warfront.entity;
 
+import com.warfront.block.SalvageMachineryBlock;
+import com.warfront.block.WarfrontBlocks;
+import com.warfront.mission.ActiveCampaignMissionManager;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -11,7 +16,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -32,6 +41,42 @@ public class CannonBombEntity extends Projectile implements GeoEntity {
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int ticksInAir = 0;
+    private boolean destructive = false;
+    private float explosionPower = 8.0F;
+
+    private static final ExplosionDamageCalculator WALL_BREAKER_EXPLOSION_CALC = new ExplosionDamageCalculator() {
+        @Override
+        public boolean shouldBlockExplode(Explosion explosion, BlockGetter reader, BlockPos pos, BlockState state, float power) {
+            return !isProtectedWallBreakerBlock(reader, pos, state, explosion);
+        }
+    };
+
+    public static boolean isProtectedWallBreakerBlock(BlockGetter reader, BlockPos pos, BlockState state, Explosion explosion) {
+        if (state == null || state.isAir()) {
+            return true;
+        }
+        float resistance = (explosion != null)
+                ? state.getExplosionResistance(reader, pos, explosion)
+                : state.getBlock().getExplosionResistance();
+        if (resistance >= 1200.0F) {
+            return true;
+        }
+        if (state.is(WarfrontBlocks.CLAIM_CORE.get())
+                || state.is(WarfrontBlocks.COMMAND_TERMINAL.get())
+                || state.getBlock() instanceof SalvageMachineryBlock) {
+            return true;
+        }
+        return ActiveCampaignMissionManager.isTrackedObjectiveBlock(pos);
+    }
+
+    public void configureWallBreaker(float power) {
+        this.destructive = true;
+        this.explosionPower = Math.max(1.0F, power);
+    }
+
+    public boolean isDestructive() {
+        return destructive;
+    }
 
     public CannonBombEntity(EntityType<? extends CannonBombEntity> entityType, Level level) {
         super(entityType, level);
@@ -109,8 +154,36 @@ public class CannonBombEntity extends Projectile implements GeoEntity {
         }
     }
 
+    @Override
+    protected void addAdditionalSaveData(CompoundTag compound) {
+        super.addAdditionalSaveData(compound);
+        compound.putBoolean("destructive", this.destructive);
+        compound.putFloat("explosionPower", this.explosionPower);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag compound) {
+        super.readAdditionalSaveData(compound);
+        this.destructive = compound.getBoolean("destructive");
+        if (compound.contains("explosionPower")) {
+            this.explosionPower = compound.getFloat("explosionPower");
+        }
+    }
+
     private void explode() {
         if (level() instanceof ServerLevel serverLevel) {
+            if (this.destructive) {
+                serverLevel.explode(
+                        this,
+                        serverLevel.damageSources().explosion(this, getOwner()),
+                        WALL_BREAKER_EXPLOSION_CALC,
+                        getX(), getY(), getZ(),
+                        this.explosionPower,
+                        false,
+                        Level.ExplosionInteraction.MOB
+                );
+                return;
+            }
             // Visual and audio feedback: guaranteed non-destructive (Level.ExplosionInteraction.NONE)
             serverLevel.sendParticles(ParticleTypes.EXPLOSION, getX(), getY(), getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
             serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY(), getZ(), 8, 0.3D, 0.3D, 0.3D, 0.05D);

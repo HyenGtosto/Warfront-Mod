@@ -151,6 +151,56 @@ public final class CampaignPresenceTracker {
     }
 
     /**
+     * Returns the closest alive, non-spectator player belonging to the attacking faction who is
+     * inside the region or within the 3x3 subregion range of the specified subregion, or null.
+     */
+    public static ServerPlayer getClosestAttackingPlayerForSubregion(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            double fromX, double fromZ) {
+        if (level == null) return null;
+        RegionData regions = RegionData.get(level);
+        if (regions == null) return null;
+
+        RegionData.SiegeCampaign siege = regions.getSiege(regionX, regionZ);
+        if (siege == null || siege.attacker() != Faction.HUMANITY) {
+            return null;
+        }
+
+        UUID targetFactionId = siege.attackerPlayerFactionId();
+        PlayerFactionData factionData = PlayerFactionData.get(level);
+
+        ServerPlayer closest = null;
+        double closestDistSq = Double.MAX_VALUE;
+
+        for (ServerPlayer player : level.players()) {
+            if (!player.isAlive() || player.isSpectator()) continue;
+            int playerRegX = Math.floorDiv(player.getBlockX(), RegionData.REGION_SIZE_BLOCKS);
+            int playerRegZ = Math.floorDiv(player.getBlockZ(), RegionData.REGION_SIZE_BLOCKS);
+            boolean inRegion = (playerRegX == regionX && playerRegZ == regionZ);
+            if (!inRegion && !isPlayerIn3x3SubRegionRange(player, regionX, regionZ, subX, subZ)) {
+                continue;
+            }
+            if (targetFactionId != null) {
+                if (factionData == null) continue;
+                PlayerFaction pf = factionData.getFactionByPlayer(player.getUUID());
+                if (pf == null || !targetFactionId.equals(pf.getId())) {
+                    continue;
+                }
+            }
+            double dx = player.getX() - fromX;
+            double dz = player.getZ() - fromZ;
+            double distSq = dx * dx + dz * dz;
+            if (distSq < closestDistSq) {
+                closestDistSq = distSq;
+                closest = player;
+            }
+        }
+        return closest;
+    }
+
+    /**
      * Checks if at least one attacking player is actively engaged in the battle:
      * physically present in the region OR within 3x3 subregion range of any active uncompleted mission.
      */
@@ -224,7 +274,7 @@ public final class CampaignPresenceTracker {
         }
     }
 
-    private static UUID resolveCampaignPlayerFactionId(
+    public static UUID resolveCampaignPlayerFactionId(
             RegionData regions,
             int regionX, int regionZ,
             RegionData.SiegeCampaign siege) {
@@ -320,8 +370,10 @@ public final class CampaignPresenceTracker {
                             }
                         }
                         for (ActiveSubRegionProgress p : toFail) {
-                            ActiveCampaignMissionManager.failMission(level, rx, rz, p.subX(), p.subZ(), p,
-                                    Component.translatable("log.warfront.mission.abandon_reason"));
+                            if (p != null && !p.isCompleted()) {
+                                ActiveCampaignMissionManager.failMission(level, rx, rz, p.subX(), p.subZ(), p,
+                                        Component.translatable("log.warfront.mission.abandon_reason"));
+                            }
                         }
 
                         notifyAttackingPlayers(level, rx, rz,

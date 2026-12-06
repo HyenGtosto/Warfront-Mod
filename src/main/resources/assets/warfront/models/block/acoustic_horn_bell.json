@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:block/cube_all",
-  "textures": {
-    "all": "warfront:block/acoustic_horn_bell"
-  }
-}

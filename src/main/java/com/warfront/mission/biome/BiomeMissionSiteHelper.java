@@ -35,7 +35,19 @@ public final class BiomeMissionSiteHelper {
             ActiveSubRegionProgress progress,
             BlockPos pos
     ) {
-        mob.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, level.random.nextFloat() * 360.0F, 0.0F);
+        return placeMissionMobAtExactPos(level, mob, instanceId, rx, rz, sx, sz, progress, pos, 0.0D);
+    }
+
+    public static boolean placeMissionMobAtExactPos(
+            ServerLevel level,
+            Mob mob,
+            UUID instanceId,
+            int rx, int rz, int sx, int sz,
+            ActiveSubRegionProgress progress,
+            BlockPos pos,
+            double yOffset
+    ) {
+        mob.moveTo(pos.getX() + 0.5D, pos.getY() + yOffset, pos.getZ() + 0.5D, level.random.nextFloat() * 360.0F, 0.0F);
         EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null);
         mob.setPersistenceRequired();
         mob.getPersistentData().putBoolean("preventActiveDespawn", true);

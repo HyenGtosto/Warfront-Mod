@@ -2,6 +2,7 @@ package com.warfront.spawn;
 
 import com.warfront.region.SubRegionPos;
 
+import com.warfront.ai.goal.AdvanceToLocationGoal;
 import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;
@@ -11,6 +12,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -25,7 +28,7 @@ import java.util.UUID;
  *
  * Provides two explicit, decoupled spawn pathways:
  *   1. spawnWanderingEncounter: Out-of-war exploration roaming mobs (SubregionPatrolManager).
- *   2. spawnMissionEncounter: Active campaign mission wave mobs (KillCountMissionHandler).
+ *   2. spawnMissionEncounter: Active campaign mission wave mobs (EliminateHostilesMissionHandler).
  *
  * Stability has no effect on this system. Resistance drives role selection and tiering.
  */
@@ -220,7 +223,7 @@ public final class EnemyEncounterSpawner {
 
     /**
      * Spawns a mission wave encounter tied to a specific active mission instance.
-     * Managed exclusively by KillCountMissionHandler and MissionEntityTracker.
+     * Managed exclusively by EliminateHostilesMissionHandler and MissionEntityTracker.
      */
     public static int spawnMissionEncounter(
             ServerLevel level,
@@ -239,7 +242,7 @@ public final class EnemyEncounterSpawner {
 
     /**
      * Spawns a mission wave encounter tied to a specific active mission instance, clamped by maxEncounterSize.
-     * Managed exclusively by KillCountMissionHandler and MissionEntityTracker.
+     * Managed exclusively by EliminateHostilesMissionHandler and MissionEntityTracker.
      */
     public static int spawnMissionEncounter(
             ServerLevel level,
@@ -411,96 +414,19 @@ public final class EnemyEncounterSpawner {
 
         EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
         int squadSize = determineEncounterSize(level, tier, level.getRandom());
-
-        List<Object> rolePool = buildPillagerPool(tier);
-        if (rolePool.isEmpty()) {
+        List<Object> roles = rollPillagerSquadRoles(level, tier, squadSize);
+        if (roles.isEmpty()) {
             return List.of();
         }
 
         List<Mob> spawnedMobs = new ArrayList<>();
         final int SCATTER = 4; // Tight squad formation at border
+        SquadUpgradeTracker upgradeTracker = SquadUpgradeTracker.forSquadSize(roles.size());
 
-        SquadUpgradeTracker upgradeTracker = SquadUpgradeTracker.forSquadSize(squadSize);
-        boolean hasCommander = false;
-        int eliteCount = 0;
-        int rangedCount = 0;
-        final int maxElites = 2;
-        final int maxRanged = Math.max(1, (int) Math.ceil(squadSize * 0.55));
-
-        for (int i = 0; i < squadSize; i++) {
-            Object role = null;
-
-            // In HIGH / EXTREME tiers, the squad leader (at center {0, 0}) has a high chance (65%) to be a Commander
-            if (i == 0 && (tier == EnemyResistanceTier.HIGH || tier == EnemyResistanceTier.EXTREME)) {
-                if (level.getRandom().nextFloat() < 0.65F) {
-                    role = PillagerEnemyRole.COMMANDER;
-                    hasCommander = true;
-                }
-            }
-
-            if (role == null) {
-                role = selectWeightedRole(rolePool, level.getRandom());
-                // Avoid having multiple commanders in a single squad
-                if (role == PillagerEnemyRole.COMMANDER) {
-                    if (hasCommander) {
-                        // Replace duplicate commander with an alternative combatant from the pool
-                        Object alt = null;
-                        for (int retry = 0; retry < 5; retry++) {
-                            alt = selectWeightedRole(rolePool, level.getRandom());
-                            if (alt != PillagerEnemyRole.COMMANDER) {
-                                break;
-                            }
-                        }
-                        role = (alt != null && alt != PillagerEnemyRole.COMMANDER) ? alt : PillagerEnemyRole.RANGED;
-                    } else {
-                        hasCommander = true;
-                    }
-                }
-            }
-
-            // Cap Armored Elites to max 2 per squad
-            if (role == PillagerEnemyRole.ARMORED_ELITE) {
-                if (eliteCount >= maxElites) {
-                    role = PillagerEnemyRole.FIGHTER;
-                } else {
-                    eliteCount++;
-                }
-            }
-
-            // Cap Ranged units to preserve melee infantry core
-            if (role == PillagerEnemyRole.RANGED) {
-                if (rangedCount >= maxRanged) {
-                    role = PillagerEnemyRole.FIGHTER;
-                } else {
-                    rangedCount++;
-                }
-            }
-
-            if (role == null) continue;
-
-            int spawnX = borderX;
-            int spawnZ = borderZ;
-            int spawnY = Integer.MIN_VALUE;
-
-            for (int attempt = 0; attempt < 8; attempt++) {
-                int testX = borderX + level.getRandom().nextInt(2 * SCATTER + 1) - SCATTER;
-                int testZ = borderZ + level.getRandom().nextInt(2 * SCATTER + 1) - SCATTER;
-                int testY = findDryLandSurfaceY(level, testX, testZ);
-                if (testY != Integer.MIN_VALUE) {
-                    spawnX = testX;
-                    spawnZ = testZ;
-                    spawnY = testY;
-                    break;
-                }
-            }
-
-            if (spawnY == Integer.MIN_VALUE) {
-                spawnY = findDryLandSurfaceY(level, borderX, borderZ);
-                spawnX = borderX;
-                spawnZ = borderZ;
-            }
-
-            if (spawnY == Integer.MIN_VALUE) {
+        for (int i = 0; i < roles.size(); i++) {
+            Object role = roles.get(i);
+            BlockPos spawnPos = findDryLandNear(level, borderX, borderZ, SCATTER, 8);
+            if (spawnPos == null) {
                 continue;
             }
 
@@ -509,8 +435,8 @@ public final class EnemyEncounterSpawner {
                 continue;
             }
 
-            mob.moveTo(spawnX + 0.5D, spawnY, spawnZ + 0.5D, level.getRandom().nextFloat() * 360.0F, 0.0F);
-            net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(new BlockPos(spawnX, spawnY, spawnZ)), MobSpawnType.EVENT, null);
+            mob.moveTo(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D, level.getRandom().nextFloat() * 360.0F, 0.0F);
+            net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(spawnPos), MobSpawnType.EVENT, null);
 
             int[] offset = SQUAD_SPREAD_OFFSETS[i % SQUAD_SPREAD_OFFSETS.length];
             int mobDestX = destX + offset[0];
@@ -521,7 +447,7 @@ public final class EnemyEncounterSpawner {
                 mobDestZ = destZ;
             }
 
-            // 1-3. Configure Attack Roamer goals via shared rehydration helper
+            // Configure Attack Roamer goals via shared rehydration helper
             AttackRoamerManager.attachOrRehydrateGoals(mob, mobDestX, mobDestZ);
 
             // Populate identity tags and NBT BEFORE addFreshEntity fires EntityJoinLevelEvent
@@ -546,6 +472,171 @@ public final class EnemyEncounterSpawner {
         }
 
         return spawnedMobs;
+    }
+
+    /**
+     * Returns the expected representative Pillager squad size for a region's attacking resistance tier
+     * and active Warfront difficulty, used to compute dynamic overrun thresholds.
+     */
+    public static int getExpectedDefenseSquadSize(ServerLevel level, float resistance) {
+        EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
+        int rawMid = (tier.minSpawn() + tier.maxSpawn() + 1) / 2;
+        return Math.max(1, com.warfront.region.WarfrontDifficultyHelper.scaleSquadSize(level, rawMid));
+    }
+
+    /**
+     * Spawns a resistance-scaled Pillager squad along a contested border for a territory defense mission
+     * and orders each invader to advance toward {@code (targetX, targetZ)}.
+     */
+    public static List<Mob> spawnDefenseMissionSquad(
+            ServerLevel level,
+            int regionX,
+            int regionZ,
+            int subX,
+            int subZ,
+            float resistance,
+            int borderX,
+            int borderZ,
+            int targetX,
+            int targetZ,
+            UUID missionInstanceId,
+            double advanceSpeed) {
+
+        if (level == null || missionInstanceId == null) {
+            return List.of();
+        }
+
+        EnemyResistanceTier tier = EnemyResistanceTier.fromResistance(resistance);
+        int squadSize = determineEncounterSize(level, tier, level.getRandom());
+        List<Object> roles = rollPillagerSquadRoles(level, tier, squadSize);
+        if (roles.isEmpty()) {
+            return List.of();
+        }
+
+        List<Mob> spawnedMobs = new ArrayList<>();
+        SquadUpgradeTracker upgradeTracker = SquadUpgradeTracker.forSquadSize(roles.size());
+
+        for (Object role : roles) {
+            BlockPos spawnPos = findDryLandNear(level, borderX, borderZ, 5, 10);
+            if (spawnPos == null) {
+                spawnPos = findDryLandNear(level, borderX, borderZ, 12, 8);
+            }
+            if (spawnPos == null) {
+                int fallbackY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, borderX, borderZ);
+                spawnPos = new BlockPos(borderX, Math.max(level.getMinBuildHeight() + 1, fallbackY), borderZ);
+            }
+
+            Entity entity = resolveEntity(Faction.PILLAGER_CONQUERORS, role, level, resistance, upgradeTracker);
+            if (!(entity instanceof Mob mob)) {
+                continue;
+            }
+
+            mob.moveTo(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D,
+                    level.getRandom().nextFloat() * 360.0F, 0.0F);
+            net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(
+                    mob, level, level.getCurrentDifficultyAt(spawnPos), MobSpawnType.EVENT, null);
+
+            ManagedSquadLifecycle.stripRandomStrollGoals(mob);
+            mob.goalSelector.addGoal(1, new AdvanceToLocationGoal(mob, targetX, targetZ, advanceSpeed));
+            boolean hasTargetGoal = mob.targetSelector.getAvailableGoals().stream()
+                    .anyMatch(g -> g.getGoal() instanceof NearestAttackableTargetGoal<?>);
+            if (!hasTargetGoal) {
+                mob.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(mob, Player.class, true));
+            }
+
+            mob.addTag("warfront_mission");
+            mob.addTag("warfront_defense_invader");
+            mob.getPersistentData().putBoolean("isMissionMob", true);
+            mob.getPersistentData().putBoolean("preventActiveDespawn", true);
+            mob.getPersistentData().putUUID("missionInstanceId", missionInstanceId);
+            mob.getPersistentData().putInt("originRegionX", regionX);
+            mob.getPersistentData().putInt("originRegionZ", regionZ);
+            mob.getPersistentData().putInt("originSubX", subX);
+            mob.getPersistentData().putInt("originSubZ", subZ);
+            mob.getPersistentData().putInt("faction", Faction.PILLAGER_CONQUERORS.id());
+            mob.getPersistentData().putString("targetRoleName", role.toString());
+            mob.getPersistentData().putLong("spawnGameTime", level.getGameTime());
+            mob.setPersistenceRequired();
+
+            if (level.addFreshEntity(mob)) {
+                MissionEntityTracker.registerMissionMob(
+                        mob, missionInstanceId, regionX, regionZ, subX, subZ, Faction.PILLAGER_CONQUERORS);
+                spawnedMobs.add(mob);
+            }
+        }
+
+        return spawnedMobs;
+    }
+
+    private static BlockPos findDryLandNear(ServerLevel level, int centerX, int centerZ, int scatter, int attempts) {
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            int testX = centerX + level.getRandom().nextInt(2 * scatter + 1) - scatter;
+            int testZ = centerZ + level.getRandom().nextInt(2 * scatter + 1) - scatter;
+            int testY = findDryLandSurfaceY(level, testX, testZ);
+            if (testY != Integer.MIN_VALUE) {
+                return new BlockPos(testX, testY, testZ);
+            }
+        }
+        int centerY = findDryLandSurfaceY(level, centerX, centerZ);
+        return (centerY != Integer.MIN_VALUE) ? new BlockPos(centerX, centerY, centerZ) : null;
+    }
+
+    private static List<Object> rollPillagerSquadRoles(ServerLevel level, EnemyResistanceTier tier, int squadSize) {
+        List<Object> rolePool = buildPillagerPool(tier);
+        if (rolePool.isEmpty() || squadSize <= 0) {
+            return List.of();
+        }
+        List<Object> rolled = new ArrayList<>(squadSize);
+        boolean hasCommander = false;
+        int eliteCount = 0;
+        int rangedCount = 0;
+        final int maxElites = 2;
+        final int maxRanged = Math.max(1, (int) Math.ceil(squadSize * 0.55));
+
+        for (int i = 0; i < squadSize; i++) {
+            Object role = null;
+            if (i == 0 && (tier == EnemyResistanceTier.HIGH || tier == EnemyResistanceTier.EXTREME)) {
+                if (level.getRandom().nextFloat() < 0.65F) {
+                    role = PillagerEnemyRole.COMMANDER;
+                    hasCommander = true;
+                }
+            }
+            if (role == null) {
+                role = selectWeightedRole(rolePool, level.getRandom());
+                if (role == PillagerEnemyRole.COMMANDER) {
+                    if (hasCommander) {
+                        Object alt = null;
+                        for (int retry = 0; retry < 5; retry++) {
+                            alt = selectWeightedRole(rolePool, level.getRandom());
+                            if (alt != PillagerEnemyRole.COMMANDER) {
+                                break;
+                            }
+                        }
+                        role = (alt != null && alt != PillagerEnemyRole.COMMANDER) ? alt : PillagerEnemyRole.RANGED;
+                    } else {
+                        hasCommander = true;
+                    }
+                }
+            }
+            if (role == PillagerEnemyRole.ARMORED_ELITE) {
+                if (eliteCount >= maxElites) {
+                    role = PillagerEnemyRole.FIGHTER;
+                } else {
+                    eliteCount++;
+                }
+            }
+            if (role == PillagerEnemyRole.RANGED) {
+                if (rangedCount >= maxRanged) {
+                    role = PillagerEnemyRole.FIGHTER;
+                } else {
+                    rangedCount++;
+                }
+            }
+            if (role != null) {
+                rolled.add(role);
+            }
+        }
+        return rolled;
     }
 
     private static List<Object> buildRolePool(Faction faction, EnemyResistanceTier tier) {

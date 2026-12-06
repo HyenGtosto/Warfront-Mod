@@ -1,15 +1,16 @@
 package com.warfront.block.entity;
 
 import com.warfront.entity.ArtilleryShellEntity;
+import com.warfront.sound.WarfrontSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -23,14 +24,15 @@ import java.util.UUID;
  * BlockEntity controlling the automated targeting, rotation, elevation, and ballistic
  * firing logic of the Pillager Heavy Mortar.
  */
-public class MortarBlockEntity extends AbstractTurretBlockEntity {
+public class MortarBlockEntity extends AbstractTurretBlockEntity implements MortarAudioSource {
 
     // Speeds: 10 deg/sec rotation (0.5 deg/tick), 5 deg/sec pitch (0.25 deg/tick)
     public static final float YAW_SPEED_DEG_PER_TICK = 0.5F;
     public static final float PITCH_SPEED_DEG_PER_TICK = 0.25F;
 
-    // Cooldown: 15 seconds (300 ticks)
+    // Cooldown: 15 seconds (300 ticks); post-fire rotation lock: 3 seconds (60 ticks)
     public static final int COOLDOWN_TICKS = 300;
+    public static final int POST_FIRE_ROTATION_LOCK_TICKS = 60;
 
     // Ballistic parameters (Range ~180 blocks)
     public static final double MUZZLE_VELOCITY = 3.0D; // 60 m/s
@@ -39,6 +41,7 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity {
     private static final RawAnimation RECOIL_ANIM = RawAnimation.begin().thenPlay("recoil");
 
     private int recoilTicks = 0;
+    private int rotationLockTicks = 0;
     private UUID targetPlayerUuid = null;
 
     public MortarBlockEntity(BlockPos pos, BlockState state) {
@@ -50,6 +53,16 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity {
 
         if (reloadCooldown > 0) reloadCooldown--;
         if (recoilTicks > 0) recoilTicks--;
+
+        if (this.rotationLockTicks > 0) {
+            this.rotationLockTicks--;
+            this.targetYaw = this.currentYaw;
+            this.targetPitch = this.currentPitch;
+            this.prevYaw = this.currentYaw;
+            this.prevPitch = this.currentPitch;
+            syncAnglesIfChanged(serverLevel, this.rotationLockTicks == 0, 5);
+            return;
+        }
 
         scanInterval++;
         if (scanInterval >= 20 || targetPlayerUuid == null) {
@@ -89,10 +102,47 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity {
     }
 
     public void clientTick() {
-        clientSlewTick(YAW_SPEED_DEG_PER_TICK, PITCH_SPEED_DEG_PER_TICK);
+        if (this.rotationLockTicks > 0) {
+            this.rotationLockTicks--;
+            this.prevYaw = this.currentYaw;
+            this.prevPitch = this.currentPitch;
+        } else {
+            clientSlewTick(YAW_SPEED_DEG_PER_TICK, PITCH_SPEED_DEG_PER_TICK);
+        }
         if (recoilTicks > 0) {
             recoilTicks--;
         }
+        MortarAudioBridge.onClientTick(this);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (this.level != null && this.level.isClientSide) {
+            MortarAudioBridge.onClientRemoved(this);
+        }
+    }
+
+    @Override
+    public BlockEntity asBlockEntity() {
+        return this;
+    }
+
+    @Override
+    public boolean isTurningForAudio() {
+        return this.rotationLockTicks <= 0
+                && isAudioActive()
+                && MortarAudioSource.hasAngularDelta(this.prevYaw, this.currentYaw, this.prevPitch, this.currentPitch);
+    }
+
+    @Override
+    public boolean isRotationLockedForAudio() {
+        return this.rotationLockTicks > 0;
+    }
+
+    @Override
+    public boolean isAudioActive() {
+        return !this.isRemoved();
     }
 
     private void acquireTarget(ServerLevel serverLevel) {
@@ -186,8 +236,7 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity {
         shell.setDeltaMovement(vx, vy, vz);
         serverLevel.addFreshEntity(shell);
 
-        serverLevel.playSound(null, worldPosition, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 12.0F, 0.55F);
-        serverLevel.playSound(null, worldPosition, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, 9.0F, 0.85F);
+        serverLevel.playSound(null, worldPosition, WarfrontSounds.MORTAR_FIRE.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
 
         serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, spawnX, spawnY, spawnZ, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, spawnX, spawnY, spawnZ, 20, 0.3D, 0.3D, 0.3D, 0.12D);
@@ -195,6 +244,7 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity {
 
         this.recoilTicks = 15;
         this.reloadCooldown = COOLDOWN_TICKS;
+        this.rotationLockTicks = POST_FIRE_ROTATION_LOCK_TICKS;
 
         triggerAnim("recoil_controller", "recoil");
 
@@ -217,6 +267,7 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity {
         super.saveAdditional(tag, registries);
         saveAimNbt(tag);
         tag.putInt("RecoilTicks", this.recoilTicks);
+        tag.putInt("RotationLockTicks", this.rotationLockTicks);
     }
 
     @Override
@@ -224,11 +275,13 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity {
         super.loadAdditional(tag, registries);
         loadAimNbt(tag);
         this.recoilTicks = tag.getInt("RecoilTicks");
+        this.rotationLockTicks = tag.getInt("RotationLockTicks");
     }
 
     @Override
     protected void writeExtraUpdateTag(CompoundTag tag) {
         tag.putInt("RecoilTicks", this.recoilTicks);
+        tag.putInt("RotationLockTicks", this.rotationLockTicks);
     }
 
     @Override
@@ -238,6 +291,7 @@ public class MortarBlockEntity extends AbstractTurretBlockEntity {
             triggerAnim("recoil_controller", "recoil");
         }
         this.recoilTicks = newRecoil;
+        this.rotationLockTicks = tag.getInt("RotationLockTicks");
     }
 
     @Override

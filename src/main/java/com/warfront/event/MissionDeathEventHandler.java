@@ -45,8 +45,8 @@ public final class MissionDeathEventHandler {
         int originSubX = data.getInt("originSubX");
         int originSubZ = data.getInt("originSubZ");
 
-        int blockX = (int) mob.getX();
-        int blockZ = (int) mob.getZ();
+        int blockX = mob.getBlockX();
+        int blockZ = mob.getBlockZ();
         int currentRegionX = Math.floorDiv(blockX, com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
         int currentRegionZ = Math.floorDiv(blockZ, com.warfront.region.RegionData.REGION_SIZE_BLOCKS);
         int currentSubX = Math.floorMod(Math.floorDiv(blockX, com.warfront.region.SubRegionPos.SUBREGION_SIZE_BLOCKS), 2);

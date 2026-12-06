@@ -211,6 +211,7 @@ public final class RegionMapState {
                 || previous.owner() != updated.owner()
                 || previous.underSiege() != updated.underSiege()
                 || previous.conqueredMask() != updated.conqueredMask()
+                || previous.lostMask() != updated.lostMask()
                 || previous.existingSiegeMask() != updated.existingSiegeMask()
                 || previous.readyToCollapse() != updated.readyToCollapse();
 

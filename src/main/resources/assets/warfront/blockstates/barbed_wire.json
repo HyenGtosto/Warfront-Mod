@@ -1,0 +1,23 @@
+{
+  "variants": {
+    "facing=north,shape=single":   { "model": "warfront:block/barbed_wire_single", "y": 0 },
+    "facing=south,shape=single":   { "model": "warfront:block/barbed_wire_single", "y": 0 },
+    "facing=east,shape=single":    { "model": "warfront:block/barbed_wire_single", "y": 90 },
+    "facing=west,shape=single":    { "model": "warfront:block/barbed_wire_single", "y": 90 },
+
+    "facing=north,shape=straight": { "model": "warfront:block/barbed_wire_straight", "y": 0 },
+    "facing=south,shape=straight": { "model": "warfront:block/barbed_wire_straight", "y": 0 },
+    "facing=east,shape=straight":  { "model": "warfront:block/barbed_wire_straight", "y": 90 },
+    "facing=west,shape=straight":  { "model": "warfront:block/barbed_wire_straight", "y": 90 },
+
+    "facing=west,shape=end":       { "model": "warfront:block/barbed_wire_end", "y": 0 },
+    "facing=north,shape=end":      { "model": "warfront:block/barbed_wire_end", "y": 90 },
+    "facing=east,shape=end":       { "model": "warfront:block/barbed_wire_end", "y": 180 },
+    "facing=south,shape=end":      { "model": "warfront:block/barbed_wire_end", "y": 270 },
+
+    "facing=east,shape=corner":    { "model": "warfront:block/barbed_wire_corner", "y": 0 },
+    "facing=south,shape=corner":   { "model": "warfront:block/barbed_wire_corner", "y": 90 },
+    "facing=west,shape=corner":    { "model": "warfront:block/barbed_wire_corner", "y": 180 },
+    "facing=north,shape=corner":   { "model": "warfront:block/barbed_wire_corner", "y": 270 }
+  }
+}

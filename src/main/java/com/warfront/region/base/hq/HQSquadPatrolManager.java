@@ -3,7 +3,7 @@ package com.warfront.region.base.hq;
 import com.warfront.Warfront;
 import com.warfront.ai.goal.PatrolNavigationHelper;
 import com.warfront.entity.AlliedFactionHelper;
-import com.warfront.entity.ai.goal.HQGroundPatrolGoal;
+import com.warfront.ai.goal.HQGroundPatrolGoal;
 import com.warfront.region.BaseTier;
 import com.warfront.region.Faction;
 import com.warfront.region.RegionData;

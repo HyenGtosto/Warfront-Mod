@@ -40,7 +40,7 @@ public final class MapTerrainTextureBuilder {
                 int subZ = Math.floorMod(chunkZ, 8) >= 4 ? 1 : 0;
                 int bit = subZ * 2 + subX;
                 return (state.isChunkUnderSiege(chunkX, chunkZ) || state.isSubRegionConfirmed(rx, rz, bit))
-                        && (sel.conqueredMask() & (1 << bit)) == 0;
+                        && ((sel.conqueredMask() | sel.lostMask()) & (1 << bit)) == 0;
             }
         }
         return state.isChunkUnderSiege(chunkX, chunkZ);

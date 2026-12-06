@@ -2,9 +2,9 @@ package com.warfront.region.base.garrison;
 
 import com.warfront.ai.goal.MissionPostGuardGoal;
 import com.warfront.entity.*;
-import com.warfront.entity.ai.goal.HQStablesScoutGuardGoal;
-import com.warfront.entity.ai.goal.HQWallIroncladPatrolGoal;
-import com.warfront.entity.ai.goal.HQWallSentryGuardGoal;
+import com.warfront.ai.goal.HQStablesScoutGuardGoal;
+import com.warfront.ai.goal.HQWallIroncladPatrolGoal;
+import com.warfront.ai.goal.HQWallSentryGuardGoal;
 import com.warfront.region.RegionData;
 import com.warfront.region.base.HQLayoutGeometry;
 import net.minecraft.core.BlockPos;
