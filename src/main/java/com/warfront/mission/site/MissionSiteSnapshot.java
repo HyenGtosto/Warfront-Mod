@@ -216,4 +216,23 @@ public final class MissionSiteSnapshot {
     public int size() {
         return originalStates.size();
     }
+
+    public boolean isEmpty() {
+        return originalStates.isEmpty();
+    }
+
+    public Map<BlockPos, BlockState> getOriginalStatesView() {
+        return java.util.Collections.unmodifiableMap(originalStates);
+    }
+
+    public void loadEntries(Map<BlockPos, BlockState> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<BlockPos, BlockState> e : entries.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) {
+                originalStates.putIfAbsent(e.getKey().immutable(), e.getValue());
+            }
+        }
+    }
 }

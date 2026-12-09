@@ -44,6 +44,9 @@ public final class RegionData extends SavedData {
     private static final String SUB_REGIONS_TAG = "sub_regions";
     private static final String SIEGES_TAG = "sieges";
     private static final String LOGS_TAG = "warfront_logs";
+    private static final String INTEL_ENTRIES_TAG = "intel_entries";
+    private static final int MAX_STORED_INTEL_LOGS = 200;
+    private static final int MAX_VISIBLE_INTEL_LOGS = 30;
     private static final String REGION_TAG = "region";
     private static final String SUB_X_TAG = "sub_x";
     private static final String SUB_Z_TAG = "sub_z";
@@ -61,7 +64,14 @@ public final class RegionData extends SavedData {
     private final Map<Long, ReinforcementState> activeReinforcements = new HashMap<>();
     private final Map<Faction, Map<Long, Integer>> factionRetaliationWeights = new EnumMap<>(Faction.class);
     private final Map<Long, Long> postCaptureGraceUntil = new HashMap<>();
-    private final List<Component> warfrontLogs = new ArrayList<>();
+    public record IntelLogEntry(Component message, Set<UUID> visibleToFactions) {
+        public IntelLogEntry {
+            message = (message != null) ? message : Component.empty();
+            visibleToFactions = (visibleToFactions != null) ? Set.copyOf(visibleToFactions) : Set.of();
+        }
+    }
+
+    private final List<IntelLogEntry> warfrontLogs = new ArrayList<>();
     private final java.util.Set<Long> visitedRegions = new java.util.HashSet<>();
     private final Map<UUID, Set<Long>> playerVisitedRegions = new HashMap<>();
     private final Map<Long, com.warfront.region.bridge.SubregionBridge> subregionBridges = new HashMap<>();
@@ -141,22 +151,7 @@ public final class RegionData extends SavedData {
         }
         data.worldSeed = overworld.getSeed();
         data.level = overworld;
-
-        if (!data.logsMigrated) {
-            data.logsMigrated = true;
-            if (data.warfrontLogs.isEmpty()) {
-                List<String> diskLogs = WarfrontWorldLogger.readLogs(overworld);
-                for (String diskLog : diskLogs) {
-                    boolean exists = data.warfrontLogs.stream().anyMatch(c -> c.getString().equals(diskLog));
-                    if (!exists) {
-                        data.warfrontLogs.add(Component.literal(diskLog));
-                    }
-                }
-                while (data.warfrontLogs.size() > 50) {
-                    data.warfrontLogs.remove(0);
-                }
-            }
-        }
+        data.logsMigrated = true;
 
         return data;
     }
@@ -308,17 +303,48 @@ public final class RegionData extends SavedData {
             ));
         }
 
-        ListTag logsTag = tag.getList(LOGS_TAG, Tag.TAG_STRING);
-        for (int index = 0; index < logsTag.size(); index++) {
-            String raw = logsTag.getString(index);
-            Component parsed = null;
-            if (raw != null && !raw.isEmpty()) {
-                try {
-                    parsed = Component.Serializer.fromJson(raw, registries);
-                } catch (Exception ignored) {
+        if (tag.contains(INTEL_ENTRIES_TAG, Tag.TAG_LIST)) {
+            ListTag intelTag = tag.getList(INTEL_ENTRIES_TAG, Tag.TAG_COMPOUND);
+            for (int index = 0; index < intelTag.size(); index++) {
+                CompoundTag entryTag = intelTag.getCompound(index);
+                String raw = entryTag.getString("msg");
+                Component parsed = null;
+                if (raw != null && !raw.isEmpty()) {
+                    try {
+                        parsed = Component.Serializer.fromJson(raw, registries);
+                    } catch (Exception ignored) {
+                    }
                 }
+                Set<UUID> factions = new HashSet<>();
+                if (entryTag.contains("factions", Tag.TAG_LIST)) {
+                    ListTag fList = entryTag.getList("factions", Tag.TAG_STRING);
+                    for (int f = 0; f < fList.size(); f++) {
+                        try {
+                            factions.add(UUID.fromString(fList.getString(f)));
+                        } catch (IllegalArgumentException ignored) {
+                        }
+                    }
+                }
+                data.warfrontLogs.add(new IntelLogEntry(
+                        parsed != null ? parsed : Component.literal(raw != null ? raw : ""),
+                        factions));
             }
-            data.warfrontLogs.add(parsed != null ? parsed : Component.literal(raw != null ? raw : ""));
+        } else {
+            ListTag logsTag = tag.getList(LOGS_TAG, Tag.TAG_STRING);
+            for (int index = 0; index < logsTag.size(); index++) {
+                String raw = logsTag.getString(index);
+                Component parsed = null;
+                if (raw != null && !raw.isEmpty()) {
+                    try {
+                        parsed = Component.Serializer.fromJson(raw, registries);
+                    } catch (Exception ignored) {
+                    }
+                }
+                // Legacy untagged entries stay restricted to OP DEBUG view
+                data.warfrontLogs.add(new IntelLogEntry(
+                        parsed != null ? parsed : Component.literal(raw != null ? raw : ""),
+                        Set.of()));
+            }
         }
 
         ListTag visitedTag = tag.getList("visited_regions", Tag.TAG_LONG);
@@ -568,11 +594,18 @@ public final class RegionData extends SavedData {
         }
         tag.put("reinforcements", reinfTag);
 
-        ListTag logsTag = new ListTag();
-        for (Component logMsg : warfrontLogs) {
-            logsTag.add(StringTag.valueOf(Component.Serializer.toJson(logMsg != null ? logMsg : Component.empty(), registries)));
+        ListTag intelTag = new ListTag();
+        for (IntelLogEntry entry : warfrontLogs) {
+            CompoundTag entryTag = new CompoundTag();
+            entryTag.putString("msg", Component.Serializer.toJson(entry.message(), registries));
+            ListTag fList = new ListTag();
+            for (UUID fId : entry.visibleToFactions()) {
+                fList.add(StringTag.valueOf(fId.toString()));
+            }
+            entryTag.put("factions", fList);
+            intelTag.add(entryTag);
         }
-        tag.put(LOGS_TAG, logsTag);
+        tag.put(INTEL_ENTRIES_TAG, intelTag);
 
         ListTag visitedTag = new ListTag();
         for (long key : visitedRegions) {
@@ -785,14 +818,54 @@ public final class RegionData extends SavedData {
         return RegionVisibilityService.isRegionVisitedForPlayer(this, level, playerUUID, regionX, regionZ);
     }
 
+    public void addLog(ServerLevel level, int regionX, int regionZ, Component message) {
+        ServerLevel effectiveLevel = (level != null) ? level : this.level;
+        Set<UUID> visible = resolveFactionsSeeingRegion(effectiveLevel, regionX, regionZ);
+        recordIntelEntry(effectiveLevel, message, visible);
+    }
+
+    public void addLog(ServerLevel level, int rx1, int rz1, int rx2, int rz2, Component message) {
+        ServerLevel effectiveLevel = (level != null) ? level : this.level;
+        Set<UUID> visible = new HashSet<>(resolveFactionsSeeingRegion(effectiveLevel, rx1, rz1));
+        visible.addAll(resolveFactionsSeeingRegion(effectiveLevel, rx2, rz2));
+        recordIntelEntry(effectiveLevel, message, visible);
+    }
+
+    public void addFactionLog(ServerLevel level, UUID factionId, Component message) {
+        ServerLevel effectiveLevel = (level != null) ? level : this.level;
+        Set<UUID> visible = (factionId != null) ? Set.of(factionId) : Set.of();
+        recordIntelEntry(effectiveLevel, message, visible);
+    }
+
     public void addLog(ServerLevel level, Component message) {
+        recordIntelEntry(level != null ? level : this.level, message, Set.of());
+    }
+
+    private Set<UUID> resolveFactionsSeeingRegion(ServerLevel effectiveLevel, int regionX, int regionZ) {
+        if (effectiveLevel == null) {
+            return Set.of();
+        }
+        com.warfront.faction.PlayerFactionData factionData = com.warfront.faction.PlayerFactionData.get(effectiveLevel);
+        if (factionData == null) {
+            return Set.of();
+        }
+        Set<UUID> visible = new HashSet<>();
+        for (com.warfront.faction.PlayerFaction pf : factionData.getAllFactions()) {
+            if (RegionVisibilityService.isRegionVisitedForFaction(this, pf, regionX, regionZ)) {
+                visible.add(pf.getId());
+            }
+        }
+        return visible;
+    }
+
+    private void recordIntelEntry(ServerLevel effectiveLevel, Component message, Set<UUID> visibleToFactions) {
         if (message != null && !message.getString().isBlank()) {
-            warfrontLogs.add(message);
-            while (warfrontLogs.size() > 30) {
+            warfrontLogs.add(new IntelLogEntry(message, visibleToFactions));
+            while (warfrontLogs.size() > MAX_STORED_INTEL_LOGS) {
                 warfrontLogs.remove(0);
             }
-            if (level != null) {
-                WarfrontWorldLogger.logEvent(level, message.getString());
+            if (effectiveLevel != null) {
+                WarfrontWorldLogger.logEvent(effectiveLevel, message.getString());
             }
             setDirty();
         }
@@ -823,7 +896,37 @@ public final class RegionData extends SavedData {
     }
 
     public List<Component> getWarfrontLogs() {
-        return new ArrayList<>(warfrontLogs);
+        List<Component> result = new ArrayList<>();
+        int start = Math.max(0, warfrontLogs.size() - MAX_VISIBLE_INTEL_LOGS);
+        for (int i = start; i < warfrontLogs.size(); i++) {
+            result.add(warfrontLogs.get(i).message());
+        }
+        return result;
+    }
+
+    public List<Component> getWarfrontLogsForPlayer(ServerLevel level, UUID playerUUID, boolean hasFogOfWar) {
+        if (!hasFogOfWar) {
+            return getWarfrontLogs();
+        }
+        if (level == null || playerUUID == null) {
+            return List.of();
+        }
+        com.warfront.faction.PlayerFactionData factionData = com.warfront.faction.PlayerFactionData.get(level);
+        com.warfront.faction.PlayerFaction pf = (factionData != null) ? factionData.getFactionByPlayer(playerUUID) : null;
+        if (pf == null) {
+            return List.of();
+        }
+        UUID factionId = pf.getId();
+        List<Component> filtered = new ArrayList<>();
+        for (IntelLogEntry entry : warfrontLogs) {
+            if (entry.visibleToFactions().contains(factionId)) {
+                filtered.add(entry.message());
+            }
+        }
+        if (filtered.size() > MAX_VISIBLE_INTEL_LOGS) {
+            return new ArrayList<>(filtered.subList(filtered.size() - MAX_VISIBLE_INTEL_LOGS, filtered.size()));
+        }
+        return filtered;
     }
 
     public List<Region> getRegionsOwnedBy(Faction faction) {

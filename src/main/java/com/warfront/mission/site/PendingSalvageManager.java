@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,7 +37,9 @@ public final class PendingSalvageManager {
             int subZ,
             BlockPos anchor,
             Set<BlockPos> salvageBlocks,
-            List<BlockPos> trackedStructureBlocks
+            List<BlockPos> trackedStructureBlocks,
+            int waterRestoreY,
+            BoundingBox dryLandBox
     ) {
         public CompoundTag toTag() {
             CompoundTag tag = new CompoundTag();
@@ -49,6 +52,19 @@ public final class PendingSalvageManager {
                 tag.putInt("anchor_x", anchor.getX());
                 tag.putInt("anchor_y", anchor.getY());
                 tag.putInt("anchor_z", anchor.getZ());
+            }
+            if (waterRestoreY != Integer.MIN_VALUE) {
+                tag.putInt("water_restore_y", waterRestoreY);
+            }
+            if (dryLandBox != null) {
+                CompoundTag boxTag = new CompoundTag();
+                boxTag.putInt("minX", dryLandBox.minX());
+                boxTag.putInt("minY", dryLandBox.minY());
+                boxTag.putInt("minZ", dryLandBox.minZ());
+                boxTag.putInt("maxX", dryLandBox.maxX());
+                boxTag.putInt("maxY", dryLandBox.maxY());
+                boxTag.putInt("maxZ", dryLandBox.maxZ());
+                tag.put("dry_land_box", boxTag);
             }
 
             ListTag salvageList = new ListTag();
@@ -86,6 +102,13 @@ public final class PendingSalvageManager {
             if (tag.contains("anchor_x")) {
                 anc = new BlockPos(tag.getInt("anchor_x"), tag.getInt("anchor_y"), tag.getInt("anchor_z"));
             }
+            int waterRestoreY = tag.contains("water_restore_y") ? tag.getInt("water_restore_y") : Integer.MIN_VALUE;
+            BoundingBox dryLandBox = null;
+            if (tag.contains("dry_land_box", Tag.TAG_COMPOUND)) {
+                CompoundTag b = tag.getCompound("dry_land_box");
+                dryLandBox = new BoundingBox(b.getInt("minX"), b.getInt("minY"), b.getInt("minZ"),
+                        b.getInt("maxX"), b.getInt("maxY"), b.getInt("maxZ"));
+            }
 
             Set<BlockPos> salvage = Collections.newSetFromMap(new ConcurrentHashMap<>());
             if (tag.contains("salvage_blocks", Tag.TAG_LIST)) {
@@ -105,7 +128,7 @@ public final class PendingSalvageManager {
                 }
             }
 
-            return new PendingSalvageSite(id, rx, rz, sx, sz, anc, salvage, tracked);
+            return new PendingSalvageSite(id, rx, rz, sx, sz, anc, salvage, tracked, waterRestoreY, dryLandBox);
         }
     }
 
@@ -171,6 +194,34 @@ public final class PendingSalvageManager {
         return false;
     }
 
+    public static boolean hasPendingSiteForSubregion(int regionX, int regionZ, int subX, int subZ) {
+        for (PendingSalvageSite site : PENDING_SITES.values()) {
+            if (site.regionX() == regionX && site.regionZ() == regionZ
+                    && site.subX() == subX && site.subZ() == subZ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static int readWaterRestoreY(ActiveSubRegionProgress progress) {
+        if (progress == null || progress.siteLayoutData() == null
+                || !progress.siteLayoutData().contains("water_restore_y")) {
+            return Integer.MIN_VALUE;
+        }
+        return progress.siteLayoutData().getInt("water_restore_y");
+    }
+
+    public static BoundingBox readDryLandBox(ActiveSubRegionProgress progress) {
+        if (progress == null || progress.siteLayoutData() == null
+                || !progress.siteLayoutData().contains("dry_land_box", Tag.TAG_COMPOUND)) {
+            return null;
+        }
+        CompoundTag b = progress.siteLayoutData().getCompound("dry_land_box");
+        return new BoundingBox(b.getInt("minX"), b.getInt("minY"), b.getInt("minZ"),
+                b.getInt("maxX"), b.getInt("maxY"), b.getInt("maxZ"));
+    }
+
     /**
      * Inspects placed blocks in a temporary structure to find remaining salvage/loot blocks.
      * Automatically disarms any locked SalvageMachineryBlocks so they are harvestable post-victory.
@@ -228,9 +279,12 @@ public final class PendingSalvageManager {
 
         List<BlockPos> fullStructure = new ArrayList<>(progress.effectiveStructureBlocks());
         Set<BlockPos> remainingSalvage = findRemainingSalvageBlocks(level, progress);
+        int waterRestoreY = readWaterRestoreY(progress);
+        BoundingBox dryLandBox = readDryLandBox(progress);
         if (remainingSalvage.isEmpty()) {
             // No salvage blocks to collect -> Decays immediately
-            MissionSiteSnapshotManager.restoreAndRemove(level, progress.missionInstanceId(), fullStructure, progress.missionSiteAnchor());
+            MissionSiteSnapshotManager.restoreAndRemove(
+                    level, progress.missionInstanceId(), fullStructure, progress.missionSiteAnchor(), waterRestoreY, dryLandBox);
             Warfront.LOGGER.info("Post-war structure at ({}, {}) Sub ({}, {}) had no remaining salvage blocks; decaying immediately.",
                     progress.regionX(), progress.regionZ(), progress.subX(), progress.subZ());
         } else {
@@ -243,7 +297,9 @@ public final class PendingSalvageManager {
                     progress.subZ(),
                     progress.missionSiteAnchor(),
                     remainingSalvage,
-                    fullStructure
+                    fullStructure,
+                    waterRestoreY,
+                    dryLandBox
             );
             PENDING_SITES.put(progress.missionInstanceId(), site);
             Warfront.LOGGER.info("Post-war structure at ({}, {}) Sub ({}, {}) registered for salvage tracking with {} unharvested blocks.",
@@ -320,7 +376,9 @@ public final class PendingSalvageManager {
         PendingSalvageSite site = PENDING_SITES.remove(siteId);
         if (site == null) return;
 
-        MissionSiteSnapshotManager.restoreAndRemove(level, site.missionInstanceId(), site.trackedStructureBlocks(), site.anchor());
+        MissionSiteSnapshotManager.restoreAndRemove(
+                level, site.missionInstanceId(), site.trackedStructureBlocks(), site.anchor(),
+                site.waterRestoreY(), site.dryLandBox());
         com.warfront.region.RegionData regions = com.warfront.region.RegionData.get(level);
         if (regions != null) {
             regions.setDirty();

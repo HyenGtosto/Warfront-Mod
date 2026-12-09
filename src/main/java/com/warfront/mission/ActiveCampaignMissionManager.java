@@ -292,6 +292,33 @@ public final class ActiveCampaignMissionManager {
     }
 
     /**
+     * Replaces an active subregion progress descriptor in-place (used when a river structure
+     * falls back to Fishing Vessel or Eliminate Hostiles before any structure has been built).
+     */
+    public static ActiveSubRegionProgress replaceActiveProgress(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            ActiveSubRegionProgress replacement
+    ) {
+        if (replacement == null) {
+            return null;
+        }
+        long regionKey = ChunkPos.asLong(regionX, regionZ);
+        Map<Integer, ActiveSubRegionProgress> subMissions = ACTIVE_CAMPAIGN_MISSIONS.computeIfAbsent(regionKey, k -> new HashMap<>());
+        int bit = subZ * 2 + subX;
+        subMissions.put(bit, replacement);
+        RegionData regions = (level != null) ? RegionData.get(level) : null;
+        if (regions != null) {
+            regions.setDirty();
+        }
+        if (level != null) {
+            broadcastHudUpdate(level, regionX, regionZ, subX, subZ, replacement);
+        }
+        return replacement;
+    }
+
+    /**
      * Ends active campaign progress in a region according to the 3 decay scenarios.
      */
     public static void endCampaignWithScenario(
@@ -337,7 +364,9 @@ public final class ActiveCampaignMissionManager {
                 } else {
                     // Incomplete missions or Scenario 1/2 expiration: Restore and remove immediately.
                     com.warfront.mission.site.MissionSiteSnapshotManager.restoreAndRemove(
-                            level, progress.missionInstanceId(), progress.effectiveStructureBlocks(), progress.missionSiteAnchor());
+                            level, progress.missionInstanceId(), progress.effectiveStructureBlocks(), progress.missionSiteAnchor(),
+                            com.warfront.mission.site.PendingSalvageManager.readWaterRestoreY(progress),
+                            com.warfront.mission.site.PendingSalvageManager.readDryLandBox(progress));
                 }
             }
         }
@@ -630,12 +659,12 @@ public final class ActiveCampaignMissionManager {
                         regions.claimSubRegion(level, regionX, regionZ, sx, sz, Faction.HUMANITY, 100.0F);
                     }
                 }
-                regions.addLog(level, Component.translatable("log.warfront.mission.field_battle_won", regionX, regionZ));
+                regions.addLog(level, regionX, regionZ, Component.translatable("log.warfront.mission.field_battle_won", regionX, regionZ));
                 regions.setDirty();
             } else {
                 regions.claimSubRegion(level, regionX, regionZ, subX, subZ, Faction.HUMANITY, 100.0F);
 
-                regions.addLog(level, Component.translatable("log.warfront.mission.completed",
+                regions.addLog(level, regionX, regionZ, Component.translatable("log.warfront.mission.completed",
                         subX, subZ, regionX, regionZ));
                 regions.setDirty();
             }
@@ -710,7 +739,7 @@ public final class ActiveCampaignMissionManager {
             RegionData.SiegeCampaign siege = regions.getActiveSieges().get(regionKey);
             boolean isDefenseLoss = siege != null && !siege.isFieldBattle() && siege.attacker() != Faction.HUMANITY;
 
-            regions.addLog(level, Component.translatable("log.warfront.mission.failed",
+            regions.addLog(level, regionX, regionZ, Component.translatable("log.warfront.mission.failed",
                     subX, subZ, regionX, regionZ, failureReason != null ? failureReason : Component.empty()));
 
             if (isDefenseLoss) {

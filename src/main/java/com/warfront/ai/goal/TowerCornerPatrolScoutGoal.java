@@ -47,12 +47,16 @@ public class TowerCornerPatrolScoutGoal extends Goal {
 
     private final PillagerScoutEntity scout;
     private final List<BlockPos> cornerPositions;
+    private final List<BlockPos> edgeRing;
+    private final List<Boolean> isCornerRingStep;
+    private final int[] cornerRingIndices;
     private final BlockPos towerCenter;
     private final List<UUID> interiorGarrisonUuids;
     private final int minY;
 
     private PatrolState state = PatrolState.MOVING_TO_CORNER;
     private int cornerIndex = 0;
+    private int ringIndex = 0;
     private int stateTicks = 0;
     private int navigationStuckTicks = 0;
     private Player spottedPlayer = null;
@@ -67,6 +71,10 @@ public class TowerCornerPatrolScoutGoal extends Goal {
     ) {
         this.scout = scout;
         this.cornerPositions = new ArrayList<>(cornerPositions);
+        this.edgeRing = new ArrayList<>();
+        this.isCornerRingStep = new ArrayList<>();
+        this.cornerRingIndices = new int[this.cornerPositions.size()];
+        buildOuterEdgeRing();
         this.towerCenter = towerCenter;
         this.interiorGarrisonUuids = new ArrayList<>(interiorGarrisonUuids);
         int minCornerY = Integer.MAX_VALUE;
@@ -75,6 +83,33 @@ public class TowerCornerPatrolScoutGoal extends Goal {
         }
         this.minY = (minCornerY == Integer.MAX_VALUE) ? 0 : (minCornerY - 2);
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+    }
+
+    private void buildOuterEdgeRing() {
+        int n = this.cornerPositions.size();
+        if (n == 0) return;
+        for (int i = 0; i < n; i++) {
+            BlockPos a = this.cornerPositions.get(i).immutable();
+            BlockPos b = this.cornerPositions.get((i + 1) % n).immutable();
+            this.cornerRingIndices[i] = this.edgeRing.size();
+            this.edgeRing.add(a);
+            this.isCornerRingStep.add(true);
+
+            int dx = b.getX() - a.getX();
+            int dy = b.getY() - a.getY();
+            int dz = b.getZ() - a.getZ();
+            int steps = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));
+            for (int s = 1; s < steps; s++) {
+                int sx = a.getX() + Math.round((float) (dx * s) / steps);
+                int sy = a.getY() + Math.round((float) (dy * s) / steps);
+                int sz = a.getZ() + Math.round((float) (dz * s) / steps);
+                BlockPos stepPos = new BlockPos(sx, sy, sz);
+                if (!stepPos.equals(a) && !stepPos.equals(b)) {
+                    this.edgeRing.add(stepPos);
+                    this.isCornerRingStep.add(false);
+                }
+            }
+        }
     }
 
     @Override
@@ -115,6 +150,7 @@ public class TowerCornerPatrolScoutGoal extends Goal {
         this.spottedPlayer = null;
         this.detectedPlayer = null;
         this.playerExposureTicks = 0;
+        selectNearestOuterEdgeStep();
         advanceToIntactCorner();
     }
 
@@ -147,7 +183,7 @@ public class TowerCornerPatrolScoutGoal extends Goal {
             return;
         }
 
-        if (!advanceToIntactCorner()) {
+        if (!advanceToIntactCorner() || this.edgeRing.isEmpty()) {
             this.scout.goalSelector.removeGoal(this);
             return;
         }
@@ -162,14 +198,32 @@ public class TowerCornerPatrolScoutGoal extends Goal {
             }
             this.scout.teleportTo(targetCorner.getX() + 0.5D, targetCorner.getY(), targetCorner.getZ() + 0.5D);
             this.scout.setDeltaMovement(0.0D, 0.0D, 0.0D);
+            this.ringIndex = this.cornerRingIndices[this.cornerIndex];
             enterScanState(targetCorner);
             return;
         }
 
-        double distSq = this.scout.distanceToSqr(targetCorner.getX() + 0.5D, targetCorner.getY(), targetCorner.getZ() + 0.5D);
-        if (distSq <= 2.25D) {
-            enterScanState(targetCorner);
+        BlockPos stepPos = this.edgeRing.get(this.ringIndex);
+        boolean stepIsCorner = this.isCornerRingStep.get(this.ringIndex);
+
+        double dx = this.scout.getX() - (stepPos.getX() + 0.5D);
+        double dz = this.scout.getZ() - (stepPos.getZ() + 0.5D);
+        double horizDistSq = dx * dx + dz * dz;
+        double vertDiff = Math.abs(this.scout.getY() - stepPos.getY());
+
+        if (stepIsCorner && horizDistSq <= 0.36D && vertDiff <= 1.0D) {
+            this.cornerIndex = findCornerIndexForRingStep(this.ringIndex);
+            enterScanState(stepPos);
             return;
+        }
+        if (!stepIsCorner && horizDistSq <= 0.42D && vertDiff <= 1.0D) {
+            this.ringIndex = (this.ringIndex + 1) % this.edgeRing.size();
+            this.navigationStuckTicks = 0;
+            stepPos = this.edgeRing.get(this.ringIndex);
+            dx = this.scout.getX() - (stepPos.getX() + 0.5D);
+            dz = this.scout.getZ() - (stepPos.getZ() + 0.5D);
+            horizDistSq = dx * dx + dz * dz;
+            vertDiff = Math.abs(this.scout.getY() - stepPos.getY());
         }
 
         this.navigationStuckTicks++;
@@ -177,11 +231,24 @@ public class TowerCornerPatrolScoutGoal extends Goal {
             // Skip to next corner if current path was obstructed by fire or damage
             this.navigationStuckTicks = 0;
             this.cornerIndex = (this.cornerIndex + 1) % this.cornerPositions.size();
+            this.ringIndex = this.cornerRingIndices[this.cornerIndex];
             return;
         }
 
-        if (this.scout.getNavigation().isDone() || this.navigationStuckTicks % 20 == 1) {
-            this.scout.getNavigation().moveTo(targetCorner.getX() + 0.5D, targetCorner.getY(), targetCorner.getZ() + 0.5D, 1.0D);
+        if (vertDiff <= 0.5D && horizDistSq <= 2.56D
+                && isWalkableBalconyTile(stepPos)
+                && hasClearStraightStep(stepPos)) {
+            this.scout.getNavigation().stop();
+            this.scout.getMoveControl().setWantedPosition(
+                    stepPos.getX() + 0.5D, stepPos.getY(), stepPos.getZ() + 0.5D, 0.90D);
+            this.scout.getLookControl().setLookAt(
+                    stepPos.getX() + 0.5D, this.scout.getEyeY(), stepPos.getZ() + 0.5D, 30.0F, 30.0F);
+        } else {
+            BlockPos navTarget = isWalkableBalconyTile(stepPos) ? stepPos : targetCorner;
+            if (this.scout.getNavigation().isDone() || this.navigationStuckTicks % 15 == 1) {
+                this.scout.getNavigation().moveTo(
+                        navTarget.getX() + 0.5D, navTarget.getY(), navTarget.getZ() + 0.5D, 1.0D);
+            }
         }
 
         // Also scan forward outward while patrolling between corners
@@ -248,6 +315,9 @@ public class TowerCornerPatrolScoutGoal extends Goal {
             } else {
                 this.scout.setActionState(PillagerScoutEntity.ACTION_NONE, 0);
                 this.cornerIndex = (this.cornerIndex + 1) % this.cornerPositions.size();
+                if (!this.edgeRing.isEmpty()) {
+                    this.ringIndex = (this.ringIndex + 1) % this.edgeRing.size();
+                }
                 this.state = PatrolState.MOVING_TO_CORNER;
                 this.spottedPlayer = null;
                 this.playerExposureTicks = 0;
@@ -484,6 +554,70 @@ public class TowerCornerPatrolScoutGoal extends Goal {
         return ScoutReconGoal.SCAN_RANGE_BLOCKS;
     }
 
+    private void selectNearestOuterEdgeStep() {
+        if (this.edgeRing.isEmpty()) return;
+        int bestIdx = 0;
+        double bestDistSq = Double.MAX_VALUE;
+        for (int i = 0; i < this.edgeRing.size(); i++) {
+            BlockPos tile = this.edgeRing.get(i);
+            if (!isWalkableBalconyTile(tile)) continue;
+            double dx = this.scout.getX() - (tile.getX() + 0.5D);
+            double dz = this.scout.getZ() - (tile.getZ() + 0.5D);
+            double d = dx * dx + dz * dz;
+            if (d < bestDistSq) {
+                bestDistSq = d;
+                bestIdx = i;
+            }
+        }
+        // Step forward by 1 tile if already standing right on an intermediate ring tile
+        if (bestDistSq <= 0.36D && !this.isCornerRingStep.get(bestIdx)) {
+            bestIdx = (bestIdx + 1) % this.edgeRing.size();
+        }
+        this.ringIndex = bestIdx;
+        this.cornerIndex = findUpcomingCornerIndex(bestIdx);
+    }
+
+    private int findCornerIndexForRingStep(int ringIdx) {
+        for (int i = 0; i < this.cornerRingIndices.length; i++) {
+            if (this.cornerRingIndices[i] == ringIdx) {
+                return i;
+            }
+        }
+        return this.cornerIndex;
+    }
+
+    private int findUpcomingCornerIndex(int ringIdx) {
+        for (int i = 0; i < this.cornerRingIndices.length; i++) {
+            if (this.cornerRingIndices[i] >= ringIdx) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private boolean isWalkableBalconyTile(BlockPos pos) {
+        if (!this.scout.level().hasChunkAt(pos)) {
+            return true;
+        }
+        BlockState support = this.scout.level().getBlockState(pos.below());
+        if (support.isAir() || !support.blocksMotion()) {
+            return false;
+        }
+        return !this.scout.level().getBlockState(pos).blocksMotion()
+                && !this.scout.level().getBlockState(pos.above()).blocksMotion();
+    }
+
+    private boolean hasClearStraightStep(BlockPos targetTile) {
+        double midX = (this.scout.getX() + targetTile.getX() + 0.5D) * 0.5D;
+        double midZ = (this.scout.getZ() + targetTile.getZ() + 0.5D) * 0.5D;
+        BlockPos midFoot = BlockPos.containing(midX, targetTile.getY(), midZ);
+        if (!this.scout.level().hasChunkAt(midFoot)) {
+            return true;
+        }
+        return !this.scout.level().getBlockState(midFoot).blocksMotion()
+                && !this.scout.level().getBlockState(midFoot.above()).blocksMotion();
+    }
+
     private boolean isCornerIntact(BlockPos corner) {
         if (!this.scout.level().hasChunkAt(corner)) {
             return true;
@@ -505,7 +639,12 @@ public class TowerCornerPatrolScoutGoal extends Goal {
         for (int i = 0; i < this.cornerPositions.size(); i++) {
             int idx = (this.cornerIndex + i) % this.cornerPositions.size();
             if (isCornerIntact(this.cornerPositions.get(idx))) {
-                this.cornerIndex = idx;
+                if (idx != this.cornerIndex) {
+                    this.cornerIndex = idx;
+                    if (this.cornerRingIndices.length > idx) {
+                        this.ringIndex = this.cornerRingIndices[idx];
+                    }
+                }
                 return true;
             }
         }

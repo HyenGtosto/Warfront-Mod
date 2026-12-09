@@ -224,6 +224,7 @@ public final class RegionMapState {
         } else {
             // War no longer active (peacetime, collapsed, conquered, or expired): always purge confirmed overlays
             clearConfirmedSubMask(updated.regionX(), updated.regionZ());
+            campaignConfirmed = false;
             if (!isSameRegion
                     || updated.owner() == Faction.HUMANITY
                     || (previous != null && previous.underSiege())) {

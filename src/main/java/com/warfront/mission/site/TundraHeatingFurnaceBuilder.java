@@ -26,7 +26,7 @@ import java.util.Set;
 
 /**
  * Builder for TUNDRA_HEATING_FURNACE (Hard):
- * Places the single flat 29x18x29 rotated NBT compound on an ice-ignoring flat dry-land anchor,
+ * Places the single flat 29x21x29 rotated NBT compound on an ice-ignoring flat dry-land anchor,
  * clears overhanging ice spikes/trees, grounds perimeter foundations, populates the fuel and ice chests,
  * and exposes the central furnace block set, interior leash box, patrol rally point, and 12 spawns.
  */
@@ -34,7 +34,7 @@ public final class TundraHeatingFurnaceBuilder {
 
     public static final ResourceLocation TEMPLATE_ID = ResourceLocation.fromNamespaceAndPath(
             Warfront.MOD_ID, "tundra/tundra_heating_furnace");
-    public static final Vec3i SIZE = new Vec3i(29, 18, 29);
+    public static final Vec3i SIZE = new Vec3i(29, 21, 29);
 
     public static final ResourceKey<LootTable> LOOT_FURNACE_FUEL = ResourceKey.create(
             Registries.LOOT_TABLE,
@@ -68,7 +68,7 @@ public final class TundraHeatingFurnaceBuilder {
         }
 
         public BoundingBox furnaceCoreBox() {
-            return toWorldBox(10, 1, 10, 18, 17, 18);
+            return toWorldBox(9, 1, 9, 19, 19, 19);
         }
 
         public BoundingBox interiorLeashBox() {
@@ -80,11 +80,11 @@ public final class TundraHeatingFurnaceBuilder {
         }
 
         public BlockPos patrolRallyPos() {
-            return toWorld(14, 1, 21);
+            return toWorld(14, 1, 22);
         }
 
         public BlockPos fuelChestPos() {
-            return toWorld(5, 1, 6);
+            return toWorld(4, 1, 6);
         }
 
         public BlockPos iceChestPos() {
@@ -152,8 +152,8 @@ public final class TundraHeatingFurnaceBuilder {
         List<BlockPos> chestPositions = new ArrayList<>();
 
         BlockPos minCorner = layout.minCorner();
-        // Clear full footprint sky (y+1..y+23) so Ice Spikes pillars, snow drifts, or trees never overlap.
-        MissionTemplatePlacer.clearAirAboveFootprint(level, minCorner, SIZE.getX(), 22, SIZE.getZ(), snapshot);
+        // Clear full footprint sky (y+1..y+24) so Ice Spikes pillars, snow drifts, or trees never overlap.
+        MissionTemplatePlacer.clearAirAboveFootprint(level, minCorner, SIZE.getX(), 23, SIZE.getZ(), snapshot);
         // Clear a 3-block entrance approach outside the South mouth so patrols can walk straight in.
         clearLocalBox(level, layout, 11, 1, 29, 17, 6, 31, snapshot);
 
@@ -209,27 +209,27 @@ public final class TundraHeatingFurnaceBuilder {
                     level, iceChest, LOOT_FURNACE_ICE, lootSeedBase ^ (iceChest.asLong() * 0x517CC1B727220A95L));
         }
 
-        BlockPos commanderSpawn = resolveStandPos(level, layout.toWorld(14, 1, 6));
+        BlockPos commanderSpawn = resolveStandPos(level, layout.toWorld(14, 1, 5));
         List<BlockPos> ironcladSpawns = List.of(
-                resolveStandPos(level, layout.toWorld(12, 1, 22)),
-                resolveStandPos(level, layout.toWorld(16, 1, 22))
+                resolveStandPos(level, layout.toWorld(12, 1, 23)),
+                resolveStandPos(level, layout.toWorld(16, 1, 23))
         );
         List<BlockPos> warriorSpawns = List.of(
-                resolveStandPos(level, layout.toWorld(8, 1, 19)),
-                resolveStandPos(level, layout.toWorld(20, 1, 19)),
-                resolveStandPos(level, layout.toWorld(20, 1, 9))
+                resolveStandPos(level, layout.toWorld(8, 1, 18)),
+                resolveStandPos(level, layout.toWorld(22, 1, 14)),
+                resolveStandPos(level, layout.toWorld(19, 1, 8))
         );
         List<BlockPos> marksmanSpawns = List.of(
-                resolveStandPos(level, layout.toWorld(22, 1, 14)),
-                resolveStandPos(level, layout.toWorld(14, 1, 4))
+                resolveStandPos(level, layout.toWorld(23, 1, 12)),
+                resolveStandPos(level, layout.toWorld(14, 1, 3))
         );
         List<BlockPos> cannoneerSpawns = List.of(
-                resolveStandPos(level, layout.toWorld(22, 1, 7)),
-                resolveStandPos(level, layout.toWorld(22, 1, 21))
+                resolveStandPos(level, layout.toWorld(23, 1, 7)),
+                resolveStandPos(level, layout.toWorld(23, 1, 21))
         );
         List<BlockPos> rapidbowSpawns = List.of(
                 resolveStandPos(level, layout.toWorld(8, 1, 22)),
-                resolveStandPos(level, layout.toWorld(19, 1, 5))
+                resolveStandPos(level, layout.toWorld(19, 1, 4))
         );
 
         return new FurnaceBuildResult(

@@ -439,8 +439,8 @@ public final class RegionCommands {
             sizeY = 27;
             sizeZ = 15;
         } else if ("mountain_ridge_battery".equals(typeArg)) {
-            sizeX = 15;
-            sizeY = 6;
+            sizeX = 41;
+            sizeY = 12;
             sizeZ = 15;
         } else if ("forest_logging_depot".equals(typeArg)) {
             sizeX = 21;
@@ -507,7 +507,7 @@ public final class RegionCommands {
             minY = anchor.getY() - 11;
         } else {
             com.warfront.mission.site.MountainMissionStructures.buildMountainRidgeBatteryDetailed(level, anchor, null);
-            minY = anchor.getY() - 2;
+            minY = anchor.getY() - 5;
         }
 
         int minX = anchor.getX() - (sizeX / 2);

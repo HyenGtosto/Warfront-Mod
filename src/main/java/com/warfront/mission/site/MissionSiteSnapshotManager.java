@@ -13,9 +13,12 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,43 +28,81 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Registry and lifecycle controller for active temporary mission site snapshots.
- * Executes gradual two-phase cleanup: top-to-bottom structure demolition with POOF effects first,
- * followed by bottom-to-top original terrain/plant replacement.
+ * Persists snapshots via {@link MissionSiteSnapshotStorage} so original seabed/shore/ice states survive
+ * server restarts and unloaded-chunk demolition waits safely until chunks reload.
  */
 public final class MissionSiteSnapshotManager {
 
     private static final Map<UUID, MissionSiteSnapshot> ACTIVE_SNAPSHOTS = new ConcurrentHashMap<>();
     private static final List<ActiveDemolitionTask> ACTIVE_TASKS = new CopyOnWriteArrayList<>();
+    private static volatile boolean pendingRestorationsRehydrated = false;
 
     public static final class ActiveDemolitionTask {
         private final ServerLevel level;
-        private final List<MissionSiteSnapshot.BlockRestoreEntry> destructionEntries;
-        private final List<MissionSiteSnapshot.BlockRestoreEntry> replacementEntries;
+        private final UUID storageId;
+        private final ArrayDeque<MissionSiteSnapshot.BlockRestoreEntry> activeDestruction;
+        private final List<MissionSiteSnapshot.BlockRestoreEntry> deferredDestruction = new ArrayList<>();
+        private final Set<BlockPos> pendingDestructionPositions = new HashSet<>();
+        private final ArrayDeque<MissionSiteSnapshot.BlockRestoreEntry> activeReplacement;
+        private final List<MissionSiteSnapshot.BlockRestoreEntry> deferredReplacement = new ArrayList<>();
         private final Map<BlockPos, BlockState> replacementLookup;
         private final Set<BlockPos> completedReplacements = new HashSet<>();
         private final BlockPos centerPos;
-        private int destructionIndex = 0;
-        private int replacementIndex = 0;
 
         public ActiveDemolitionTask(ServerLevel level, List<MissionSiteSnapshot.BlockRestoreEntry> resolvedEntries, BlockPos centerPos) {
+            this(level, null, resolvedEntries, centerPos);
+        }
+
+        public ActiveDemolitionTask(
+                ServerLevel level,
+                UUID storageId,
+                List<MissionSiteSnapshot.BlockRestoreEntry> resolvedEntries,
+                BlockPos centerPos
+        ) {
+            this(
+                    level,
+                    storageId,
+                    resolvedEntries.stream().sorted(MissionSiteSnapshot::compareTopToBottom).toList(),
+                    resolvedEntries.stream()
+                            .filter(entry -> entry.targetState() != null && !entry.targetState().isAir())
+                            .sorted(MissionSiteSnapshot::compareBottomToTop)
+                            .toList(),
+                    centerPos
+            );
+        }
+
+        public ActiveDemolitionTask(
+                ServerLevel level,
+                UUID storageId,
+                List<MissionSiteSnapshot.BlockRestoreEntry> destructionEntries,
+                List<MissionSiteSnapshot.BlockRestoreEntry> replacementEntries,
+                BlockPos centerPos
+        ) {
             this.level = level;
-            this.destructionEntries = resolvedEntries.stream()
-                    .sorted(MissionSiteSnapshot::compareTopToBottom)
-                    .toList();
-            this.replacementEntries = resolvedEntries.stream()
-                    .filter(entry -> entry.targetState() != null && !entry.targetState().isAir())
-                    .sorted(MissionSiteSnapshot::compareBottomToTop)
-                    .toList();
-            this.replacementLookup = new HashMap<>(this.replacementEntries.size());
-            for (MissionSiteSnapshot.BlockRestoreEntry entry : this.replacementEntries) {
+            this.storageId = storageId;
+            this.activeDestruction = new ArrayDeque<>(destructionEntries);
+            for (MissionSiteSnapshot.BlockRestoreEntry e : destructionEntries) {
+                this.pendingDestructionPositions.add(e.pos());
+            }
+            this.activeReplacement = new ArrayDeque<>(replacementEntries);
+            this.replacementLookup = new HashMap<>(replacementEntries.size());
+            for (MissionSiteSnapshot.BlockRestoreEntry entry : replacementEntries) {
                 this.replacementLookup.put(entry.pos(), entry.targetState());
             }
             this.centerPos = centerPos;
         }
 
         public boolean tick() {
-            if (level == null || (destructionIndex >= destructionEntries.size() && replacementIndex >= replacementEntries.size())) {
+            if (level == null) {
                 return true;
+            }
+            if (isDone()) {
+                markStorageCompleted();
+                return true;
+            }
+
+            if (level.getGameTime() % 20L == 0L) {
+                requeueLoadedDeferred();
             }
 
             boolean hasPlayerNearby = false;
@@ -73,20 +114,20 @@ public final class MissionSiteSnapshotManager {
                 }
             }
 
-            // Distant structures finish quickly; nearby structures dissolve gradually with POOF particles (2 blocks/tick)
             int batchSize = hasPlayerNearby ? 2 : 25;
             int processedThisTick = 0;
 
-            // Phase 1: Mission building destruction (top-to-bottom) must finish completely before Phase 2 starts
-            while (destructionIndex < destructionEntries.size() && processedThisTick < batchSize) {
-                MissionSiteSnapshot.BlockRestoreEntry entry = destructionEntries.get(destructionIndex++);
+            // Phase 1: Mission building destruction (top-to-bottom); defer unloaded chunks instead of dropping
+            while (!activeDestruction.isEmpty() && processedThisTick < batchSize) {
+                MissionSiteSnapshot.BlockRestoreEntry entry = activeDestruction.removeFirst();
                 BlockPos pos = entry.pos();
-                BlockState targetState = entry.targetState() != null ? entry.targetState() : Blocks.AIR.defaultBlockState();
-
                 if (!level.hasChunkAt(pos)) {
+                    deferredDestruction.add(entry);
                     continue;
                 }
+                pendingDestructionPositions.remove(pos);
 
+                BlockState targetState = entry.targetState() != null ? entry.targetState() : Blocks.AIR.defaultBlockState();
                 BlockState current = level.getBlockState(pos);
                 if (MissionSiteSnapshot.shouldSkipDestruction(current, targetState)) {
                     continue;
@@ -102,22 +143,26 @@ public final class MissionSiteSnapshotManager {
                             6,
                             0.25D, 0.25D, 0.25D, 0.04D
                     );
-                    if (processedThisTick == 1 || (destructionIndex % 6 == 0)) {
+                    if (processedThisTick == 1 || (activeDestruction.size() % 6 == 0)) {
                         level.playSound(null, pos, SoundEvents.CHICKEN_EGG, SoundSource.BLOCKS, 0.6F, 1.2F);
                     }
                 }
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), MissionSiteSnapshot.DESTRUCTION_FLAGS);
             }
 
-            if (destructionIndex < destructionEntries.size()) {
+            if (!activeDestruction.isEmpty()) {
                 return false;
             }
 
-            // Phase 2: Original / backfill block replacement (bottom-to-top)
-            while (replacementIndex < replacementEntries.size() && processedThisTick < batchSize) {
-                MissionSiteSnapshot.BlockRestoreEntry entry = replacementEntries.get(replacementIndex++);
+            // Phase 2: Original block replacement (bottom-to-top) for loaded positions whose Phase 1 has completed
+            while (!activeReplacement.isEmpty() && processedThisTick < batchSize) {
+                MissionSiteSnapshot.BlockRestoreEntry entry = activeReplacement.removeFirst();
                 BlockPos pos = entry.pos();
-                if (completedReplacements.contains(pos) || !level.hasChunkAt(pos)) {
+                if (completedReplacements.contains(pos)) {
+                    continue;
+                }
+                if (!level.hasChunkAt(pos) || pendingDestructionPositions.contains(pos)) {
+                    deferredReplacement.add(entry);
                     continue;
                 }
 
@@ -131,36 +176,120 @@ public final class MissionSiteSnapshotManager {
                 MissionSiteSnapshot.placeReplacementBlock(level, pos, targetState, replacementLookup, completedReplacements);
             }
 
-            return destructionIndex >= destructionEntries.size() && replacementIndex >= replacementEntries.size();
+            if (isDone()) {
+                markStorageCompleted();
+                return true;
+            }
+            return false;
+        }
+
+        private void requeueLoadedDeferred() {
+            if (!deferredDestruction.isEmpty()) {
+                Iterator<MissionSiteSnapshot.BlockRestoreEntry> it = deferredDestruction.iterator();
+                List<MissionSiteSnapshot.BlockRestoreEntry> ready = null;
+                while (it.hasNext()) {
+                    MissionSiteSnapshot.BlockRestoreEntry entry = it.next();
+                    if (level.hasChunkAt(entry.pos())) {
+                        if (ready == null) ready = new ArrayList<>();
+                        ready.add(entry);
+                        it.remove();
+                    }
+                }
+                if (ready != null) {
+                    ready.sort(MissionSiteSnapshot::compareTopToBottom);
+                    for (MissionSiteSnapshot.BlockRestoreEntry entry : ready) {
+                        activeDestruction.addLast(entry);
+                    }
+                }
+            }
+            if (!deferredReplacement.isEmpty()) {
+                Iterator<MissionSiteSnapshot.BlockRestoreEntry> it = deferredReplacement.iterator();
+                List<MissionSiteSnapshot.BlockRestoreEntry> ready = null;
+                while (it.hasNext()) {
+                    MissionSiteSnapshot.BlockRestoreEntry entry = it.next();
+                    BlockPos pos = entry.pos();
+                    if (level.hasChunkAt(pos) && !pendingDestructionPositions.contains(pos)) {
+                        if (ready == null) ready = new ArrayList<>();
+                        ready.add(entry);
+                        it.remove();
+                    }
+                }
+                if (ready != null) {
+                    ready.sort(MissionSiteSnapshot::compareBottomToTop);
+                    for (MissionSiteSnapshot.BlockRestoreEntry entry : ready) {
+                        activeReplacement.addLast(entry);
+                    }
+                }
+            }
+        }
+
+        private boolean isDone() {
+            return activeDestruction.isEmpty()
+                    && deferredDestruction.isEmpty()
+                    && activeReplacement.isEmpty()
+                    && deferredReplacement.isEmpty();
+        }
+
+        private void markStorageCompleted() {
+            if (storageId != null && level != null) {
+                MissionSiteSnapshotStorage storage = MissionSiteSnapshotStorage.get(level);
+                if (storage != null) {
+                    storage.removePendingRestoration(storageId);
+                }
+            }
         }
 
         public void finishImmediately() {
             if (level == null) {
                 return;
             }
+            requeueLoadedDeferred();
 
-            while (destructionIndex < destructionEntries.size()) {
-                MissionSiteSnapshot.BlockRestoreEntry entry = destructionEntries.get(destructionIndex++);
+            List<MissionSiteSnapshot.BlockRestoreEntry> stillDestruction = new ArrayList<>();
+            while (!activeDestruction.isEmpty()) {
+                MissionSiteSnapshot.BlockRestoreEntry entry = activeDestruction.removeFirst();
                 BlockPos pos = entry.pos();
-                BlockState targetState = entry.targetState() != null ? entry.targetState() : Blocks.AIR.defaultBlockState();
                 if (!level.hasChunkAt(pos)) {
+                    stillDestruction.add(entry);
                     continue;
                 }
+                pendingDestructionPositions.remove(pos);
+                BlockState targetState = entry.targetState() != null ? entry.targetState() : Blocks.AIR.defaultBlockState();
                 BlockState current = level.getBlockState(pos);
                 if (!MissionSiteSnapshot.shouldSkipDestruction(current, targetState)) {
                     level.setBlock(pos, Blocks.AIR.defaultBlockState(), MissionSiteSnapshot.DESTRUCTION_FLAGS);
                 }
             }
+            stillDestruction.addAll(deferredDestruction);
+            deferredDestruction.clear();
 
-            while (replacementIndex < replacementEntries.size()) {
-                MissionSiteSnapshot.BlockRestoreEntry entry = replacementEntries.get(replacementIndex++);
+            List<MissionSiteSnapshot.BlockRestoreEntry> stillReplacement = new ArrayList<>();
+            while (!activeReplacement.isEmpty()) {
+                MissionSiteSnapshot.BlockRestoreEntry entry = activeReplacement.removeFirst();
                 BlockPos pos = entry.pos();
-                if (completedReplacements.contains(pos) || !level.hasChunkAt(pos)) {
+                if (completedReplacements.contains(pos)) {
+                    continue;
+                }
+                if (!level.hasChunkAt(pos) || pendingDestructionPositions.contains(pos)) {
+                    stillReplacement.add(entry);
                     continue;
                 }
                 BlockState targetState = entry.targetState();
                 if (!level.getBlockState(pos).equals(targetState)) {
                     MissionSiteSnapshot.placeReplacementBlock(level, pos, targetState, replacementLookup, completedReplacements);
+                }
+            }
+            stillReplacement.addAll(deferredReplacement);
+            deferredReplacement.clear();
+
+            if (storageId != null) {
+                MissionSiteSnapshotStorage storage = MissionSiteSnapshotStorage.get(level);
+                if (storage != null) {
+                    if (stillDestruction.isEmpty() && stillReplacement.isEmpty()) {
+                        storage.removePendingRestoration(storageId);
+                    } else {
+                        storage.putPendingRestoration(storageId, centerPos, stillDestruction, stillReplacement);
+                    }
                 }
             }
         }
@@ -169,18 +298,12 @@ public final class MissionSiteSnapshotManager {
     private MissionSiteSnapshotManager() {
     }
 
-    /**
-     * Registers a new snapshot for an active mission instance.
-     */
     public static void register(MissionSiteSnapshot snapshot) {
         if (snapshot != null && snapshot.missionInstanceId() != null) {
             ACTIVE_SNAPSHOTS.put(snapshot.missionInstanceId(), snapshot);
         }
     }
 
-    /**
-     * Gets or creates a snapshot for the specified mission instance.
-     */
     public static MissionSiteSnapshot getOrCreate(UUID missionInstanceId, int regionX, int regionZ, int subX, int subZ) {
         if (missionInstanceId == null) {
             return new MissionSiteSnapshot(UUID.randomUUID(), regionX, regionZ, subX, subZ);
@@ -188,35 +311,74 @@ public final class MissionSiteSnapshotManager {
         return ACTIVE_SNAPSHOTS.computeIfAbsent(missionInstanceId, id -> new MissionSiteSnapshot(id, regionX, regionZ, subX, subZ));
     }
 
-    /**
-     * Retrieves an active snapshot if present.
-     */
+    public static MissionSiteSnapshot getOrCreate(ServerLevel level, UUID missionInstanceId, int regionX, int regionZ, int subX, int subZ) {
+        MissionSiteSnapshot existing = get(level, missionInstanceId);
+        if (existing != null) {
+            return existing;
+        }
+        return getOrCreate(missionInstanceId, regionX, regionZ, subX, subZ);
+    }
+
     public static MissionSiteSnapshot get(UUID missionInstanceId) {
         return (missionInstanceId != null) ? ACTIVE_SNAPSHOTS.get(missionInstanceId) : null;
     }
 
-    /**
-     * Restores and unregisters the snapshot for a completed or cancelled mission instance,
-     * queuing it for gradual top-to-bottom removal with POOF particles.
-     */
+    public static MissionSiteSnapshot get(ServerLevel level, UUID missionInstanceId) {
+        if (missionInstanceId == null) return null;
+        MissionSiteSnapshot snap = ACTIVE_SNAPSHOTS.get(missionInstanceId);
+        if (snap != null) return snap;
+        if (level != null) {
+            MissionSiteSnapshotStorage storage = MissionSiteSnapshotStorage.get(level);
+            if (storage != null) {
+                MissionSiteSnapshot stored = storage.getActive(missionInstanceId);
+                if (stored != null) {
+                    ACTIVE_SNAPSHOTS.put(missionInstanceId, stored);
+                    return stored;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static void persist(ServerLevel level, MissionSiteSnapshot snapshot) {
+        if (level != null && snapshot != null && snapshot.missionInstanceId() != null && !snapshot.isEmpty()) {
+            MissionSiteSnapshotStorage storage = MissionSiteSnapshotStorage.get(level);
+            if (storage != null) {
+                storage.putActive(snapshot);
+            }
+        }
+    }
+
     public static void restoreAndRemove(ServerLevel level, UUID missionInstanceId) {
         restoreAndRemove(level, missionInstanceId, null, null);
     }
 
-    /**
-     * Restores and unregisters the snapshot for a completed or cancelled mission instance.
-     * If the snapshot in memory was lost (e.g. after a server restart), falls back to gradual demolition
-     * using the saved block positions.
-     */
     public static void restoreAndRemove(ServerLevel level, UUID missionInstanceId, Collection<BlockPos> fallbackPositions, BlockPos centerPos) {
+        restoreAndRemove(level, missionInstanceId, fallbackPositions, centerPos, Integer.MIN_VALUE, null);
+    }
+
+    public static void restoreAndRemove(
+            ServerLevel level,
+            UUID missionInstanceId,
+            Collection<BlockPos> fallbackPositions,
+            BlockPos centerPos,
+            int waterRestoreY,
+            net.minecraft.world.level.levelgen.structure.BoundingBox dryLandBox
+    ) {
         if (missionInstanceId == null || level == null) return;
         MissionSiteSnapshot snapshot = ACTIVE_SNAPSHOTS.remove(missionInstanceId);
+        MissionSiteSnapshotStorage storage = MissionSiteSnapshotStorage.get(level);
+        if (snapshot == null && storage != null) {
+            snapshot = storage.getActive(missionInstanceId);
+        }
+        if (storage != null) {
+            storage.removeActive(missionInstanceId);
+        }
+
         if (snapshot != null) {
             List<MissionSiteSnapshot.BlockRestoreEntry> rawEntries = snapshot.getSortedRestoreEntries();
             if (!rawEntries.isEmpty()) {
                 BlockPos center = centerPos != null ? centerPos : rawEntries.get(0).pos();
-                // Priority 1: Restore structure and stepped foundations uniformly from RAM snapshot
-                // without overriding sub-floor AIR entries into synthetic stone/dirt/grass blocks.
                 List<MissionSiteSnapshot.BlockRestoreEntry> entries = rawEntries.stream()
                         .filter(entry -> {
                             BlockPos p = entry.pos();
@@ -224,29 +386,55 @@ public final class MissionSiteSnapshotManager {
                             if (level.hasChunkAt(p)) {
                                 BlockState current = level.getBlockState(p);
                                 if (current.isAir() && (s == null || s.isAir())) {
-                                    return false; // Skip empty air completely
+                                    return false;
                                 }
                             }
                             return true;
                         })
                         .toList();
                 if (!entries.isEmpty()) {
-                    ACTIVE_TASKS.add(new ActiveDemolitionTask(level, entries, center));
+                    List<MissionSiteSnapshot.BlockRestoreEntry> dList = entries.stream()
+                            .sorted(MissionSiteSnapshot::compareTopToBottom)
+                            .toList();
+                    List<MissionSiteSnapshot.BlockRestoreEntry> rList = entries.stream()
+                            .filter(e -> e.targetState() != null && !e.targetState().isAir())
+                            .sorted(MissionSiteSnapshot::compareBottomToTop)
+                            .toList();
+                    if (storage != null) {
+                        storage.putPendingRestoration(missionInstanceId, center, dList, rList);
+                    }
+                    ACTIVE_TASKS.add(new ActiveDemolitionTask(level, missionInstanceId, dList, rList, center));
                 }
                 return;
             }
         }
         if (fallbackPositions != null && !fallbackPositions.isEmpty()) {
-            queueGradualDemolition(level, fallbackPositions, centerPos);
+            queueGradualDemolition(level, missionInstanceId, fallbackPositions, centerPos, waterRestoreY, dryLandBox);
         }
     }
 
-    /**
-     * Fallback demolition when no RAM snapshot exists (e.g. post-restart salvage or conquered base cleanup).
-     * Rebuilds strictly a single biome-appropriate surface layer at {@code floorY - 1}; all structure blocks
-     * and deeper foundation columns revert to AIR.
-     */
     public static void queueGradualDemolition(ServerLevel level, Collection<BlockPos> positions, BlockPos centerPos) {
+        queueGradualDemolition(level, null, positions, centerPos, Integer.MIN_VALUE, null);
+    }
+
+    public static void queueGradualDemolition(
+            ServerLevel level,
+            Collection<BlockPos> positions,
+            BlockPos centerPos,
+            int waterRestoreY,
+            net.minecraft.world.level.levelgen.structure.BoundingBox dryLandBox
+    ) {
+        queueGradualDemolition(level, null, positions, centerPos, waterRestoreY, dryLandBox);
+    }
+
+    private static void queueGradualDemolition(
+            ServerLevel level,
+            UUID storageId,
+            Collection<BlockPos> positions,
+            BlockPos centerPos,
+            int waterRestoreY,
+            net.minecraft.world.level.levelgen.structure.BoundingBox dryLandBox
+    ) {
         if (level == null || positions == null || positions.isEmpty()) return;
         int floorY = centerPos != null ? centerPos.getY() : Integer.MIN_VALUE;
         Set<BlockPos> positionSet = new HashSet<>(positions.size());
@@ -256,6 +444,22 @@ public final class MissionSiteSnapshotManager {
         List<MissionSiteSnapshot.BlockRestoreEntry> entries = positions.stream()
                 .map(pos -> {
                     BlockPos imm = pos.immutable();
+                    boolean inWaterDomain = (waterRestoreY != Integer.MIN_VALUE)
+                            && (dryLandBox == null || !dryLandBox.isInside(imm));
+                    if (inWaterDomain) {
+                        if (imm.getY() <= waterRestoreY) {
+                            BlockState restoreWater = Blocks.WATER.defaultBlockState();
+                            if (imm.getY() == waterRestoreY) {
+                                Holder<Biome> biome = level.getNoiseBiome(imm.getX() >> 2, imm.getY() >> 2, imm.getZ() >> 2);
+                                String path = biome.unwrapKey().map(k -> k.location().getPath()).orElse("");
+                                if (path.contains("frozen_river")) {
+                                    restoreWater = Blocks.ICE.defaultBlockState();
+                                }
+                            }
+                            return new MissionSiteSnapshot.BlockRestoreEntry(imm, restoreWater);
+                        }
+                        return new MissionSiteSnapshot.BlockRestoreEntry(imm, Blocks.AIR.defaultBlockState());
+                    }
                     if (floorY != Integer.MIN_VALUE && imm.getY() == floorY - 1) {
                         return new MissionSiteSnapshot.BlockRestoreEntry(imm, resolveFallbackSurfaceBlock(level, imm, positionSet));
                     }
@@ -264,7 +468,20 @@ public final class MissionSiteSnapshotManager {
                 .toList();
         if (!entries.isEmpty()) {
             BlockPos center = centerPos != null ? centerPos : entries.get(0).pos();
-            ACTIVE_TASKS.add(new ActiveDemolitionTask(level, entries, center));
+            List<MissionSiteSnapshot.BlockRestoreEntry> dList = entries.stream()
+                    .sorted(MissionSiteSnapshot::compareTopToBottom)
+                    .toList();
+            List<MissionSiteSnapshot.BlockRestoreEntry> rList = entries.stream()
+                    .filter(e -> e.targetState() != null && !e.targetState().isAir())
+                    .sorted(MissionSiteSnapshot::compareBottomToTop)
+                    .toList();
+            if (storageId != null) {
+                MissionSiteSnapshotStorage storage = MissionSiteSnapshotStorage.get(level);
+                if (storage != null) {
+                    storage.putPendingRestoration(storageId, center, dList, rList);
+                }
+            }
+            ACTIVE_TASKS.add(new ActiveDemolitionTask(level, storageId, dList, rList, center));
         }
     }
 
@@ -305,22 +522,29 @@ public final class MissionSiteSnapshotManager {
         return Blocks.GRASS_BLOCK.defaultBlockState();
     }
 
-    /**
-     * Server tick evaluation hook for gradual block demolition and restoration.
-     */
     public static void onServerTick(ServerTickEvent.Post event) {
+        if (!pendingRestorationsRehydrated && event.getServer() != null) {
+            pendingRestorationsRehydrated = true;
+            ServerLevel overworld = event.getServer().overworld();
+            MissionSiteSnapshotStorage storage = MissionSiteSnapshotStorage.get(overworld);
+            if (overworld != null && storage != null) {
+                for (MissionSiteSnapshotStorage.PendingRestorationRecord rec : storage.getPendingRestorations()) {
+                    ACTIVE_TASKS.add(new ActiveDemolitionTask(
+                            overworld, rec.missionInstanceId(),
+                            rec.destructionEntries(), rec.replacementEntries(), rec.centerPos()));
+                }
+            }
+        }
         if (ACTIVE_TASKS.isEmpty()) return;
         ACTIVE_TASKS.removeIf(ActiveDemolitionTask::tick);
     }
 
-    /**
-     * Clears all snapshots and finishes running demolition tasks (e.g. on server stop).
-     */
     public static void clearAll() {
         for (ActiveDemolitionTask task : ACTIVE_TASKS) {
             task.finishImmediately();
         }
         ACTIVE_TASKS.clear();
         ACTIVE_SNAPSHOTS.clear();
+        pendingRestorationsRehydrated = false;
     }
 }

@@ -103,6 +103,17 @@ public final class AlliedFactionHelper {
         LivingEntity entity = event.getEntity();
         LivingEntity newTarget = event.getNewAboutToBeSetTarget();
         if (entity != null && newTarget != null) {
+            if (entity.getPersistentData().getBoolean("warfront_deck_contained")
+                    && (entity.isInWater() || entity.isUnderWater())) {
+                event.setNewAboutToBeSetTarget(null);
+                event.setCanceled(true);
+                return;
+            }
+            if (newTarget.getTags().contains("warfront_prisoner")) {
+                event.setNewAboutToBeSetTarget(null);
+                event.setCanceled(true);
+                return;
+            }
             if (isAllied(entity, newTarget)) {
                 event.setNewAboutToBeSetTarget(null);
                 event.setCanceled(true);
@@ -153,6 +164,10 @@ public final class AlliedFactionHelper {
     public static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
         LivingEntity target = event.getEntity();
         if (target == null || target.level().isClientSide() || event.isCanceled()) {
+            return;
+        }
+        if (target.getTags().contains("warfront_prisoner")) {
+            event.setCanceled(true);
             return;
         }
         if (isReducedKnockbackProjectile(event.getSource())) {

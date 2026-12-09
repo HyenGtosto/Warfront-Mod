@@ -54,8 +54,14 @@ public enum MissionType {
     /** Icefield Supply Cache: Snow-covered arctic supply depot. */
     TUNDRA_SUPPLY_CACHE(ObjectiveType.DESTROY_OBJECTIVES),
 
-    /** Frozen Watchpost: Cold-weather fortified lookout tower. */
-    TUNDRA_FROZEN_WATCHPOST(ObjectiveType.DESTROY_STRUCTURE),
+    /** Arctic Sniper Hunt: Four Arctic-camouflaged Riflemen stalking glacial cover. */
+    TUNDRA_SNIPER_HUNT(ObjectiveType.ELIMINATE_TARGETS),
+
+    /** Fishing Vessel (River Easy): Compact Pillager fishing trawler with optional escort boats. */
+    RIVER_FISHING_VESSEL(ObjectiveType.MULTI_OBJECTIVE),
+
+    /** Cargo Barge (River Easy): Flat-bottomed military cargo sail barge transporting supplies. */
+    RIVER_CARGO_BARGE(ObjectiveType.MULTI_OBJECTIVE),
 
     // ==========================================
     // Universal Hard Mission Types
@@ -111,8 +117,14 @@ public enum MissionType {
     /** Arctic Heating Furnace: Walled compound housing a giant industrial furnace and fuel shed. */
     TUNDRA_HEATING_FURNACE(ObjectiveType.MULTI_OBJECTIVE),
 
-    /** Arctic Garrison Redoubt: Glacial log blockhouse and arctic commander. */
-    TUNDRA_GARRISON_REDOUBT(ObjectiveType.ELIMINATE_LEADER),
+    /** Snow Minefield Outpost: Twin stone/ice blockhouses with central fireplace and script-placed minefield. */
+    TUNDRA_SNOW_MINEFIELD(ObjectiveType.ELIMINATE_TARGETS),
+
+    /** Prison Barge (River Hard): Heavy prison transport barge with central cell block and command cabin. */
+    RIVER_PRISON_BARGE(ObjectiveType.MULTI_OBJECTIVE),
+
+    /** Shipyard (River Hard): Compact naval shipyard with unfinished patrol vessel, docks, and crane. */
+    RIVER_SHIPYARD(ObjectiveType.MULTI_OBJECTIVE),
 
     // ==========================================
     // Outpost Base Mission (1 variant: 1 subregion)
@@ -219,7 +231,8 @@ public enum MissionType {
                  WETLAND_SCOUT_AMBUSH, WETLAND_SUPPLY_CACHE,
                  DESERT_ROAD_CHECKPOINT, DESERT_WATER_WELLS,
                  PLAINS_SCOUT_PADDOCK,
-                 TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST -> true;
+                 TUNDRA_SUPPLY_CACHE, TUNDRA_SNIPER_HUNT,
+                 RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE -> true;
             default -> false;
         };
     }
@@ -235,7 +248,8 @@ public enum MissionType {
                  STILT_REDOUBT, WETLAND_ALCHEMICAL_COMPOUND,
                  ARID_BALLISTA_BATTERY, ARID_EXCAVATION_SITE,
                  PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE,
-                 TUNDRA_HEATING_FURNACE, TUNDRA_GARRISON_REDOUBT -> true;
+                 TUNDRA_HEATING_FURNACE, TUNDRA_SNOW_MINEFIELD,
+                 RIVER_PRISON_BARGE, RIVER_SHIPYARD -> true;
             default -> false;
         };
     }

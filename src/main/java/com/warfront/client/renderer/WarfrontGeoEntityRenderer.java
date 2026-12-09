@@ -40,6 +40,7 @@ import software.bernie.geckolib.renderer.GeoRenderer;
 
 import java.lang.ref.WeakReference;
 import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -484,34 +485,49 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
      * animation callbacks to the underlying model.
      */
     private static final class ThrottledGeoModel<T extends Entity & GeoAnimatable> extends GeoModel<T> {
+        private static final class PerBakedModelState {
+            final Int2ObjectOpenHashMap<PoseRecord> poseCache = new Int2ObjectOpenHashMap<>();
+            GeoBone[] boneArray;
+            long lastSharedModelOwner = Long.MIN_VALUE;
+            long lastPruneGameTime = Long.MIN_VALUE;
+        }
+
         private final GeoModel<T> delegate;
-        private final Int2ObjectOpenHashMap<PoseRecord> poseCache = new Int2ObjectOpenHashMap<>();
+        private final IdentityHashMap<BakedGeoModel, PerBakedModelState> modelStates = new IdentityHashMap<>();
+        private BakedGeoModel activeBakedModel;
         private WeakReference<Level> lastLevelRef = new WeakReference<>(null);
-        private WeakReference<BakedGeoModel> lastBakedModelRef = new WeakReference<>(null);
-        private GeoBone[] boneArray;
         private int clearGeneration = globalClearGeneration;
-        private long lastSharedModelOwner = Long.MIN_VALUE;
         private long lastDelegateEvaluatedInstance = Long.MIN_VALUE;
-        private long lastPruneGameTime = Long.MIN_VALUE;
 
         ThrottledGeoModel(GeoModel<T> delegate) {
             this.delegate = delegate;
         }
 
-        private void resetPoseCache() {
-            poseCache.clear();
-            boneArray = null;
-            lastSharedModelOwner = Long.MIN_VALUE;
+        private void resetAllPoseCaches() {
+            modelStates.clear();
+            activeBakedModel = null;
             lastDelegateEvaluatedInstance = Long.MIN_VALUE;
-            lastPruneGameTime = Long.MIN_VALUE;
         }
 
-        private GeoBone[] getOrBuildBoneArray() {
-            Collection<GeoBone> registered = delegate.getAnimationProcessor().getRegisteredBones();
-            if (boneArray == null || boneArray.length != registered.size()) {
-                boneArray = registered.toArray(new GeoBone[0]);
+        private PerBakedModelState getOrCreateActiveState() {
+            if (modelStates.size() > 8) {
+                modelStates.clear();
             }
-            return boneArray;
+            BakedGeoModel key = this.activeBakedModel;
+            PerBakedModelState state = modelStates.get(key);
+            if (state == null) {
+                state = new PerBakedModelState();
+                modelStates.put(key, state);
+            }
+            return state;
+        }
+
+        private GeoBone[] getOrBuildBoneArray(PerBakedModelState state) {
+            Collection<GeoBone> registered = delegate.getAnimationProcessor().getRegisteredBones();
+            if (state.boneArray == null || state.boneArray.length != registered.size()) {
+                state.boneArray = registered.toArray(new GeoBone[0]);
+            }
+            return state.boneArray;
         }
 
         @Override
@@ -559,10 +575,7 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
         @Override
         public BakedGeoModel getBakedModel(ResourceLocation location) {
             BakedGeoModel baked = delegate.getBakedModel(location);
-            if (lastBakedModelRef.get() != baked) {
-                lastBakedModelRef = new WeakReference<>(baked);
-                resetPoseCache();
-            }
+            this.activeBakedModel = baked;
             return baked;
         }
 
@@ -599,34 +612,37 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
         @Override
         public void handleAnimations(T animatable, long instanceId, AnimationState<T> animationState, float partialTick) {
             if (clearGeneration != globalClearGeneration) {
-                resetPoseCache();
+                resetAllPoseCaches();
                 lastLevelRef.clear();
                 clearGeneration = globalClearGeneration;
             }
 
             Level level = animatable.level();
             if (lastLevelRef.get() != level) {
-                resetPoseCache();
+                resetAllPoseCaches();
                 lastLevelRef = new WeakReference<>(level);
             }
 
-            GeoBone[] bones = getOrBuildBoneArray();
+            PerBakedModelState modelState = getOrCreateActiveState();
+            GeoBone[] bones = getOrBuildBoneArray(modelState);
             if (bones.length == 0) {
                 delegate.handleAnimations(animatable, instanceId, animationState, partialTick);
-                lastSharedModelOwner = instanceId;
+                modelState.lastSharedModelOwner = instanceId;
                 lastDelegateEvaluatedInstance = instanceId;
                 return;
             }
 
             long gameTime = level != null ? level.getGameTime() : 0L;
-            if (lastPruneGameTime == Long.MIN_VALUE || gameTime < lastPruneGameTime || (gameTime - lastPruneGameTime) >= PRUNE_INTERVAL_TICKS) {
-                prunePoseCache(gameTime);
-                lastPruneGameTime = gameTime;
+            if (modelState.lastPruneGameTime == Long.MIN_VALUE
+                    || gameTime < modelState.lastPruneGameTime
+                    || (gameTime - modelState.lastPruneGameTime) >= PRUNE_INTERVAL_TICKS) {
+                prunePoseCache(modelState.poseCache, gameTime);
+                modelState.lastPruneGameTime = gameTime;
             }
 
             int entityId = animatable.getId();
             UUID entityUuid = animatable.getUUID();
-            PoseRecord record = poseCache.get(entityId);
+            PoseRecord record = modelState.poseCache.get(entityId);
             boolean validRecord = record != null && record.uuid.equals(entityUuid) && record.boneCount == bones.length;
 
             long intervalNs = computeAnimIntervalNs(animatable);
@@ -634,9 +650,9 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
 
             if (validRecord && intervalNs > 0L && nowNs < record.nextEvalNs) {
                 record.lastSeenGameTime = gameTime;
-                if (lastSharedModelOwner != instanceId) {
+                if (modelState.lastSharedModelOwner != instanceId) {
                     record.applyToBones(bones);
-                    lastSharedModelOwner = instanceId;
+                    modelState.lastSharedModelOwner = instanceId;
                 }
                 return;
             }
@@ -651,16 +667,16 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
                     && instanceId == lastDelegateEvaluatedInstance;
 
             if (delegateWouldEarlyReturn) {
-                if (validRecord && lastSharedModelOwner != instanceId) {
+                if (validRecord && modelState.lastSharedModelOwner != instanceId) {
                     record.lastSeenGameTime = gameTime;
                     record.applyToBones(bones);
-                    lastSharedModelOwner = instanceId;
+                    modelState.lastSharedModelOwner = instanceId;
                 }
                 return;
             }
 
             delegate.handleAnimations(animatable, instanceId, animationState, partialTick);
-            lastSharedModelOwner = instanceId;
+            modelState.lastSharedModelOwner = instanceId;
             lastDelegateEvaluatedInstance = instanceId;
 
             long nextEvalNs;
@@ -675,7 +691,7 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
 
             if (record == null) {
                 record = new PoseRecord(entityUuid, bones.length, nextEvalNs, gameTime);
-                poseCache.put(entityId, record);
+                modelState.poseCache.put(entityId, record);
             } else {
                 record.uuid = entityUuid;
                 record.nextEvalNs = nextEvalNs;
@@ -684,7 +700,7 @@ public abstract class WarfrontGeoEntityRenderer<T extends Entity & GeoAnimatable
             record.captureFromBones(bones);
         }
 
-        private void prunePoseCache(long gameTime) {
+        private void prunePoseCache(Int2ObjectOpenHashMap<PoseRecord> poseCache, long gameTime) {
             var it = poseCache.int2ObjectEntrySet().fastIterator();
             while (it.hasNext()) {
                 PoseRecord record = it.next().getValue();

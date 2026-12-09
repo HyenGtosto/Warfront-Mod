@@ -84,7 +84,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 5, 5, 0.0f, List.of("SCOUT", "MARKSMAN", "WARRIOR"),
                 "mission.warfront.mountain_lookout_post.name", "mission.warfront.mountain_lookout_post.desc"));
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_mountain_ridge_camp", MissionType.MOUNTAIN_RIDGE_CAMP, ObjectiveType.ELIMINATE_TARGETS,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 16, 16, 0.0f, List.of("WARRIOR", "MARKSMAN", "SCOUT"),
                 "mission.warfront.mountain_ridge_camp.name", "mission.warfront.mountain_ridge_camp.desc"));
 
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_forest_logging_depot", MissionType.FOREST_LOGGING_DEPOT, ObjectiveType.DESTROY_OBJECTIVES,
@@ -131,9 +131,17 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
         EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_supply_cache", MissionType.TUNDRA_SUPPLY_CACHE, ObjectiveType.DESTROY_OBJECTIVES,
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.03f, List.of("WARRIOR", "MARKSMAN"),
                 "mission.warfront.tundra_supply_cache.name", "mission.warfront.tundra_supply_cache.desc"));
-        EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_frozen_watchpost", MissionType.TUNDRA_FROZEN_WATCHPOST, ObjectiveType.DESTROY_STRUCTURE,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("MARKSMAN", "WARRIOR"),
-                "mission.warfront.tundra_frozen_watchpost.name", "mission.warfront.tundra_frozen_watchpost.desc"));
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_tundra_sniper_hunt", MissionType.TUNDRA_SNIPER_HUNT, ObjectiveType.ELIMINATE_TARGETS,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 4, 4, 0.0f, List.of("RIFLEMAN"),
+                "mission.warfront.tundra_sniper_hunt.name", "mission.warfront.tundra_sniper_hunt.desc"));
+
+        // Riverlands Easy Missions
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_river_fishing_vessel", MissionType.RIVER_FISHING_VESSEL, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 6, 6, 0.0f, List.of("WARRIOR", "MARKSMAN"),
+                "mission.warfront.river_fishing_vessel.name", "mission.warfront.river_fishing_vessel.desc"));
+        EASY_DEFINITIONS.add(new MissionDefinition("pillager_river_cargo_barge", MissionType.RIVER_CARGO_BARGE, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 9, 9, 0.0f, List.of("WARRIOR", "MARKSMAN"),
+                "mission.warfront.river_cargo_barge.name", "mission.warfront.river_cargo_barge.desc"));
 
         // ==========================================
         // Universal Hard Missions (Progressive S-Curve)
@@ -229,7 +237,7 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 8, 8, 0.02f, List.of("COMMANDER", "IRONCLAD", "RAPIDBOW"),
                 "mission.warfront.mountain_beacon_bastion.name", "mission.warfront.mountain_beacon_bastion.desc"));
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_mountain_ridge_battery", MissionType.MOUNTAIN_RIDGE_BATTERY, ObjectiveType.DESTROY_OBJECTIVES,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 4, 4, 0.02f, List.of("CANNONEER", "RAPIDBOW", "IRONCLAD"),
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 3, 3, 0.02f, List.of("CANNONEER", "RAPIDBOW", "IRONCLAD"),
                 "mission.warfront.mountain_ridge_battery.name", "mission.warfront.mountain_ridge_battery.desc"));
 
         HARD_DEFINITIONS.add(new MissionDefinition("pillager_forest_canopy_blinds", MissionType.FOREST_CANOPY_BLINDS, ObjectiveType.ELIMINATE_TARGETS,
@@ -268,9 +276,20 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
                 Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 12, 12, 0.02f,
                 List.of("COMMANDER", "IRONCLAD", "CANNONEER", "RAPIDBOW", "WARRIOR", "MARKSMAN"),
                 "mission.warfront.tundra_heating_furnace.name", "mission.warfront.tundra_heating_furnace.desc"));
-        HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_garrison_redoubt", MissionType.TUNDRA_GARRISON_REDOUBT, ObjectiveType.ELIMINATE_LEADER,
-                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 1, 1, 0.02f, List.of("COMMANDER", "ARMORED_ELITE"),
-                "mission.warfront.tundra_garrison_redoubt.name", "mission.warfront.tundra_garrison_redoubt.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_tundra_snow_minefield", MissionType.TUNDRA_SNOW_MINEFIELD, ObjectiveType.ELIMINATE_TARGETS,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 11, 11, 0.02f,
+                List.of("COMMANDER", "ARMORED_ELITE", "CANNONEER", "MARKSMAN", "WARRIOR"),
+                "mission.warfront.tundra_snow_minefield.name", "mission.warfront.tundra_snow_minefield.desc"));
+
+        // Riverlands Hard Missions
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_river_prison_barge", MissionType.RIVER_PRISON_BARGE, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 15, 15, 0.02f,
+                List.of("COMMANDER", "ARMORED_ELITE", "CANNONEER", "MARKSMAN", "WARRIOR"),
+                "mission.warfront.river_prison_barge.name", "mission.warfront.river_prison_barge.desc"));
+        HARD_DEFINITIONS.add(new MissionDefinition("pillager_river_shipyard", MissionType.RIVER_SHIPYARD, ObjectiveType.MULTI_OBJECTIVE,
+                Faction.PILLAGER_CONQUERORS, EnumSet.allOf(BaseTier.class), 0.0f, 100.0f, 100, Map.of(), 13, 13, 0.02f,
+                List.of("COMMANDER", "ARMORED_ELITE", "CANNONEER", "MARKSMAN", "WARRIOR"),
+                "mission.warfront.river_shipyard.name", "mission.warfront.river_shipyard.desc"));
 
         // ==========================================
         // Mandatory Base Missions
@@ -757,11 +776,13 @@ public final class PillagerMissionGenerator implements FactionMissionGenerator {
             long subSeed = effectiveSeed ^ (subX * 83492791L) ^ (subZ * 4393139L)
                     ^ faction.id() ^ ((long) baseTier.id() << 32);
 
+            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile subProfile = resolveSubProfile(subProfiles, subTerrains, i);
+            boolean isRiverSub = subProfile != null && subProfile.primary() == com.warfront.region.terrain.TerrainType.RIVER;
             boolean isHardTier = WeightedMissionSelector.rollHardTier(clampedRes, subSeed);
             List<MissionDefinition> candidatePool = isHardTier ? HARD_DEFINITIONS : EASY_DEFINITIONS;
-            MissionDefinition fallbackDef = isHardTier ? FALLBACK_HARD_DEF : FALLBACK_EASY_DEF;
-
-            com.warfront.region.terrain.TerrainClassifier.SubRegionMissionProfile subProfile = resolveSubProfile(subProfiles, subTerrains, i);
+            MissionDefinition fallbackDef = isHardTier
+                    ? (isRiverSub ? HARD_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_PRISON_BARGE).findFirst().orElse(FALLBACK_HARD_DEF) : FALLBACK_HARD_DEF)
+                    : (isRiverSub ? EASY_DEFINITIONS.stream().filter(d -> d.type() == MissionType.RIVER_FISHING_VESSEL).findFirst().orElse(FALLBACK_EASY_DEF) : FALLBACK_EASY_DEF);
             int subElevation = (subElevations != null && i < subElevations.length) ? subElevations[i] : 68;
 
             missions[i] = WeightedMissionSelector.selectAndGenerate(

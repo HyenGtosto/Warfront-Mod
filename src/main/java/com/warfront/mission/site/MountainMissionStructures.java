@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -24,6 +26,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.storage.loot.LootTable;
 
 /**
  * Structure builders for Highland & Peak (Mountain/Hills) biome missions.
@@ -194,6 +197,11 @@ public final class MountainMissionStructures {
     private static final ResourceLocation MOUNTAIN_RIDGE_CAMP_TEMPLATE =
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain/mountain_ridge_camp");
 
+    public static final ResourceKey<LootTable> LOOT_RIDGE_CAMP_WEAPONS = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/mountain_ridge_camp_weapons"));
+    public static final ResourceKey<LootTable> LOOT_RIDGE_CAMP_FOOD = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/mountain_ridge_camp_food"));
+
     /**
      * Places the native NBT Highland Ridge Camp structure template (17x9x17) with stepped
      * downward foundations under the Y=0 camp pad, auto-discovers the placed reward chests,
@@ -273,14 +281,10 @@ public final class MountainMissionStructures {
                         }
                         if (state.is(Blocks.CHEST)) {
                             chestPositions.add(immutable);
-                            if (level.getBlockEntity(immutable) instanceof ChestBlockEntity chest) {
-                                boolean isEastTent = (immutable.getX() - bx) > (immutable.getZ() - bz);
-                                if (isEastTent) {
-                                    populateRidgeCampWeaponChest(chest, level.getRandom());
-                                } else {
-                                    populateRidgeCampFoodChest(chest, level.getRandom());
-                                }
-                            }
+                            boolean isEastTent = (immutable.getX() - bx) > (immutable.getZ() - bz);
+                            ResourceKey<LootTable> lootTable = isEastTent ? LOOT_RIDGE_CAMP_WEAPONS : LOOT_RIDGE_CAMP_FOOD;
+                            ForestMissionStructures.assignChestLootTable(
+                                    level, immutable, lootTable, com.warfront.mission.WeightedMissionSelector.mix64(immutable.asLong() ^ level.getSeed()));
                         }
                     }
                 }
@@ -294,30 +298,6 @@ public final class MountainMissionStructures {
                 warriorSpots,
                 perimeterSpots
         );
-    }
-
-    public static void populateRidgeCampFoodChest(ChestBlockEntity chest, RandomSource random) {
-        chest.clearContent();
-        chest.setItem(10, new ItemStack(Items.COOKED_BEEF, 4 + random.nextInt(5)));
-        chest.setItem(12, new ItemStack(Items.COOKED_MUTTON, 4 + random.nextInt(5)));
-        chest.setItem(14, new ItemStack(Items.BREAD, 5 + random.nextInt(6)));
-        chest.setItem(16, new ItemStack(Items.COOKED_SALMON, 3 + random.nextInt(4)));
-        chest.setItem(22, new ItemStack(Items.ARROW, 8 + random.nextInt(9)));
-        if (random.nextBoolean()) {
-            chest.setItem(4, new ItemStack(Items.GOLDEN_APPLE, 1));
-        }
-    }
-
-    public static void populateRidgeCampWeaponChest(ChestBlockEntity chest, RandomSource random) {
-        chest.clearContent();
-        chest.setItem(11, new ItemStack(Items.CROSSBOW, 1));
-        chest.setItem(13, new ItemStack(Items.BOW, 1));
-        chest.setItem(15, new ItemStack(random.nextBoolean() ? Items.IRON_AXE : Items.IRON_SWORD, 1));
-        chest.setItem(4, new ItemStack(Items.ARROW, 16 + random.nextInt(17)));
-        chest.setItem(21, new ItemStack(Items.IRON_INGOT, 3 + random.nextInt(4)));
-        if (random.nextBoolean()) {
-            chest.setItem(23, new ItemStack(Items.SHIELD, 1));
-        }
     }
 
     public record BeaconBastionResult(
@@ -512,111 +492,22 @@ public final class MountainMissionStructures {
         return new GenericStructureResult(detailed.allStructureBlocks(), detailed.mortarPositions());
     }
 
-    private static final ResourceLocation MOUNTAIN_RIDGE_BATTERY_TEMPLATE =
-            ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "mountain/mountain_ridge_battery");
-
     /**
-     * Places the native NBT Mountain Ridge Battery template (15x6x15) at origin.y = anchorY - 2,
-     * adds stepped downward foundations under non-air Y=0 base blocks, clears 8-block vertical firing
-     * lanes above each mortar, and returns calibrated spawn spots for the 6-mob garrison.
+     * Delegates to {@link MountainRidgeBatteryBuilder} to construct the 3-tower Great Wall mortar line
+     * at the supplied center anchor (used by admin structure-block placement & legacy callers).
      */
     public static MountainRidgeBatteryResult buildMountainRidgeBatteryDetailed(
             ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
-
-        Set<BlockPos> allPlaced = new LinkedHashSet<>();
-        List<BlockPos> mortarPositions = new ArrayList<>();
-
-        int bx = anchor.getX();
-        int by = anchor.getY();
-        int bz = anchor.getZ();
-
-        List<BlockPos> cannoneerSpawns = List.of(
-                new BlockPos(bx, by, bz - 5),
-                new BlockPos(bx, by, bz + 5)
-        );
-        List<BlockPos> rapidbowSpawns = List.of(
-                new BlockPos(bx - 5, by + 1, bz),
-                new BlockPos(bx + 5, by + 1, bz)
-        );
-        List<BlockPos> ironcladSpawns = List.of(
-                new BlockPos(bx - 1, by, bz + 7),
-                new BlockPos(bx + 1, by, bz + 7)
-        );
-
-        Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, MOUNTAIN_RIDGE_BATTERY_TEMPLATE);
-        if (templateOpt.isEmpty()) {
-            return new MountainRidgeBatteryResult(
-                    new ArrayList<>(allPlaced),
-                    mortarPositions,
-                    cannoneerSpawns,
-                    rapidbowSpawns,
-                    ironcladSpawns
-            );
-        }
-
-        StructureTemplate template = templateOpt.get();
-        Vec3i size = template.getSize();
-        int sizeX = size.getX();
-        int sizeY = size.getY();
-        int sizeZ = size.getZ();
-
-        int halfX = sizeX / 2;
-        int halfZ = sizeZ / 2;
-        int baseOriginY = by - 2;
-        BlockPos origin = new BlockPos(bx - halfX, baseOriginY, bz - halfZ);
-
-        if (!MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, true)) {
-            return new MountainRidgeBatteryResult(
-                    new ArrayList<>(allPlaced),
-                    mortarPositions,
-                    cannoneerSpawns,
-                    rapidbowSpawns,
-                    ironcladSpawns
-            );
-        }
-
-        BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
-        BlockState deepslate = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
-        BlockState air = Blocks.AIR.defaultBlockState();
-
-        for (int x = 0; x < sizeX; x++) {
-            for (int y = 0; y < sizeY; y++) {
-                for (int z = 0; z < sizeZ; z++) {
-                    BlockPos p = origin.offset(x, y, z);
-                    BlockState state = level.getBlockState(p);
-                    if (!state.isAir()) {
-                        BlockPos immutable = p.immutable();
-                        allPlaced.add(immutable);
-                        if (snapshot != null) {
-                            snapshot.recordOriginalState(immutable, air);
-                        }
-                        if (y == 0) {
-                            MissionTemplatePlacer.buildTowerFoundationColumn(level, immutable.getX(), immutable.getZ(), baseOriginY - 1, cobble, deepslate, allPlaced, snapshot);
-                        }
-                        if (state.is(WarfrontBlocks.MORTAR.get())) {
-                            mortarPositions.add(immutable);
-                            for (int dx = -1; dx <= 1; dx++) {
-                                for (int dz = -1; dz <= 1; dz++) {
-                                    for (int yUp = 1; yUp <= 8; yUp++) {
-                                        BlockPos skyP = immutable.offset(dx, yUp, dz);
-                                        if (!level.getBlockState(skyP).isAir()) {
-                                            MissionTemplatePlacer.placeStructureBlock(level, snapshot, skyP, air, allPlaced);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
+        MountainRidgeBatteryBuilder.RidgeWallLayout layout =
+                MountainRidgeBatteryBuilder.resolveLayoutAtExactAnchor(level, anchor, false);
+        MountainRidgeBatteryBuilder.RidgeBatteryBuildResult res =
+                MountainRidgeBatteryBuilder.buildRidgeBattery(level, layout, snapshot);
         return new MountainRidgeBatteryResult(
-                new ArrayList<>(allPlaced),
-                mortarPositions,
-                cannoneerSpawns,
-                rapidbowSpawns,
-                ironcladSpawns
+                res.allStructureBlocks(),
+                res.mortarPositions(),
+                res.cannoneerSpawns(),
+                res.rapidbowSpawns(),
+                res.ironcladSpawns()
         );
     }
 }

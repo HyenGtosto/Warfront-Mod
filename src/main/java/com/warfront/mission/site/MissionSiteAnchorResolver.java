@@ -266,6 +266,41 @@ public final class MissionSiteAnchorResolver {
             int maxSeparationBlocks,
             Set<TerrainType> preferredTerrains
     ) {
+        return resolveMultipleDryLandAnchors(
+                level, regionX, regionZ, subX, subZ, missionSeed,
+                count, footprintWidth, footprintLength, minSeparationBlocks, maxSeparationBlocks,
+                preferredTerrains, false);
+    }
+
+    public static List<BlockPos> resolveMultipleHighElevationDryLandAnchors(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int count,
+            int footprintWidth, int footprintLength,
+            int minSeparationBlocks,
+            int maxSeparationBlocks,
+            Set<TerrainType> preferredTerrains
+    ) {
+        return resolveMultipleDryLandAnchors(
+                level, regionX, regionZ, subX, subZ, missionSeed,
+                count, footprintWidth, footprintLength, minSeparationBlocks, maxSeparationBlocks,
+                preferredTerrains, true);
+    }
+
+    private static List<BlockPos> resolveMultipleDryLandAnchors(
+            ServerLevel level,
+            int regionX, int regionZ,
+            int subX, int subZ,
+            long missionSeed,
+            int count,
+            int footprintWidth, int footprintLength,
+            int minSeparationBlocks,
+            int maxSeparationBlocks,
+            Set<TerrainType> preferredTerrains,
+            boolean preferHighElevation
+    ) {
         int subMinX = regionX * RegionData.REGION_SIZE_BLOCKS + subX * SUBREGION_SIZE;
         int subMinZ = regionZ * RegionData.REGION_SIZE_BLOCKS + subZ * SUBREGION_SIZE;
 
@@ -281,7 +316,7 @@ public final class MissionSiteAnchorResolver {
         for (int[] row : surfaceCache) {
             Arrays.fill(row, Integer.MAX_VALUE);
         }
-        record Candidate(BlockPos pos, int penalty, long tieHash) {}
+        record Candidate(BlockPos pos, int tier, int penalty, long tieHash) {}
         List<Candidate> candidates = new ArrayList<>();
 
         for (int lx = marginX; lx <= maxLX; lx += 3) {
@@ -298,23 +333,39 @@ public final class MissionSiteAnchorResolver {
                 }
                 long tieHash = WeightedMissionSelector.mix64(siteSeed ^ (worldX * 7919L) ^ (worldZ * 104729L));
                 double distFromCenter = Math.hypot(lx - 32.0, lz - 32.0);
-                int penalty = eval.variance() * 100
-                        + eval.roughness() * 10
-                        + eval.maxLocalStep() * 40
-                        + (int) Math.round(distFromCenter * 3.5);
-                if (!matchesPreferredTerrain(level, worldX, worldZ, preferredTerrains)) {
-                    penalty += GENTLE_BIOME_MISMATCH_PENALTY;
+                boolean terrainMatches = matchesPreferredTerrain(level, worldX, worldZ, preferredTerrains);
+                int tier;
+                int penalty;
+                if (preferHighElevation) {
+                    tier = (eval.variance() <= 5) ? 0 : 1;
+                    int highScore = eval.medianY() * 4
+                            - eval.variance() * 6
+                            - eval.roughness()
+                            - eval.maxLocalStep() * 4
+                            - (int) Math.round(distFromCenter * 0.5)
+                            - (terrainMatches ? 0 : GENTLE_HIGH_ELEV_MISMATCH_PENALTY);
+                    penalty = -highScore;
+                } else {
+                    tier = 0;
+                    penalty = eval.variance() * 100
+                            + eval.roughness() * 10
+                            + eval.maxLocalStep() * 40
+                            + (int) Math.round(distFromCenter * 3.5)
+                            + (terrainMatches ? 0 : GENTLE_BIOME_MISMATCH_PENALTY);
                 }
-                candidates.add(new Candidate(new BlockPos(worldX, eval.medianY(), worldZ), penalty, tieHash));
+                candidates.add(new Candidate(new BlockPos(worldX, eval.medianY(), worldZ), tier, penalty, tieHash));
             }
         }
 
         if (candidates.isEmpty()) {
-            BlockPos fallback = resolveDryLandAnchor(level, regionX, regionZ, subX, subZ, missionSeed, footprintWidth, footprintLength, preferredTerrains);
+            BlockPos fallback = resolveAnchorInternal(
+                    level, regionX, regionZ, subX, subZ, missionSeed,
+                    footprintWidth, footprintLength, preferHighElevation, preferredTerrains, false);
             return fallback != null ? List.of(fallback) : List.of();
         }
 
-        candidates.sort(Comparator.comparingInt(Candidate::penalty)
+        candidates.sort(Comparator.comparingInt(Candidate::tier)
+                .thenComparingInt(Candidate::penalty)
                 .thenComparing(Comparator.comparingLong(Candidate::tieHash).reversed()));
 
         List<BlockPos> selected = new ArrayList<>();
@@ -978,7 +1029,7 @@ public final class MissionSiteAnchorResolver {
         return new FootprintEvaluation(true, maxY - minY, medianY, roughness, maxLocalStep);
     }
 
-    private static boolean isCollidingWithBase(ServerLevel level, int regionX, int regionZ, int worldX, int worldZ, int halfW, int halfL) {
+    public static boolean isCollidingWithBase(ServerLevel level, int regionX, int regionZ, int worldX, int worldZ, int halfW, int halfL) {
         if (level == null) return false;
         RegionData regions = RegionData.get(level);
         if (regions == null) return false;

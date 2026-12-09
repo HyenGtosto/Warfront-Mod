@@ -36,6 +36,7 @@ public final class RegionClientEvents {
         modEventBus.addListener(RegionClientEvents::registerEntityRenderers);
         modEventBus.addListener(RegionClientEvents::registerMenuScreens);
         modEventBus.addListener(RegionClientEvents::onClientSetup);
+        modEventBus.addListener(RegionClientEvents::registerClientReloadListeners);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onClientLoggingIn);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onClientLoggingOut);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onInteractionKeyMappingTriggered);
@@ -45,6 +46,12 @@ public final class RegionClientEvents {
         NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.BeaconSignalClientRenderer::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(com.warfront.client.renderer.MissionWayfinderClientRenderer::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(RegionClientEvents::onScreenInitPost);
+    }
+
+    public static void registerClientReloadListeners(
+            net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) rm ->
+                com.warfront.client.map.MapOverlayRenderer.clearTextureCache());
     }
 
     public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {

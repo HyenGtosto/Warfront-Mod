@@ -4,6 +4,8 @@ import com.warfront.Warfront;
 import com.warfront.network.faction.FactionActionFeedbackPayload;
 import com.warfront.network.faction.SyncFactionDataPayload;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -47,6 +49,10 @@ public final class PlayerFactionData extends SavedData {
     @Nullable
     public PlayerFaction getFactionById(UUID id) {
         return factionsById.get(id);
+    }
+
+    public Collection<PlayerFaction> getAllFactions() {
+        return Collections.unmodifiableCollection(factionsById.values());
     }
 
     @Nullable
@@ -349,7 +355,8 @@ public final class PlayerFactionData extends SavedData {
                 if (sc != null && sc.isFieldBattle()) {
                     com.warfront.mission.FieldBattleManager.clearHudForFieldBattle(overworld, srx, srz, sc.attackerPlayerFactionId(), sc.defenderPlayerFactionId());
                 }
-                regionData.addLog(overworld, Component.translatable("log.warfront.faction_disband_campaign_cancelled", srx, srz));
+                regionData.addLog(overworld, srx, srz,
+                        Component.translatable("log.warfront.faction_disband_campaign_cancelled", srx, srz));
             }
 
             // 2. Revert any owned regions to unowned
@@ -360,7 +367,7 @@ public final class PlayerFactionData extends SavedData {
 
             if (!ownedRegions.isEmpty() || !siegesToCancel.isEmpty()) {
                 com.warfront.network.RequestRegionMapPayload.notifyActiveMapTerminals(overworld);
-                regionData.addLog(overworld, Component.translatable("log.warfront.faction_disbanded",
+                regionData.addFactionLog(overworld, faction.getId(), Component.translatable("log.warfront.faction_disbanded",
                         name, ownedRegions.size(), siegesToCancel.size()));
             }
         }

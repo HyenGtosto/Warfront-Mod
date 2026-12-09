@@ -263,11 +263,19 @@ public class ActiveSubRegionProgress {
                 || missionType == MissionType.STILT_REDOUBT
                 || missionType == MissionType.ARID_BALLISTA_BATTERY
                 || missionType == MissionType.PLAINS_BALLISTA_LINE
-                || missionType == MissionType.TUNDRA_HEATING_FURNACE) {
+                || missionType == MissionType.TUNDRA_HEATING_FURNACE
+                || missionType == MissionType.TUNDRA_SNOW_MINEFIELD
+                || missionType == MissionType.RIVER_FISHING_VESSEL
+                || missionType == MissionType.RIVER_CARGO_BARGE
+                || missionType == MissionType.RIVER_PRISON_BARGE
+                || missionType == MissionType.RIVER_SHIPYARD) {
             return Component.translatable("hud.warfront.mission.garrison_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.WETLAND_SCOUT_AMBUSH) {
             return Component.translatable("hud.warfront.mission.scouts_eliminated", currentProgress, targetProgress);
+        }
+        if (missionType == MissionType.TUNDRA_SNIPER_HUNT) {
+            return Component.translatable("hud.warfront.mission.arctic_snipers_eliminated", currentProgress, targetProgress);
         }
         if (missionType == MissionType.WETLAND_SUPPLY_CACHE
                 || missionType == MissionType.TUNDRA_SUPPLY_CACHE) {
@@ -324,7 +332,7 @@ public class ActiveSubRegionProgress {
                     : Component.translatable("hud.warfront.mission.assassinate_commander");
         }
         if (missionType == MissionType.OFFICER_HUNT || objectiveType == ObjectiveType.ELIMINATE_LEADER) {
-            if (phaseIndex == 0) {
+            if (phaseIndex <= 1) {
                 return Component.translatable("hud.warfront.mission.assassinate_commander");
             }
             return Component.translatable("hud.warfront.mission.survive_seconds", currentProgress, targetProgress);
@@ -377,6 +385,20 @@ public class ActiveSubRegionProgress {
             int totalFurnaceBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
             int pct = totalFurnaceBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalFurnaceBlocks) : 0;
             return Component.translatable("hud.warfront.mission.furnace_sabotaged_pct", pct, 35);
+        }
+        if (missionType == MissionType.RIVER_FISHING_VESSEL) {
+            return Component.translatable("hud.warfront.mission.river_crates_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.RIVER_CARGO_BARGE) {
+            return Component.translatable("hud.warfront.mission.river_cargo_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.RIVER_PRISON_BARGE) {
+            return Component.translatable("hud.warfront.mission.prison_cells_opened", secondaryCurrentProgress, secondaryTargetProgress);
+        }
+        if (missionType == MissionType.RIVER_SHIPYARD) {
+            int totalCraneBlocks = trackedBlockPositions.size() + secondaryCurrentProgress;
+            int pct = totalCraneBlocks > 0 ? Math.min(100, (secondaryCurrentProgress * 100) / totalCraneBlocks) : 0;
+            return Component.translatable("hud.warfront.mission.shipyard_crane_destroyed_pct", pct, 50);
         }
         if (missionType == MissionType.WETLAND_ALCHEMICAL_COMPOUND) {
             return Component.translatable("hud.warfront.mission.alchemy_gear_destroyed", secondaryCurrentProgress, secondaryTargetProgress);
@@ -497,22 +519,30 @@ public class ActiveSubRegionProgress {
             nameKey = "mission.warfront.eliminate_hostiles.name";
         } else if ("mission.warfront.war_horn_relay.name".equals(nameKey)) {
             nameKey = "mission.warfront.warhorn_tower.name";
+        } else if ("mission.warfront.tundra_frozen_watchpost.name".equals(nameKey)) {
+            nameKey = "mission.warfront.tundra_sniper_hunt.name";
         }
         String descKey = tag.getString("description_key");
         if ("mission.warfront.kill_count.desc".equals(descKey)) {
             descKey = "mission.warfront.eliminate_hostiles.desc";
         } else if ("mission.warfront.war_horn_relay.desc".equals(descKey)) {
             descKey = "mission.warfront.warhorn_tower.desc";
+        } else if ("mission.warfront.tundra_frozen_watchpost.desc".equals(descKey)) {
+            descKey = "mission.warfront.tundra_sniper_hunt.desc";
         }
 
         MissionType mType;
         String mTypeStr = tag.getString("mission_type");
+        boolean migratedWatchpost = false;
         if ("MOUNTAIN_PASS_BARRICADE".equals(mTypeStr)) {
             mType = MissionType.MOUNTAIN_RIDGE_CAMP;
         } else if ("KILL_COUNT".equals(mTypeStr) || "FORWARD_PATROL".equals(mTypeStr)) {
             mType = MissionType.ELIMINATE_HOSTILES_EASY;
         } else if ("CUT_THE_SUPPLY_LINE".equals(mTypeStr) || "WAR_HORN_RELAY".equals(mTypeStr)) {
             mType = MissionType.WARHORN_TOWER;
+        } else if ("TUNDRA_FROZEN_WATCHPOST".equals(mTypeStr)) {
+            mType = MissionType.TUNDRA_SNIPER_HUNT;
+            migratedWatchpost = true;
         } else {
             try {
                 mType = MissionType.valueOf(mTypeStr);
@@ -522,13 +552,20 @@ public class ActiveSubRegionProgress {
         }
 
         ObjectiveType oType;
-        try {
-            oType = ObjectiveType.valueOf(tag.getString("obj_type"));
-        } catch (Exception e) {
-            oType = mType.defaultObjectiveType();
+        if (migratedWatchpost) {
+            oType = ObjectiveType.ELIMINATE_TARGETS;
+        } else {
+            try {
+                oType = ObjectiveType.valueOf(tag.getString("obj_type"));
+            } catch (Exception e) {
+                oType = mType.defaultObjectiveType();
+            }
         }
 
         int targetProg = tag.getInt("target_progress");
+        if (migratedWatchpost && targetProg <= 1) {
+            targetProg = 4;
+        }
         int currProg = tag.getInt("current_progress");
         int phase = tag.getInt("phase");
         boolean comp = tag.getBoolean("completed");

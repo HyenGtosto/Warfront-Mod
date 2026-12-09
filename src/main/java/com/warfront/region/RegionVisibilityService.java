@@ -68,13 +68,21 @@ final class RegionVisibilityService {
         if (level != null) {
             PlayerFaction pf = PlayerFactionData.get(level).getFactionByPlayer(playerUUID);
             if (pf != null) {
-                for (UUID memberUUID : pf.getMembers().keySet()) {
-                    if (memberUUID.equals(playerUUID)) continue;
-                    Set<Long> memberSet = data.playerVisitedRegionMap().get(memberUUID);
-                    if (memberSet != null && memberSet.contains(key)) {
-                        return true;
-                    }
-                }
+                return isRegionVisitedForFaction(data, pf, regionX, regionZ);
+            }
+        }
+        return false;
+    }
+
+    static boolean isRegionVisitedForFaction(RegionData data, PlayerFaction pf, int regionX, int regionZ) {
+        if (pf == null) {
+            return false;
+        }
+        long key = ChunkPos.asLong(regionX, regionZ);
+        for (UUID memberUUID : pf.getMembers().keySet()) {
+            Set<Long> memberSet = data.playerVisitedRegionMap().get(memberUUID);
+            if (memberSet != null && memberSet.contains(key)) {
+                return true;
             }
         }
         return false;

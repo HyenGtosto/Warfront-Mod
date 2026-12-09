@@ -1,6 +1,8 @@
 package com.warfront.entity;
 
 import com.warfront.ai.CommanderOrder;
+import com.warfront.block.WarfrontBlocks;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -16,9 +18,15 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.AbstractIllager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.pathfinder.PathfindingContext;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.util.GeckoLibUtil;
@@ -51,6 +59,29 @@ public abstract class AbstractWarfrontPillager extends AbstractIllager implement
 
     protected AbstractWarfrontPillager(EntityType<? extends AbstractIllager> entityType, Level level) {
         super(entityType, level);
+        this.setPathfindingMalus(PathType.DANGER_OTHER, 40.0F);
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        return new GroundPathNavigation(this, level) {
+            @Override
+            protected PathFinder createPathFinder(int maxVisitedNodes) {
+                this.nodeEvaluator = new WalkNodeEvaluator() {
+                    @Override
+                    public PathType getPathType(PathfindingContext context, int x, int y, int z) {
+                        var mine = WarfrontBlocks.PILLAGER_LANDMINE.get();
+                        if (context.getBlockState(new BlockPos(x, y - 1, z)).is(mine)
+                                || context.getBlockState(new BlockPos(x, y - 2, z)).is(mine)) {
+                            return PathType.DANGER_OTHER;
+                        }
+                        return super.getPathType(context, x, y, z);
+                    }
+                };
+                this.nodeEvaluator.setCanPassDoors(true);
+                return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
+            }
+        };
     }
 
     protected boolean usesTerrainVariant() {

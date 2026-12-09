@@ -373,6 +373,40 @@ public final class PlayerConstructionTracker {
     }
 
     /**
+     * Checks O(1) whether any tracked strategic player block exists at {@code pos}.
+     */
+    public boolean hasTrackedBlockAt(BlockPos pos) {
+        return pos != null && blockTypeMap.containsKey(pos);
+    }
+
+    /**
+     * Returns all tracked player construction positions inside the given subregion and its surrounding apron overlap.
+     */
+    public Set<BlockPos> collectTrackedPositionsNearSubregion(int rx, int rz, int sx, int sz) {
+        if (blockTypeMap.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<BlockPos> result = new java.util.HashSet<>();
+        int globalSubX = rx * 2 + sx;
+        int globalSubZ = rz * 2 + sz;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int nsxTotal = globalSubX + dx;
+                int nszTotal = globalSubZ + dz;
+                int nrx = Math.floorDiv(nsxTotal, 2);
+                int nrz = Math.floorDiv(nszTotal, 2);
+                int nsx = Math.floorMod(nsxTotal, 2);
+                int nsz = Math.floorMod(nszTotal, 2);
+                List<BlockPos> list = trackedPositions.get(RegionData.subRegionKey(nrx, nrz, nsx, nsz));
+                if (list != null && !list.isEmpty()) {
+                    result.addAll(list);
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
      * Returns an unmodifiable list of player construction positions within the specified subregion.
      */
     public List<BlockPos> getPlayerConstructionPositions(int rx, int rz, int sx, int sz) {

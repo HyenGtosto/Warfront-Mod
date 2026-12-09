@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
@@ -34,6 +35,11 @@ public final class MissionTemplatePlacer {
     public record GenericStructureResult(
             List<BlockPos> structureBlocks,
             List<BlockPos> targetPositions
+    ) {}
+
+    public record PlacementResult(
+            BoundingBox box,
+            Set<BlockPos> modifiedPositions
     ) {}
 
     /**
@@ -175,10 +181,91 @@ public final class MissionTemplatePlacer {
             MissionSiteSnapshot snapshot,
             boolean ignoreEntities
     ) {
+        return placeRotatedTemplate(level, template, placeOrigin, rotation, snapshot, ignoreEntities, true);
+    }
+
+    /**
+     * Places a rotated structure template with {@code keepLiquids = false}, preserving dry interiors
+     * below waterline while leaving {@code structure_void} exterior river water cells untouched.
+     */
+    public static BoundingBox placeWaterSafeRotatedTemplate(
+            ServerLevel level,
+            StructureTemplate template,
+            BlockPos placeOrigin,
+            Rotation rotation,
+            MissionSiteSnapshot snapshot,
+            boolean ignoreEntities
+    ) {
+        PlacementResult res = placeWaterSafeRotatedTemplateWithDiff(
+                level, template, placeOrigin, rotation, snapshot, ignoreEntities);
+        return (res != null) ? res.box() : null;
+    }
+
+    /**
+     * Places a water-safe rotated template without neighbor cascades and captures ONLY blocks whose
+     * {@link BlockState} actually changed into {@code snapshot} (via {@code putIfAbsent}) and {@code modifiedPositions}.
+     */
+    public static PlacementResult placeWaterSafeRotatedTemplateWithDiff(
+            ServerLevel level,
+            StructureTemplate template,
+            BlockPos placeOrigin,
+            Rotation rotation,
+            MissionSiteSnapshot snapshot,
+            boolean ignoreEntities
+    ) {
         StructurePlaceSettings settings = new StructurePlaceSettings()
                 .setRotation(rotation)
                 .setMirror(Mirror.NONE)
-                .setIgnoreEntities(ignoreEntities);
+                .setIgnoreEntities(ignoreEntities)
+                .setLiquidSettings(LiquidSettings.IGNORE_WATERLOGGING);
+        BoundingBox box = template.getBoundingBox(settings, placeOrigin);
+        java.util.Map<BlockPos, BlockState> beforeStates = new java.util.HashMap<>();
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int y = box.minY(); y <= box.maxY(); y++) {
+                for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    if (level.hasChunkAt(p)) {
+                        beforeStates.put(p, level.getBlockState(p));
+                    }
+                }
+            }
+        }
+        boolean placed = template.placeInWorld(
+                level, placeOrigin, placeOrigin, settings, level.getRandom(),
+                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        if (!placed) {
+            Warfront.LOGGER.error("[Warfront] Failed to place water-safe rotated template ({}) at {}", rotation, placeOrigin);
+            return null;
+        }
+        Set<BlockPos> modified = new java.util.LinkedHashSet<>();
+        for (java.util.Map.Entry<BlockPos, BlockState> entry : beforeStates.entrySet()) {
+            BlockPos p = entry.getKey();
+            BlockState before = entry.getValue();
+            BlockState after = level.getBlockState(p);
+            if (!after.equals(before)) {
+                modified.add(p);
+                if (snapshot != null) {
+                    snapshot.recordOriginalState(p, before);
+                }
+            }
+        }
+        return new PlacementResult(box, modified);
+    }
+
+    private static BoundingBox placeRotatedTemplate(
+            ServerLevel level,
+            StructureTemplate template,
+            BlockPos placeOrigin,
+            Rotation rotation,
+            MissionSiteSnapshot snapshot,
+            boolean ignoreEntities,
+            boolean keepLiquids
+    ) {
+        StructurePlaceSettings settings = new StructurePlaceSettings()
+                .setRotation(rotation)
+                .setMirror(Mirror.NONE)
+                .setIgnoreEntities(ignoreEntities)
+                .setLiquidSettings(keepLiquids ? LiquidSettings.APPLY_WATERLOGGING : LiquidSettings.IGNORE_WATERLOGGING);
         BoundingBox box = template.getBoundingBox(settings, placeOrigin);
         if (snapshot != null) {
             for (int x = box.minX(); x <= box.maxX(); x++) {

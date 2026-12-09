@@ -2,6 +2,8 @@
   "values": [
     "warfront:salvaged_mortar_core",
     "warfront:heavy_pivot_bearing",
-    "warfront:barbed_wire"
+    "warfront:barbed_wire",
+    "warfront:landmine",
+    "warfront:pillager_landmine"
   ]
 }

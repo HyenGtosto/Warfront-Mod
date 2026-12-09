@@ -157,6 +157,7 @@ public final class WallBreakerDistressManager {
 
         for (ActiveSubRegionProgress progress : activeMissions) {
             if (progress.targetFaction() != Faction.PILLAGER_CONQUERORS
+                    || progress.missionType() == MissionType.TUNDRA_SNIPER_HUNT
                     || progress.subX() < 0
                     || progress.subZ() < 0) {
                 continue;
@@ -312,7 +313,8 @@ public final class WallBreakerDistressManager {
         CompoundTag data = mob.getPersistentData();
         if (data.getBoolean("warfront_garrison") || mob.getTags().contains("warfront_garrison")
                 || data.getBoolean("isAttackRoamer") || mob.getTags().contains("warfront_attack_roamer")
-                || data.getBoolean("isHQSquadMob") || mob.getTags().contains("warfront_hq_patrol")) {
+                || data.getBoolean("isHQSquadMob") || mob.getTags().contains("warfront_hq_patrol")
+                || data.getBoolean("warfront_arctic_sniper") || mob.getTags().contains("warfront_arctic_sniper")) {
             return false;
         }
         if ((data.getBoolean("isScoutMob") || mob instanceof PillagerScoutEntity) && !data.getBoolean("isMissionMob")) {

@@ -707,10 +707,16 @@ public final class HardMissionStructures {
     private static final ResourceLocation COMMANDER_CAMP_TEMPLATE =
             ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "universal/pillager_commander_camp");
 
+    public static final ResourceKey<LootTable> LOOT_OFFICER_HUNT_TENT = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/officer_hunt_tent"));
+    public static final ResourceKey<LootTable> LOOT_OFFICER_HUNT_COMMANDER = ResourceKey.create(
+            Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Warfront.MOD_ID, "chests/officer_hunt_commander"));
+
     public record OfficerCampResult(
             List<BlockPos> structureBlocks,
             BlockPos warDeskPos,
             List<BlockPos> warDeskPositions,
+            List<BlockPos> chestPositions,
             BlockPos commanderSpawnPos,
             List<BlockPos> bodyguardSpawnPositions,
             List<BlockPos> outerPatrolSpawnPositions
@@ -732,12 +738,13 @@ public final class HardMissionStructures {
     public static OfficerCampResult buildOfficerCamp(ServerLevel level, BlockPos anchor, MissionSiteSnapshot snapshot) {
         Set<BlockPos> structureBlocksSet = new LinkedHashSet<>();
         List<BlockPos> warDeskPositions = new ArrayList<>();
+        List<BlockPos> chestPositions = new ArrayList<>();
         List<BlockPos> bodyguardSpawns = new ArrayList<>();
         List<BlockPos> patrolSpawns = new ArrayList<>();
 
         Optional<StructureTemplate> templateOpt = MissionTemplatePlacer.loadTemplate(level, COMMANDER_CAMP_TEMPLATE);
         if (templateOpt.isEmpty()) {
-            return new OfficerCampResult(new ArrayList<>(structureBlocksSet), anchor, warDeskPositions, anchor, bodyguardSpawns, patrolSpawns);
+            return new OfficerCampResult(new ArrayList<>(structureBlocksSet), anchor, warDeskPositions, chestPositions, anchor, bodyguardSpawns, patrolSpawns);
         }
 
         StructureTemplate template = templateOpt.get();
@@ -779,7 +786,7 @@ public final class HardMissionStructures {
         }
 
         if (!MissionTemplatePlacer.placeUnrotatedTemplate(level, template, origin, snapshot, false)) {
-            return new OfficerCampResult(new ArrayList<>(structureBlocksSet), anchor, warDeskPositions, anchor, bodyguardSpawns, patrolSpawns);
+            return new OfficerCampResult(new ArrayList<>(structureBlocksSet), anchor, warDeskPositions, chestPositions, anchor, bodyguardSpawns, patrolSpawns);
         }
 
         // 2. Restore original natural blocks in the 32 trimmed corner columns (corner trim never carves natural blocks)
@@ -862,17 +869,16 @@ public final class HardMissionStructures {
             }
         }
 
-        RandomSource random = level.getRandom();
         for (BlockPos cp : soldierChestPositions) {
-            if (level.getBlockEntity(cp) instanceof ChestBlockEntity chest) {
-                populateSoldierChest(chest, random);
-            }
+            chestPositions.add(cp);
+            ForestMissionStructures.assignChestLootTable(
+                    level, cp, LOOT_OFFICER_HUNT_TENT, WeightedMissionSelector.mix64(cp.asLong() ^ level.getSeed()));
         }
 
         for (BlockPos cp : commanderChestPositions) {
-            if (level.getBlockEntity(cp) instanceof ChestBlockEntity chest) {
-                populateCommanderChest(chest, random);
-            }
+            chestPositions.add(cp);
+            ForestMissionStructures.assignChestLootTable(
+                    level, cp, LOOT_OFFICER_HUNT_COMMANDER, WeightedMissionSelector.mix64(cp.asLong() ^ level.getSeed()));
         }
 
         BlockPos warDeskMid;
@@ -901,32 +907,7 @@ public final class HardMissionStructures {
         Warfront.LOGGER.info("[Warfront] Placed Commander Camp (size {}x{}x{}) at {}. Located {} war desk blocks.",
                 sizeX, sizeY, sizeZ, origin, warDeskPositions.size());
 
-        return new OfficerCampResult(new ArrayList<>(structureBlocksSet), warDeskMid, warDeskPositions, commanderSpawn, bodyguardSpawns, patrolSpawns);
-    }
-
-    private static void populateSoldierChest(ChestBlockEntity chest, RandomSource random) {
-        chest.clearContent();
-        chest.setItem(2, new ItemStack(Items.ARROW, 16 + random.nextInt(17)));
-        chest.setItem(4, new ItemStack(Items.BREAD, 4 + random.nextInt(5)));
-        chest.setItem(11, new ItemStack(Items.IRON_INGOT, 3 + random.nextInt(6)));
-        chest.setItem(15, new ItemStack(Items.EMERALD, 1 + random.nextInt(4)));
-        if (random.nextBoolean()) {
-            chest.setItem(20, new ItemStack(Items.CROSSBOW));
-        }
-    }
-
-    private static void populateCommanderChest(ChestBlockEntity chest, RandomSource random) {
-        chest.clearContent();
-        chest.setItem(1, new ItemStack(Items.GOLDEN_APPLE, 1 + random.nextInt(2)));
-        chest.setItem(3, new ItemStack(Items.DIAMOND, 1 + random.nextInt(3)));
-        chest.setItem(5, new ItemStack(Items.EMERALD, 5 + random.nextInt(9)));
-        chest.setItem(10, new ItemStack(Items.IRON_BLOCK, 1 + random.nextInt(2)));
-        chest.setItem(13, new ItemStack(Items.TNT, 2 + random.nextInt(3)));
-        chest.setItem(16, new ItemStack(Items.GUNPOWDER, 6 + random.nextInt(7)));
-        chest.setItem(22, new ItemStack(Items.EXPERIENCE_BOTTLE, 4 + random.nextInt(5)));
-        if (random.nextFloat() < 0.7F) {
-            chest.setItem(24, new ItemStack(Items.SHIELD));
-        }
+        return new OfficerCampResult(new ArrayList<>(structureBlocksSet), warDeskMid, warDeskPositions, chestPositions, commanderSpawn, bodyguardSpawns, patrolSpawns);
     }
 
     public record ArtilleryBatteryResult(

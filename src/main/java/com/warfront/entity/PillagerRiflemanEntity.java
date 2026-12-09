@@ -1,11 +1,13 @@
 package com.warfront.entity;
 
+import com.warfront.ai.goal.ArcticSniperHuntGoal;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -21,6 +23,7 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
@@ -65,8 +68,14 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     public static final byte STATE_RELOADING = 5;
     public static final byte STATE_BAYONET_STAB = 6;
     public static final byte STATE_AIM_TO_IDLE = 7;
+    public static final byte STATE_IDLE_TO_CROUCH = 8;
+    public static final byte STATE_CROUCH_STANCE = 9;
+    public static final byte STATE_CROUCH_SHOOT = 10;
+    public static final byte STATE_CROUCH_BOLT_CYCLE = 11;
+    public static final byte STATE_CROUCH_TO_IDLE = 12;
 
     public static final int MAX_AMMO = 5;
+    public static final double MAX_STANDARD_ENGAGE_RANGE = 32.0D;
 
     private static final EntityDataAccessor<Byte> COMBAT_STATE =
             SynchedEntityData.defineId(PillagerRiflemanEntity.class, EntityDataSerializers.BYTE);
@@ -84,13 +93,25 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     private static final RawAnimation RELOAD = RawAnimation.begin().thenPlayAndHold("reload");
     private static final RawAnimation BAYONET_STAB = RawAnimation.begin().thenPlayAndHold("bayonet_stab");
     private static final RawAnimation AIM_TO_IDLE = RawAnimation.begin().thenPlayAndHold("aim_to_idle");
+    private static final RawAnimation IDLE_TO_CROUCH = RawAnimation.begin().thenPlayAndHold("idle_to_crouch");
+    private static final RawAnimation CROUCH_STANCE = RawAnimation.begin().thenLoop("crouch_stance");
+    private static final RawAnimation CROUCH_SHOOT = RawAnimation.begin().thenPlayAndHold("crouch_shoot");
+    private static final RawAnimation CROUCH_COCK_BOLT = RawAnimation.begin().thenPlayAndHold("crouch_cock_bolt");
+    private static final RawAnimation CROUCH_TO_IDLE = RawAnimation.begin().thenPlayAndHold("crouch_to_idle");
 
     private byte lastCombatState = STATE_IDLE;
+    private EntityTerrainVariant lastClientTerrainVariant = EntityTerrainVariant.STANDARD;
     private RiflemanAttackGoal attackGoal;
+    private ArcticSniperHuntGoal arcticSniperGoal;
 
     public PillagerRiflemanEntity(EntityType<? extends AbstractIllager> entityType, Level level) {
         super(entityType, level);
         this.xpReward = 12;
+    }
+
+    @Override
+    protected boolean usesTerrainVariant() {
+        return true;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -102,11 +123,68 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                 .add(Attributes.FOLLOW_RANGE, 28.0D);
     }
 
+    public boolean isTowerSniper() {
+        return this.getPersistentData().getBoolean("warfront_stationary_sniper")
+                || this.getTags().contains("warfront_tower_sniper");
+    }
+
+    public boolean isArcticHuntSniper() {
+        return this.getPersistentData().getBoolean("warfront_arctic_sniper")
+                || this.getTags().contains("warfront_arctic_sniper");
+    }
+
+    public boolean hasArcticSniperGoal() {
+        return this.arcticSniperGoal != null;
+    }
+
+    public boolean isCrouchedCombatState(byte state) {
+        return state >= STATE_IDLE_TO_CROUCH && state <= STATE_CROUCH_TO_IDLE;
+    }
+
+    public void installArcticSniperGoal(ArcticSniperHuntGoal goal) {
+        this.goalSelector.getAvailableGoals().removeIf(w -> {
+            Goal g = w.getGoal();
+            return g instanceof RiflemanAttackGoal
+                    || g instanceof ArcticSniperHuntGoal
+                    || g instanceof Raider.HoldGroundAttackGoal
+                    || g instanceof WaterAvoidingRandomStrollGoal
+                    || g instanceof RandomStrollGoal
+                    || g instanceof LookAtPlayerGoal
+                    || g instanceof RandomLookAroundGoal
+                    || "LongDistancePatrolGoal".equals(g.getClass().getSimpleName())
+                    || "PathfindToRaidGoal".equals(g.getClass().getSimpleName())
+                    || "RaiderMoveThroughVillageGoal".equals(g.getClass().getSimpleName());
+        });
+        this.targetSelector.getAvailableGoals().removeIf(w -> {
+            Goal g = w.getGoal();
+            return g instanceof HurtByTargetGoal || g instanceof DynamicRangeTargetGoal;
+        });
+        this.attackGoal = null;
+        this.arcticSniperGoal = goal;
+        this.goalSelector.addGoal(2, goal);
+        this.setTarget(null);
+        this.setAggressive(false);
+        this.setSprinting(false);
+        this.setCombatState(STATE_IDLE);
+    }
+
+    public double getMaxEngageRange() {
+        if (isTowerSniper() || isArcticHuntSniper()) {
+            return Math.max(MAX_STANDARD_ENGAGE_RANGE, this.getAttributeValue(Attributes.FOLLOW_RANGE));
+        }
+        return MAX_STANDARD_ENGAGE_RANGE;
+    }
+
     private static boolean isStationaryCombatState(byte state) {
         return state == STATE_IDLE_TO_AIM
                 || state == STATE_AIMING
                 || state == STATE_SHOOTING
-                || state == STATE_BAYONET_STAB;
+                || state == STATE_BAYONET_STAB
+                || state == STATE_IDLE_TO_CROUCH
+                || state == STATE_CROUCH_STANCE
+                || state == STATE_CROUCH_SHOOT
+                || state == STATE_CROUCH_BOLT_CYCLE
+                || state == STATE_CROUCH_TO_IDLE;
     }
 
     @Override
@@ -153,7 +231,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
      */
     public boolean isUsingDummyArm() {
         byte s = getCombatState();
-        return s == STATE_BOLT_CYCLE || s == STATE_RELOADING;
+        return s == STATE_BOLT_CYCLE || s == STATE_RELOADING || s == STATE_CROUCH_BOLT_CYCLE;
     }
 
     @Override
@@ -178,8 +256,14 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     public boolean hurt(DamageSource source, float amount) {
         boolean hurtResult = super.hurt(source, amount);
         if (hurtResult && amount > 0.0F && !this.level().isClientSide) {
+            if (this.getPersistentData().getBoolean("warfront_deck_contained")
+                    && (this.isInWater() || this.isUnderWater())) {
+                return true;
+            }
             Entity attacker = source.getEntity();
-            if (this.attackGoal != null) {
+            if (this.arcticSniperGoal != null) {
+                this.arcticSniperGoal.onHurt(source, amount, attacker);
+            } else if (this.attackGoal != null) {
                 this.attackGoal.onHurt(source, amount, attacker);
             }
         }
@@ -189,7 +273,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     @Override
     public void aiStep() {
         super.aiStep();
-        if (!this.level().isClientSide) {
+        if (!this.level().isClientSide && this.arcticSniperGoal == null && !isArcticHuntSniper()) {
             LivingEntity target = this.getTarget();
             boolean hasTarget = target != null && target.isAlive();
             this.setAggressive(hasTarget);
@@ -205,7 +289,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     protected void registerGoals() {
         super.registerGoals();
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.attackGoal = new RiflemanAttackGoal(this, 1.0D, 28.0F);
+        this.attackGoal = new RiflemanAttackGoal(this, 1.0D, (float) MAX_STANDARD_ENGAGE_RANGE);
         this.goalSelector.addGoal(2, this.attackGoal);
         this.goalSelector.addGoal(3, new Raider.HoldGroundAttackGoal(this, 10.0F));
         this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 1.0D));
@@ -222,25 +306,51 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
 
     @Override
     public void performRangedAttack(LivingEntity target, float distanceFactor) {
-        if (isRiflemanInLineOfSight(target)) {
+        fireRifleShot(target, 0.15F, false, false);
+    }
+
+    public Vec3 getShotOriginEyePos(boolean crouched) {
+        return new Vec3(this.getX(), this.getEyeY() - (crouched ? 0.35D : 0.0D), this.getZ());
+    }
+
+    public void fireRifleShot(LivingEntity target, float inaccuracy, boolean arcticShot, boolean crouched) {
+        if (isRiflemanInLineOfSight(target, crouched)) {
             return;
         }
 
         RifleBulletEntity bullet = new RifleBulletEntity(this.level(), this);
+        double spawnY = this.getEyeY() - (crouched ? 0.35D : 0.1D);
+        bullet.setPos(this.getX(), spawnY, this.getZ());
         double dX = target.getX() - this.getX();
         double dY = target.getY(0.5D) - bullet.getY();
         double dZ = target.getZ() - this.getZ();
 
-        bullet.shoot(dX, dY, dZ, 4.8F, 0.15F);
+        bullet.shoot(dX, dY, dZ, 4.8F, inaccuracy);
 
-        // Punchy gunshot audio: deep thunder + explosive pop
-        this.level().playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 1.8F, 1.8F);
-        this.level().playSound(null, this.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.HOSTILE, 1.0F, 0.6F);
+        // Punchy gunshot audio: amplified for long-range arctic sniper encounters
+        float explodeVol = arcticShot ? 3.2F : 1.8F;
+        float crackVol = arcticShot ? 2.4F : 1.0F;
+        this.level().playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, explodeVol, 1.8F);
+        this.level().playSound(null, this.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.HOSTILE, crackVol, 0.6F);
 
         if (this.level() instanceof ServerLevel sl) {
-            Vec3 muzzlePos = this.getEyePosition().add(this.getLookAngle().scale(0.8D));
-            sl.sendParticles(ParticleTypes.SMALL_FLAME, muzzlePos.x, muzzlePos.y, muzzlePos.z, 2, 0.05, 0.05, 0.05, 0.02);
-            sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, muzzlePos.x, muzzlePos.y, muzzlePos.z, 3, 0.05, 0.05, 0.05, 0.01);
+            Vec3 origin = getShotOriginEyePos(crouched);
+            Vec3 lookDir = new Vec3(dX, dY, dZ);
+            if (lookDir.lengthSqr() > 1.0E-4D) {
+                lookDir = lookDir.normalize();
+            } else {
+                lookDir = this.getLookAngle();
+            }
+            Vec3 muzzlePos = origin.add(lookDir.scale(0.8D));
+            for (ServerPlayer sp : sl.players()) {
+                if (sp.distanceToSqr(muzzlePos.x, muzzlePos.y, muzzlePos.z) <= 96.0D * 96.0D) {
+                    sl.sendParticles(sp, ParticleTypes.SMALL_FLAME, true, muzzlePos.x, muzzlePos.y, muzzlePos.z, 2, 0.05, 0.05, 0.05, 0.02);
+                    sl.sendParticles(sp, ParticleTypes.CAMPFIRE_COSY_SMOKE, true, muzzlePos.x, muzzlePos.y, muzzlePos.z, 3, 0.05, 0.05, 0.05, 0.01);
+                    if (arcticShot) {
+                        sl.sendParticles(sp, ParticleTypes.SNOWFLAKE, true, muzzlePos.x, muzzlePos.y, muzzlePos.z, 4, 0.1, 0.08, 0.1, 0.03);
+                    }
+                }
+            }
         }
 
         this.level().addFreshEntity(bullet);
@@ -250,9 +360,13 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
      * Line of Fire Safety: checks if another allied Rifleman or Pillager is in direct line of fire.
      */
     public boolean isRiflemanInLineOfSight(LivingEntity target) {
+        return isRiflemanInLineOfSight(target, false);
+    }
+
+    public boolean isRiflemanInLineOfSight(LivingEntity target, boolean crouched) {
         if (target == null || !target.isAlive() || isUnderOffensiveOrder()) return false;
 
-        Vec3 start = this.getEyePosition();
+        Vec3 start = getShotOriginEyePos(crouched);
         Vec3 end = new Vec3(target.getX(), target.getY(0.5D), target.getZ());
         Vec3 rayVec = end.subtract(start);
         double distTarget = rayVec.length();
@@ -287,6 +401,12 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     }
 
     private PlayState movementPredicate(AnimationState<PillagerRiflemanEntity> state) {
+        EntityTerrainVariant variant = getTerrainVariant();
+        if (variant != this.lastClientTerrainVariant) {
+            state.getController().forceAnimationReset();
+            this.lastClientTerrainVariant = variant;
+        }
+
         byte combatState = getCombatState();
         // Cede bone control completely during stationary full-body combat actions
         if (isStationaryCombatState(combatState)) {
@@ -316,13 +436,19 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     }
 
     private PlayState attackPredicate(AnimationState<PillagerRiflemanEntity> state) {
+        EntityTerrainVariant variant = getTerrainVariant();
+        if (variant != this.lastClientTerrainVariant) {
+            state.getController().forceAnimationReset();
+            this.lastClientTerrainVariant = variant;
+        }
+
         byte s = getCombatState();
         if (s != this.lastCombatState) {
             state.getController().forceAnimationReset();
             this.lastCombatState = s;
         }
         state.getController().setAnimationSpeed(
-                ((s == STATE_RELOADING || s == STATE_BOLT_CYCLE) && isUnderOffensiveOrder()) ? (4.0D / 3.0D) : 1.0D
+                ((s == STATE_RELOADING || s == STATE_BOLT_CYCLE || s == STATE_CROUCH_BOLT_CYCLE) && isUnderOffensiveOrder()) ? (4.0D / 3.0D) : 1.0D
         );
         if (s == STATE_IDLE) {
             return PlayState.STOP;
@@ -336,6 +462,11 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
             case STATE_RELOADING -> state.setAndContinue(RELOAD);
             case STATE_BAYONET_STAB -> state.setAndContinue(BAYONET_STAB);
             case STATE_AIM_TO_IDLE -> state.setAndContinue(AIM_TO_IDLE);
+            case STATE_IDLE_TO_CROUCH -> state.setAndContinue(IDLE_TO_CROUCH);
+            case STATE_CROUCH_STANCE -> state.setAndContinue(CROUCH_STANCE);
+            case STATE_CROUCH_SHOOT -> state.setAndContinue(CROUCH_SHOOT);
+            case STATE_CROUCH_BOLT_CYCLE -> state.setAndContinue(CROUCH_COCK_BOLT);
+            case STATE_CROUCH_TO_IDLE -> state.setAndContinue(CROUCH_TO_IDLE);
             default -> PlayState.STOP;
         };
     }
@@ -343,10 +474,11 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
     @Override
     public AbstractIllager.IllagerArmPose getArmPose() {
         byte s = getCombatState();
-        if (s == STATE_AIMING || s == STATE_SHOOTING || s == STATE_IDLE_TO_AIM) {
+        if (s == STATE_AIMING || s == STATE_SHOOTING || s == STATE_IDLE_TO_AIM
+                || s == STATE_IDLE_TO_CROUCH || s == STATE_CROUCH_STANCE || s == STATE_CROUCH_SHOOT) {
             return AbstractIllager.IllagerArmPose.CROSSBOW_HOLD;
         }
-        if (s == STATE_RELOADING || s == STATE_BOLT_CYCLE) {
+        if (s == STATE_RELOADING || s == STATE_BOLT_CYCLE || s == STATE_CROUCH_BOLT_CYCLE) {
             return AbstractIllager.IllagerArmPose.CROSSBOW_CHARGE;
         }
         return AbstractIllager.IllagerArmPose.NEUTRAL;
@@ -381,6 +513,13 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
             this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
         }
 
+        private double getMaxShootRangeSq() {
+            double range = this.mob.isTowerSniper()
+                    ? Math.max(this.attackRadius, this.mob.getAttributeValue(Attributes.FOLLOW_RANGE))
+                    : Math.min(MAX_STANDARD_ENGAGE_RANGE, this.attackRadius);
+            return range * range;
+        }
+
         public void onHurt(DamageSource source, float amount, Entity attacker) {
             // 1. If taking damage while reloading:
             if (this.currentPhase == STATE_RELOADING) {
@@ -390,9 +529,10 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                 }
 
                 // Ammo > 0: reload IS interrupted!
-                // User directive: "the bayonet reflex should work after getting hit/interrupted not just proximity."
                 double distSqToAttacker = (attacker != null) ? this.mob.distanceToSqr(attacker) : Double.MAX_VALUE;
-                if (attacker instanceof LivingEntity livingAttacker && distSqToAttacker <= 3.0D * 3.0D) {
+                if (attacker instanceof LivingEntity livingAttacker
+                        && distSqToAttacker <= 3.0D * 3.0D
+                        && this.mob.getTerrainVariant() != EntityTerrainVariant.ARCTIC) {
                     this.mob.setTarget(livingAttacker);
                     this.currentPhase = STATE_BAYONET_STAB;
                     this.attackPhaseTicks = 0;
@@ -409,7 +549,8 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
             }
 
             // 2. Reflex bayonet stab when hit during aiming or bolt cycling if attacker is within melee reach (<= 3.0m):
-            if (this.currentPhase == STATE_AIMING || this.currentPhase == STATE_BOLT_CYCLE) {
+            if ((this.currentPhase == STATE_AIMING || this.currentPhase == STATE_BOLT_CYCLE)
+                    && this.mob.getTerrainVariant() != EntityTerrainVariant.ARCTIC) {
                 double distSqToAttacker = (attacker != null) ? this.mob.distanceToSqr(attacker) : Double.MAX_VALUE;
                 if (attacker instanceof LivingEntity livingAttacker && distSqToAttacker <= 3.0D * 3.0D) {
                     this.mob.setTarget(livingAttacker);
@@ -457,9 +598,14 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
             super.start();
             LivingEntity target = this.mob.getTarget();
             if (target != null && target.isAlive()) {
-                this.currentPhase = STATE_IDLE_TO_AIM;
+                if (this.mob.distanceToSqr(target) <= getMaxShootRangeSq()) {
+                    this.currentPhase = STATE_IDLE_TO_AIM;
+                    this.mob.setCombatState(STATE_IDLE_TO_AIM);
+                } else {
+                    this.currentPhase = STATE_IDLE;
+                    this.mob.setCombatState(STATE_IDLE);
+                }
                 this.attackPhaseTicks = 0;
-                this.mob.setCombatState(STATE_IDLE_TO_AIM);
             } else if (this.mob.getAmmo() < MAX_AMMO) {
                 // Out of combat reload
                 this.currentPhase = STATE_RELOADING;
@@ -492,6 +638,8 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
 
             this.outOfCombatTicks = 0;
             double distSq = this.mob.distanceToSqr(target.getX(), target.getY(), target.getZ());
+            double maxShootRangeSq = getMaxShootRangeSq();
+            boolean inRange = distSq <= maxShootRangeSq;
             boolean canSee = this.mob.getSensing().hasLineOfSight(target);
 
             if (canSee) {
@@ -504,11 +652,11 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                 this.repositionCooldown--;
             }
 
-            // Directional lock during stationary weapon actions
-            if (this.currentPhase == STATE_AIMING
-                    || this.currentPhase == STATE_SHOOTING
-                    || this.currentPhase == STATE_IDLE_TO_AIM
-                    || this.currentPhase == STATE_BAYONET_STAB) {
+            // Directional lock during stationary weapon actions (when target is within firing range)
+            boolean holdStationaryLock = this.currentPhase == STATE_SHOOTING
+                    || this.currentPhase == STATE_BAYONET_STAB
+                    || ((this.currentPhase == STATE_AIMING || this.currentPhase == STATE_IDLE_TO_AIM) && inRange);
+            if (holdStationaryLock) {
                 this.mob.getNavigation().stop();
                 double dX = target.getX() - this.mob.getX();
                 double dZ = target.getZ() - this.mob.getZ();
@@ -518,7 +666,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                 this.mob.yHeadRot = targetYaw;
                 this.mob.getLookControl().setLookAt(target, 60.0F, 60.0F);
             } else {
-                // Tactical spacing during bolt cycle or reloading
+                // Tactical spacing / closing distance
                 this.mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
                 applyTacticalSpacing(target, distSq, canSee);
             }
@@ -526,7 +674,22 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
             this.attackPhaseTicks++;
 
             switch (this.currentPhase) {
+                case STATE_IDLE -> {
+                    if (inRange) {
+                        this.currentPhase = STATE_IDLE_TO_AIM;
+                        this.attackPhaseTicks = 0;
+                        this.mob.setCombatState(STATE_IDLE_TO_AIM);
+                    } else {
+                        this.mob.setCombatState(STATE_IDLE);
+                    }
+                }
                 case STATE_IDLE_TO_AIM -> {
+                    if (!inRange && !this.mob.isTowerSniper()) {
+                        this.currentPhase = STATE_IDLE;
+                        this.attackPhaseTicks = 0;
+                        this.mob.setCombatState(STATE_IDLE);
+                        return;
+                    }
                     this.mob.setCombatState(STATE_IDLE_TO_AIM);
                     if (this.attackPhaseTicks >= 10) { // 0.5s transition
                         this.currentPhase = STATE_AIMING;
@@ -535,10 +698,21 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                     }
                 }
                 case STATE_AIMING -> {
+                    if (!inRange) {
+                        if (this.mob.isTowerSniper()) {
+                            this.attackPhaseTicks = 0;
+                            this.mob.setCombatState(STATE_AIMING);
+                        } else {
+                            this.currentPhase = STATE_IDLE;
+                            this.attackPhaseTicks = 0;
+                            this.mob.setCombatState(STATE_IDLE);
+                        }
+                        return;
+                    }
                     this.mob.setCombatState(STATE_AIMING);
 
-                    // Bayonet close-quarters defense: target within 2.5 blocks (distSq <= 6.25)
-                    if (distSq <= 6.25D) {
+                    // Bayonet close-quarters defense: target within 2.5 blocks (distSq <= 6.25), skipped for bayonetteless Arctic model
+                    if (distSq <= 6.25D && this.mob.getTerrainVariant() != EntityTerrainVariant.ARCTIC) {
                         this.currentPhase = STATE_BAYONET_STAB;
                         this.attackPhaseTicks = 0;
                         this.mob.setCombatState(STATE_BAYONET_STAB);
@@ -696,8 +870,7 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
         }
 
         private void applyTacticalSpacing(LivingEntity target, double distSq, boolean canSee) {
-            if (this.mob.getPersistentData().getBoolean("warfront_stationary_sniper")
-                    || this.mob.getTags().contains("warfront_tower_sniper")) {
+            if (this.mob.isTowerSniper()) {
                 this.mob.getNavigation().stop();
                 return;
             }
@@ -737,6 +910,17 @@ public class PillagerRiflemanEntity extends AbstractWarfrontPillager implements 
                 @javax.annotation.Nullable java.util.function.Predicate<LivingEntity> targetPredicate
         ) {
             super(mob, targetType, randomInterval, mustSee, mustReach, targetPredicate);
+        }
+
+        @Override
+        protected double getFollowDistance() {
+            double base = super.getFollowDistance();
+            if (this.mob instanceof PillagerRiflemanEntity rifleman
+                    && !rifleman.isTowerSniper()
+                    && !rifleman.isArcticHuntSniper()) {
+                return Math.min(MAX_STANDARD_ENGAGE_RANGE, base);
+            }
+            return base;
         }
 
         @Override

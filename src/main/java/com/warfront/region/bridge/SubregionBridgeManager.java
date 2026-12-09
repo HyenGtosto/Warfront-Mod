@@ -147,6 +147,12 @@ public final class SubregionBridgeManager {
             return false;
         }
 
+        // Defer permanent bridge construction if a river/temporary mission structure or salvage site is active here
+        if (com.warfront.mission.ActiveCampaignMissionManager.hasActiveMission(rx, rz, sx, sz)
+                || com.warfront.mission.site.PendingSalvageManager.hasPendingSiteForSubregion(rx, rz, sx, sz)) {
+            return false;
+        }
+
         // 2. Ensure all 4 chunks of the subregion are loaded
         int minChunkX = (rx * 8) + (sx * 4);
         int minChunkZ = (rz * 8) + (sz * 4);

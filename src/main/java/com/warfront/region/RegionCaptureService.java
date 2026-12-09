@@ -165,7 +165,7 @@ final class RegionCaptureService {
             } else {
                 int defendedCount = Integer.bitCount(newDefended);
                 int remainingFrontier = Integer.bitCount(RegionTopologyService.computeDefenseFrontierMask(data, regionX, regionZ));
-                data.addLog(level, Component.translatable("log.warfront.defense_subregion_won",
+                data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.defense_subregion_won",
                         subX, subZ, regionX, regionZ, defendedCount, defendedCount + remainingFrontier));
                 if (level != null) {
                     RequestRegionMapPayload.notifyActiveMapTerminals(level);
@@ -229,13 +229,13 @@ final class RegionCaptureService {
                         if (pf != null) attNameComp = Component.literal(pf.getName());
                     }
                     if (targetRegion.baseTier() == BaseTier.BASE_TIER_3) {
-                        data.addLog(level, Component.translatable("log.warfront.intel_base_tier_3_breached", regionX, regionZ, attNameComp));
+                        data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.intel_base_tier_3_breached", regionX, regionZ, attNameComp));
                     } else if (targetRegion.baseTier() == BaseTier.BASE_TIER_2) {
-                        data.addLog(level, Component.translatable("log.warfront.intel_base_tier_2_neutralized", regionX, regionZ, attNameComp));
+                        data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.intel_base_tier_2_neutralized", regionX, regionZ, attNameComp));
                     } else if (targetRegion.baseTier() == BaseTier.BASE_TIER_1) {
-                        data.addLog(level, Component.translatable("log.warfront.intel_base_tier_1_demolished", regionX, regionZ, attNameComp));
+                        data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.intel_base_tier_1_demolished", regionX, regionZ, attNameComp));
                     }
-                    data.addLog(level, Component.translatable("log.warfront.region_conquered", regionX, regionZ, attNameComp));
+                    data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.region_conquered", regionX, regionZ, attNameComp));
                     RegionData.broadcastTitle(level, Component.translatable("title.warfront.attack_successful"), Component.translatable("subtitle.warfront.attack_successful", regionX, regionZ, attNameComp));
                 }
                 if (level != null) {
@@ -249,13 +249,13 @@ final class RegionCaptureService {
                 }
 
                 if (matchingCount >= dominoThreshold && allMandatoryCompleted) {
-                    data.addLog(level, Component.translatable("log.warfront.collapse_ready",
+                    data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.collapse_ready",
                             regionX, regionZ, matchingCount, dominoThreshold));
                 } else if (matchingCount >= dominoThreshold && !allMandatoryCompleted) {
                     Warfront.LOGGER.info("Domino collapse held for Region ({}, {}): Mandatory base missions must be completed first.", regionX, regionZ);
-                    data.addLog(level, Component.translatable("log.warfront.domino_pending", regionX, regionZ));
+                    data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.domino_pending", regionX, regionZ));
                 } else {
-                    data.addLog(level, Component.translatable("log.warfront.subregion_secured", regionX, regionZ, matchingCount, dominoThreshold));
+                    data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.subregion_secured", regionX, regionZ, matchingCount, dominoThreshold));
                 }
                 if (level != null) {
                     RequestRegionMapPayload.notifyActiveMapTerminals(level);
@@ -294,7 +294,7 @@ final class RegionCaptureService {
 
         int lostCount = Integer.bitCount(newLost);
         int maxLosses = RegionTopologyService.getDefenseMaxLosses(data, regionX, regionZ);
-        data.addLog(level, Component.translatable("log.warfront.defense_subregion_lost",
+        data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.defense_subregion_lost",
                 subX, subZ, regionX, regionZ, siege.attacker().displayName(), lostCount, maxLosses));
         Warfront.LOGGER.info("Defense subregion lost: Region ({}, {}) Sub ({}, {}) occupied by {} ({}/{} losses).",
                 regionX, regionZ, subX, subZ, siege.attacker().commandName(), lostCount, maxLosses);
@@ -337,7 +337,7 @@ final class RegionCaptureService {
                 SubregionPatrolManager.onRegionCaptured(level, regionX, regionZ);
                 RequestRegionMapPayload.notifyActiveMapTerminals(level);
             }
-            data.addLog(level, Component.translatable("log.warfront.wilderness_repelled", regionX, regionZ, defNameComp));
+            data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.wilderness_repelled", regionX, regionZ, defNameComp));
             RegionData.broadcastTitle(level, Component.translatable("title.warfront.wilderness_secured"), Component.translatable("subtitle.warfront.wilderness_secured", regionX, regionZ, defNameComp));
             Warfront.LOGGER.info("Wilderness incursion repelled: Region ({}, {}) claimed by {}.", regionX, regionZ, defNameComp.getString());
         } else {
@@ -347,7 +347,7 @@ final class RegionCaptureService {
                 SubregionPatrolManager.onRegionCaptured(level, regionX, regionZ);
                 RequestRegionMapPayload.notifyActiveMapTerminals(level);
             }
-            data.addLog(level, Component.translatable("log.warfront.defense_successful", regionX, regionZ, defNameComp));
+            data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.defense_successful", regionX, regionZ, defNameComp));
             RegionData.broadcastTitle(level, Component.translatable("title.warfront.defense_successful"), Component.translatable("subtitle.warfront.defense_successful", regionX, regionZ, defNameComp));
             Warfront.LOGGER.info("Defense successful: Region ({}, {}), frontline cleared by {}.", regionX, regionZ, defNameComp.getString());
         }
@@ -364,7 +364,7 @@ final class RegionCaptureService {
         Faction attacker = siege.attacker();
         Region targetRegion = data.regionAt(regionX, regionZ);
         UUID defPfId = siege.defenderPlayerFactionId() != null ? siege.defenderPlayerFactionId() : targetRegion.playerFactionId();
-        Component defenderComp = Faction.HUMANITY.displayName();
+        Component defenderComp = targetRegion.owner().displayName();
         if (level != null && defPfId != null) {
             PlayerFaction pf = PlayerFactionData.get(level).getFactionById(defPfId);
             if (pf != null) {
@@ -378,7 +378,7 @@ final class RegionCaptureService {
         claim(data, level, regionX, regionZ, attacker, 0.0F, 0.0F, baseTier, null);
         data.activeSiegeMap().remove(regionKey);
         ActiveCampaignMissionManager.endCampaignWithScenario(level, regionX, regionZ, 0, dominoThreshold, false);
-        data.addLog(level, Component.translatable("log.warfront.defense_collapsed",
+        data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.defense_collapsed",
                 regionX, regionZ, defenderComp, attacker.displayName()));
         Warfront.LOGGER.info("Defense collapsed (loss quota exceeded): Region ({}, {}) [{}] conquered by {}.",
                 regionX, regionZ, defenderComp.getString(), attacker.commandName());
@@ -438,18 +438,18 @@ final class RegionCaptureService {
         }
 
         if (prevBaseType == BaseTier.BASE_TIER_3) {
-            data.addLog(level, Component.translatable("log.warfront.intel_base_tier_3_breached", regionX, regionZ, attNameComp));
+            data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.intel_base_tier_3_breached", regionX, regionZ, attNameComp));
         } else if (prevBaseType == BaseTier.BASE_TIER_2) {
-            data.addLog(level, Component.translatable("log.warfront.intel_base_tier_2_neutralized", regionX, regionZ, attNameComp));
+            data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.intel_base_tier_2_neutralized", regionX, regionZ, attNameComp));
         } else if (prevBaseType == BaseTier.BASE_TIER_1) {
-            data.addLog(level, Component.translatable("log.warfront.intel_base_tier_1_demolished", regionX, regionZ, attNameComp));
+            data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.intel_base_tier_1_demolished", regionX, regionZ, attNameComp));
         }
 
         if (viaTimeout) {
-            data.addLog(level, Component.translatable("log.warfront.campaign_victory_timeout", regionX, regionZ, attNameComp));
+            data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.campaign_victory_timeout", regionX, regionZ, attNameComp));
             Warfront.LOGGER.info("Campaign expired with victory: Region ({}, {}) captured by {}.", regionX, regionZ, attNameComp.getString());
         } else {
-            data.addLog(level, Component.translatable("log.warfront.region_collapsed", regionX, regionZ, attNameComp));
+            data.addLog(level, regionX, regionZ, Component.translatable("log.warfront.region_collapsed", regionX, regionZ, attNameComp));
             Warfront.LOGGER.info("Region collapsed manually: Region ({}, {}) captured by {}.", regionX, regionZ, attNameComp.getString());
         }
 
@@ -880,7 +880,7 @@ final class RegionCaptureService {
         ProceduralRegionGenerator.getInstance().invalidateFullStateCacheAround(ux, uz);
         data.setDirty();
 
-        data.addLog(effectiveLevel, Component.translatable("log.warfront.intel_base_tier_1_fortified", ux, uz));
+        data.addLog(effectiveLevel, ux, uz, Component.translatable("log.warfront.intel_base_tier_1_fortified", ux, uz));
         Warfront.LOGGER.info("[Warfront] Upgraded fully surrounded {} Outpost at Region ({}, {}) to HEADQUARTERS (anchor: {}, Res: {}, Stab: {}).",
                 owner.displayName().getString(), ux, uz, hqAnchor, finalRes, finalStab);
         return true;
@@ -952,8 +952,9 @@ final class RegionCaptureService {
                         SubregionPatrolManager.onRegionCaptured(level, targetX, targetZ);
                     }
 
-                    data.addLog(Component.translatable("log.warfront.staging_captured",
-                            claimedRegionX, claimedRegionZ, targetX, targetZ));
+                    data.addLog(level, claimedRegionX, claimedRegionZ, targetX, targetZ,
+                            Component.translatable("log.warfront.staging_captured",
+                                    claimedRegionX, claimedRegionZ, targetX, targetZ));
 
                     Warfront.LOGGER.info("Staging region captured: Region ({}, {}). Siege defense cleared for Region ({}, {}).",
                             claimedRegionX, claimedRegionZ, targetX, targetZ);
@@ -1038,7 +1039,7 @@ final class RegionCaptureService {
                 if (campaign.isFieldBattle()) {
                     FieldBattleManager.clearHudForFieldBattle(level, trx, trz, campaign.attackerPlayerFactionId(), campaign.defenderPlayerFactionId());
                 }
-                data.addLog(level, Component.translatable("log.warfront.attack_collapsed_staging", trx, trz));
+                data.addLog(level, trx, trz, Component.translatable("log.warfront.attack_collapsed_staging", trx, trz));
                 anyChanges = true;
             }
         }

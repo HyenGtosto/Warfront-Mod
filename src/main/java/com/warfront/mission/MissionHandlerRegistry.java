@@ -15,10 +15,15 @@ import com.warfront.mission.biome.MountainRidgeCampMissionHandler;
 import com.warfront.mission.biome.PlainsBallistaLineMissionHandler;
 import com.warfront.mission.biome.PlainsScoutPaddockMissionHandler;
 import com.warfront.mission.biome.PlainsTrenchRedoubtMissionHandler;
+import com.warfront.mission.biome.RiverCargoBargeMissionHandler;
+import com.warfront.mission.biome.RiverFishingVesselMissionHandler;
+import com.warfront.mission.biome.RiverPrisonBargeMissionHandler;
+import com.warfront.mission.biome.RiverShipyardMissionHandler;
 import com.warfront.mission.biome.StiltRedoubtMissionHandler;
 import com.warfront.mission.biome.SupplyConvoyMissionHandler;
 import com.warfront.mission.biome.TundraHeatingFurnaceMissionHandler;
-import com.warfront.mission.biome.TundraMissionsHandler;
+import com.warfront.mission.biome.TundraSniperHuntMissionHandler;
+import com.warfront.mission.biome.TundraSnowMinefieldMissionHandler;
 import com.warfront.mission.biome.TundraSupplyCacheMissionHandler;
 import com.warfront.mission.biome.WetlandAlchemicalCompoundMissionHandler;
 import com.warfront.mission.biome.WetlandScoutAmbushMissionHandler;
@@ -93,9 +98,15 @@ public final class MissionHandlerRegistry {
         HANDLERS.put(MissionType.PLAINS_BALLISTA_LINE, PlainsBallistaLineMissionHandler.getInstance());
 
         HANDLERS.put(MissionType.TUNDRA_SUPPLY_CACHE, TundraSupplyCacheMissionHandler.getInstance());
-        HANDLERS.put(MissionType.TUNDRA_FROZEN_WATCHPOST, TundraMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.TUNDRA_SNIPER_HUNT, TundraSniperHuntMissionHandler.getInstance());
         HANDLERS.put(MissionType.TUNDRA_HEATING_FURNACE, TundraHeatingFurnaceMissionHandler.getInstance());
-        HANDLERS.put(MissionType.TUNDRA_GARRISON_REDOUBT, TundraMissionsHandler.getInstance());
+        HANDLERS.put(MissionType.TUNDRA_SNOW_MINEFIELD, TundraSnowMinefieldMissionHandler.getInstance());
+
+        // Riverlands Naval Missions (2 Easy, 2 Hard)
+        HANDLERS.put(MissionType.RIVER_FISHING_VESSEL, RiverFishingVesselMissionHandler.getInstance());
+        HANDLERS.put(MissionType.RIVER_CARGO_BARGE, RiverCargoBargeMissionHandler.getInstance());
+        HANDLERS.put(MissionType.RIVER_PRISON_BARGE, RiverPrisonBargeMissionHandler.getInstance());
+        HANDLERS.put(MissionType.RIVER_SHIPYARD, RiverShipyardMissionHandler.getInstance());
     }
 
     private MissionHandlerRegistry() {

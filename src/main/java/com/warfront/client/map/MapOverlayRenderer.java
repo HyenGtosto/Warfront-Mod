@@ -93,6 +93,11 @@ public final class MapOverlayRenderer {
         };
     }
 
+    public static void clearTextureCache() {
+        MISSION_TYPE_TEXTURES.clear();
+        nobaseLoc = null;
+    }
+
     private static void ensureBaseTexturesLoaded() {
         if (nobaseLoc != null) return;
         nobaseLoc = loadTexture("pillager_nobase");
@@ -105,7 +110,7 @@ public final class MapOverlayRenderer {
         zombieBase2Loc = loadTexture("zombie_base2");
         zombieBase3Loc = loadTexture("zombie_base3");
         zombieArmyLoc = loadTexture("zombie_army");
-        missionLogoLoc = loadTexture("mission_logo");
+        missionLogoLoc = loadTexture("mission_kill_count");
         warAttackLoc = loadTexture("war_attack");
         warDefenseLoc = loadTexture("war_defense");
         MISSION_TYPE_TEXTURES.put(MissionType.WARHORN_TOWER, loadTexture("mission_warhorn_tower"));
@@ -118,8 +123,16 @@ public final class MapOverlayRenderer {
     private static ResourceLocation getMissionTexture(MissionType type) {
         ensureBaseTexturesLoaded();
         if (type == null) return missionLogoLoc;
-        return MISSION_TYPE_TEXTURES.computeIfAbsent(type, t ->
-                loadTexture("mission_" + t.name().toLowerCase(Locale.ROOT)));
+        return MISSION_TYPE_TEXTURES.computeIfAbsent(type, t -> {
+            ResourceLocation candidate = loadTexture("mission_" + t.name().toLowerCase(Locale.ROOT));
+            if (Minecraft.getInstance().getResourceManager().getResource(candidate).isPresent()) {
+                return candidate;
+            }
+            return switch (t.defaultObjectiveType()) {
+                case ELIMINATE_TARGETS, ELIMINATE_LEADER -> loadTexture("mission_kill_count");
+                default -> loadTexture("mission_strongpoint_assault");
+            };
+        });
     }
 
     private void renderFrontlineBorders(GuiGraphics graphics, MapViewport viewport, RegionMapState state, RegionMapCamera camera) {

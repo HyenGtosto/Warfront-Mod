@@ -5,6 +5,7 @@ import com.warfront.entity.ModEntities;
 import com.warfront.mission.ActiveCampaignMissionManager;
 import com.warfront.mission.ActiveSubRegionProgress;
 import com.warfront.mission.MissionObjectiveHandler;
+import com.warfront.mission.MissionType;
 import com.warfront.mission.site.BeaconMorseSignalHelper;
 import com.warfront.mission.site.MissionSiteAnchorResolver;
 import com.warfront.mission.site.MissionSiteSnapshot;
@@ -40,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Objective handler for MOUNTAIN_BEACON_BASTION (Hard).
+ * Requires clearing the bastion garrison AND destroying both summit redstone flood-light cores.
  */
 public final class MountainBeaconBastionMissionHandler implements MissionObjectiveHandler {
 
@@ -50,6 +52,7 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         final BlockPos anchor;
         final BlockPos beaconMechanismCenter;
         final List<BlockPos> beaconCorePositions;
+        final int totalCores;
         final long startGameTime;
         long lastPulseTick = -1L;
         boolean beaconDestroyed;
@@ -58,12 +61,14 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
                 BlockPos anchor,
                 BlockPos beaconMechanismCenter,
                 List<BlockPos> beaconCorePositions,
+                int totalCores,
                 long startGameTime,
                 boolean beaconDestroyed
         ) {
             this.anchor = anchor;
             this.beaconMechanismCenter = beaconMechanismCenter;
             this.beaconCorePositions = beaconCorePositions;
+            this.totalCores = Math.max(1, totalCores);
             this.startGameTime = startGameTime;
             this.beaconDestroyed = beaconDestroyed;
         }
@@ -78,6 +83,23 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
     @Override
     public void clearAll() {
         beaconSiteMap.clear();
+    }
+
+    public static boolean isTrackedBeaconCore(
+            ServerLevel level, int rx, int rz, int sx, int sz, BlockPos pos) {
+        if (level == null || pos == null) {
+            return false;
+        }
+        ActiveSubRegionProgress progress = ActiveCampaignMissionManager.getActiveProgress(rx, rz, sx, sz);
+        if (progress == null || progress.isCompleted()
+                || progress.missionType() != MissionType.MOUNTAIN_BEACON_BASTION) {
+            return false;
+        }
+        if (progress.trackedBlockPositions().contains(pos)) {
+            return true;
+        }
+        BeaconSiteData data = INSTANCE.beaconSiteMap.get(progress.missionInstanceId());
+        return data != null && data.beaconCorePositions.contains(pos);
     }
 
     @Override
@@ -123,31 +145,36 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             return;
         }
 
-        if (!siteData.beaconDestroyed && progress.secondaryCurrentProgress() < 1) {
-            // Verify both redstone core blocks remain intact (catches explosions / indirect destruction)
-            for (BlockPos corePos : siteData.beaconCorePositions) {
+        int targetCores = Math.max(1, progress.secondaryTargetProgress());
+        if (!siteData.beaconDestroyed && progress.secondaryCurrentProgress() < targetCores) {
+            // Verify remaining redstone core blocks remain intact (catches indirect destruction)
+            for (BlockPos corePos : new ArrayList<>(siteData.beaconCorePositions)) {
                 if (level.hasChunkAt(corePos) && !level.getBlockState(corePos).is(Blocks.REDSTONE_BLOCK)) {
                     handleBeaconFloodLightDestroyed(level, regionX, regionZ, subX, subZ, progress, corePos, null);
-                    return;
+                    if (progress.isCompleted() || siteData.beaconDestroyed) {
+                        return;
+                    }
                 }
             }
 
-            long now = level.getGameTime();
-            BeaconMorseSignalHelper.SignalState signalState = BeaconMorseSignalHelper.evaluate(now - siteData.startGameTime);
-            if (signalState.pulseEdge() && siteData.lastPulseTick != now) {
-                siteData.lastPulseTick = now;
-                Direction dir = signalState.direction();
-                BlockPos mechCenter = siteData.beaconMechanismCenter;
-                double px = mechCenter.getX() + 0.5D + dir.getStepX() * 1.55D;
-                double py = mechCenter.getY() + 1.0D;
-                double pz = mechCenter.getZ() + 0.5D + dir.getStepZ() * 1.55D;
-                level.sendParticles(ParticleTypes.END_ROD, px, py, pz, 5, 0.15D, 0.15D, 0.15D, 0.04D);
-                level.playSound(null, mechCenter, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS,
-                        1.2F, signalState.isDash() ? 0.9F : 1.35F);
-            }
+            if (!siteData.beaconDestroyed) {
+                long now = level.getGameTime();
+                BeaconMorseSignalHelper.SignalState signalState = BeaconMorseSignalHelper.evaluate(now - siteData.startGameTime);
+                if (signalState.pulseEdge() && siteData.lastPulseTick != now) {
+                    siteData.lastPulseTick = now;
+                    Direction dir = signalState.direction();
+                    BlockPos mechCenter = siteData.beaconMechanismCenter;
+                    double px = mechCenter.getX() + 0.5D + dir.getStepX() * 1.55D;
+                    double py = mechCenter.getY() + 1.0D;
+                    double pz = mechCenter.getZ() + 0.5D + dir.getStepZ() * 1.55D;
+                    level.sendParticles(ParticleTypes.END_ROD, px, py, pz, 5, 0.15D, 0.15D, 0.15D, 0.04D);
+                    level.playSound(null, mechCenter, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS,
+                            1.2F, signalState.isDash() ? 0.9F : 1.35F);
+                }
 
-            if (now % 40 == 0) {
-                syncBeaconSignalsToNearbyPlayers(level);
+                if (now % 40 == 0) {
+                    syncBeaconSignalsToNearbyPlayers(level);
+                }
             }
         }
     }
@@ -162,11 +189,16 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             ServerPlayer player
     ) {
         UUID instanceId = progress.missionInstanceId();
+        if (isRetryRepair) {
+            ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
+        }
         progress.setMissionSiteAnchor(anchor);
 
-        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(instanceId, regionX, regionZ, subX, subZ);
+        MissionSiteSnapshot snapshot = MissionSiteSnapshotManager.getOrCreate(
+                level, instanceId, regionX, regionZ, subX, subZ);
         MountainMissionStructures.BeaconBastionResult res =
                 MountainMissionStructures.buildSummitBeaconBastionDetailed(level, anchor, snapshot);
+        MissionSiteSnapshotManager.persist(level, snapshot);
 
         progress.trackedBlockPositions().clear();
         progress.trackedBlockPositions().addAll(res.beaconCorePositions());
@@ -175,9 +207,10 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         progress.setTemporaryStructuresBuilt(true);
         progress.setPhaseIndex(1);
 
+        int totalCores = Math.max(1, res.beaconCorePositions().size());
         progress.setTargetProgress(8);
         progress.setCurrentProgress(0);
-        progress.setSecondaryTargetProgress(1);
+        progress.setSecondaryTargetProgress(totalCores);
         progress.setSecondaryCurrentProgress(0);
 
         progress.trackedEntityUuids().clear();
@@ -187,6 +220,7 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
                 anchor,
                 res.beaconMechanismCenter(),
                 new ArrayList<>(res.beaconCorePositions()),
+                totalCores,
                 level.getGameTime(),
                 false
         ));
@@ -230,17 +264,20 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             }
         }
         cores.sort(Comparator.comparingInt(BlockPos::getY));
-        BlockPos mechCenter = cores.isEmpty() ? new BlockPos(bx + 3, by + 21, bz - 2).immutable() : cores.get(0);
-        if (cores.isEmpty()) {
-            cores.add(mechCenter);
-            cores.add(mechCenter.above().immutable());
-        }
+        BlockPos mechCenter = new BlockPos(bx + 3, by + 21, bz - 2).immutable();
+
         progress.structureBlockPositions().clear();
         progress.structureBlockPositions().addAll(mergedBlocks);
+        progress.trackedBlockPositions().clear();
+        progress.trackedBlockPositions().addAll(cores);
 
-        if (progress.trackedBlockPositions().isEmpty()) {
-            progress.trackedBlockPositions().addAll(cores);
-        }
+        int totalCores = Math.max(2, progress.secondaryTargetProgress());
+        boolean alreadyDestroyed = cores.isEmpty()
+                || (progress.secondaryTargetProgress() > 0
+                && progress.secondaryCurrentProgress() >= progress.secondaryTargetProgress());
+        progress.setSecondaryTargetProgress(totalCores);
+        progress.setSecondaryCurrentProgress(
+                alreadyDestroyed ? totalCores : Math.max(0, totalCores - cores.size()));
 
         for (UUID uuid : progress.trackedEntityUuids()) {
             if (!(level.getEntity(uuid) instanceof Mob mob) || !mob.isAlive()) {
@@ -257,8 +294,7 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             }
         }
 
-        boolean alreadyDestroyed = progress.secondaryCurrentProgress() >= 1 || cores.size() < 2;
-        return new BeaconSiteData(anchor, mechCenter, cores, level.getGameTime(), alreadyDestroyed);
+        return new BeaconSiteData(anchor, mechCenter, cores, totalCores, level.getGameTime(), alreadyDestroyed);
     }
 
     private void spawnBeaconBastionGarrison(
@@ -318,33 +354,54 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             BlockPos pos,
             ServerPlayer player
     ) {
-        if (progress.secondaryCurrentProgress() >= 1) {
+        BeaconSiteData data = beaconSiteMap.get(progress.missionInstanceId());
+        if (data == null && progress.missionSiteAnchor() != null) {
+            data = rehydrateBeaconSiteData(level, progress.missionSiteAnchor(), progress);
+            beaconSiteMap.put(progress.missionInstanceId(), data);
+        }
+
+        boolean removedFromTracked = progress.trackedBlockPositions().remove(pos);
+        boolean removedFromData = (data != null && data.beaconCorePositions.remove(pos));
+        if (!removedFromTracked && !removedFromData) {
             return;
         }
-        BeaconSiteData data = beaconSiteMap.get(progress.missionInstanceId());
-        if (data != null) {
-            data.beaconDestroyed = true;
-        }
-        syncBeaconSignalsToNearbyPlayers(level);
 
-        level.playSound(null, pos, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 1.5F, 0.9F);
-        level.sendParticles(ParticleTypes.EXPLOSION, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 4, 0.3D, 0.3D, 0.3D, 0.05D);
+        int totalCores = (data != null) ? data.totalCores : Math.max(2, progress.secondaryTargetProgress());
+        int remaining = (data != null)
+                ? data.beaconCorePositions.size()
+                : progress.trackedBlockPositions().size();
+        int destroyed = Math.min(totalCores, Math.max(progress.secondaryCurrentProgress() + 1, totalCores - remaining));
+
+        progress.setSecondaryTargetProgress(totalCores);
+        progress.setSecondaryCurrentProgress(destroyed);
         level.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 18, 0.4D, 0.4D, 0.4D, 0.1D);
 
-        progress.setSecondaryCurrentProgress(1);
-        progress.trackedBlockPositions().clear();
         RegionData regions = RegionData.get(level);
         if (regions != null) regions.setDirty();
 
-        if (!checkBeaconBastionCompletion(level, regionX, regionZ, subX, subZ, progress, player)) {
-            if (player != null) {
-                player.displayClientMessage(Component.translatable("chat.warfront.mission.beacon_severed_remaining"), true);
-            } else {
-                ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
-                        level, regionX, regionZ,
-                        Component.translatable("chat.warfront.mission.beacon_severed_remaining")
-                );
+        if (remaining <= 0 || destroyed >= totalCores) {
+            if (data != null) {
+                data.beaconDestroyed = true;
             }
+            progress.trackedBlockPositions().clear();
+            syncBeaconSignalsToNearbyPlayers(level);
+
+            level.playSound(null, pos, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 1.5F, 0.9F);
+            level.sendParticles(ParticleTypes.EXPLOSION, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 4, 0.3D, 0.3D, 0.3D, 0.05D);
+
+            if (!checkBeaconBastionCompletion(level, regionX, regionZ, subX, subZ, progress, player)) {
+                if (player != null) {
+                    player.displayClientMessage(Component.translatable("chat.warfront.mission.beacon_severed_remaining"), true);
+                } else {
+                    ActiveCampaignMissionManager.notifyAttackingPlayersActionbar(
+                            level, regionX, regionZ,
+                            Component.translatable("chat.warfront.mission.beacon_severed_remaining")
+                    );
+                }
+                ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
+            }
+        } else {
+            level.playSound(null, pos, SoundEvents.STONE_BREAK, SoundSource.BLOCKS, 1.2F, 0.7F);
             ActiveCampaignMissionManager.broadcastHudUpdate(level, regionX, regionZ, subX, subZ, progress);
         }
     }
@@ -434,6 +491,10 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
         if (progress == null || progress.isCompleted()) return false;
         if (progress.trackedBlockPositions().contains(pos) || state.is(Blocks.REDSTONE_BLOCK)) {
             BeaconSiteData bData = beaconSiteMap.get(progress.missionInstanceId());
+            if (bData == null && progress.missionSiteAnchor() != null) {
+                bData = rehydrateBeaconSiteData(level, progress.missionSiteAnchor(), progress);
+                beaconSiteMap.put(progress.missionInstanceId(), bData);
+            }
             if (progress.trackedBlockPositions().contains(pos)
                     || (bData != null && bData.beaconCorePositions.contains(pos))) {
                 handleBeaconFloodLightDestroyed(level, regionX, regionZ, subX, subZ, progress, pos, player);
@@ -455,6 +516,8 @@ public final class MountainBeaconBastionMissionHandler implements MissionObjecti
             syncBeaconSignalsToNearbyPlayers(level);
         }
         ActiveCampaignMissionManager.disperseTrackedEntitiesOnCleanup(level, progress);
-        progress.setPhaseIndex(0);
+        if (!progress.isCompleted()) {
+            progress.setPhaseIndex(0);
+        }
     }
 }

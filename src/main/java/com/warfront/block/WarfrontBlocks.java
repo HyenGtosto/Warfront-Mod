@@ -163,6 +163,12 @@ public final class WarfrontBlocks {
     public static final DeferredBlock<BarbedWireBlock> BARBED_WIRE = BLOCKS.register("barbed_wire", () -> new BarbedWireBlock());
     public static final DeferredItem<BlockItem> BARBED_WIRE_ITEM = ITEMS.registerSimpleBlockItem("barbed_wire", BARBED_WIRE);
 
+    public static final DeferredBlock<LandmineBlock> LANDMINE = BLOCKS.register("landmine", () -> new LandmineBlock(false));
+    public static final DeferredItem<BlockItem> LANDMINE_ITEM = ITEMS.registerSimpleBlockItem("landmine", LANDMINE);
+
+    public static final DeferredBlock<LandmineBlock> PILLAGER_LANDMINE = BLOCKS.register("pillager_landmine", () -> new LandmineBlock(true));
+    public static final DeferredItem<BlockItem> PILLAGER_LANDMINE_ITEM = ITEMS.registerSimpleBlockItem("pillager_landmine", PILLAGER_LANDMINE);
+
     // --- Artillery & Ballista Ammunition ---
     public static final DeferredItem<Item> BALLISTA_BOLT_ITEM = ITEMS.register("ballista_bolt",
             () -> new Item(new Item.Properties().stacksTo(16)));
@@ -190,6 +196,8 @@ public final class WarfrontBlocks {
                         output.accept(FRIENDLY_MORTAR_ITEM);
                         output.accept(FRIENDLY_BALLISTA_ITEM);
                         output.accept(BARBED_WIRE_ITEM);
+                        output.accept(LANDMINE_ITEM);
+                        output.accept(PILLAGER_LANDMINE_ITEM);
                         output.accept(MORTAR_ITEM);
                         output.accept(PILLAGER_BALLISTA_ITEM);
                         output.accept(AMMO_RACK_ITEM);

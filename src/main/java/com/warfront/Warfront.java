@@ -69,6 +69,7 @@ public final class Warfront {
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.QuickRespawnManager::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onBlockBreak);
         NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onExplosionDetonate);
+        NeoForge.EVENT_BUS.addListener(com.warfront.event.MissionBlockEventHandler::onPistonPre);
         NeoForge.EVENT_BUS.addListener(com.warfront.mission.site.PendingSalvageManager::onContainerClose);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.AIAttackManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.warfront.ai.WallBreakerDistressManager::onServerTick);

@@ -25,6 +25,7 @@ public class TrenchGarrisonLeashGoal extends Goal {
     private final double maxLeashDistance;
     private final List<BoundingBox> allowedBoxes;
     private final double returnSpeed;
+    private final boolean forbidWater;
 
     private boolean isRetreating = false;
     private int repathCooldown = 0;
@@ -37,11 +38,23 @@ public class TrenchGarrisonLeashGoal extends Goal {
             List<BoundingBox> allowedBoxes,
             double returnSpeed
     ) {
+        this(mob, postPos, maxLeashDistance, allowedBoxes, returnSpeed, false);
+    }
+
+    public TrenchGarrisonLeashGoal(
+            Mob mob,
+            BlockPos postPos,
+            double maxLeashDistance,
+            List<BoundingBox> allowedBoxes,
+            double returnSpeed,
+            boolean forbidWater
+    ) {
         this.mob = mob;
         this.postPos = (postPos != null) ? postPos.immutable() : null;
         this.maxLeashDistance = maxLeashDistance;
         this.allowedBoxes = (allowedBoxes != null) ? new ArrayList<>(allowedBoxes) : List.of();
         this.returnSpeed = returnSpeed;
+        this.forbidWater = forbidWater;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
@@ -68,7 +81,14 @@ public class TrenchGarrisonLeashGoal extends Goal {
         return false;
     }
 
+    private boolean isMobInForbiddenWater() {
+        return this.forbidWater && (this.mob.isInWater() || this.mob.isUnderWater());
+    }
+
     private boolean isMobInsideBounds() {
+        if (isMobInForbiddenWater()) {
+            return false;
+        }
         BlockPos feet = BlockPos.containing(this.mob.getX(), this.mob.getY() + 0.1D, this.mob.getZ());
         return isPosAllowed(feet, this.postPos, this.maxLeashDistance, this.allowedBoxes);
     }
@@ -81,6 +101,7 @@ public class TrenchGarrisonLeashGoal extends Goal {
         this.isRetreating = true;
         this.mob.setTarget(null);
         this.mob.setAggressive(false);
+        this.mob.stopUsingItem();
         this.repathCooldown = 0;
         this.outsideStuckTicks = 0;
     }
@@ -150,9 +171,16 @@ public class TrenchGarrisonLeashGoal extends Goal {
         }
 
         if (!isMobInsideBounds()) {
+            if (isMobInForbiddenWater()) {
+                this.mob.setTarget(null);
+                this.mob.setAggressive(false);
+                this.mob.stopUsingItem();
+            }
             this.outsideStuckTicks++;
-            if (this.outsideStuckTicks >= 60) {
-                this.mob.teleportTo(this.postPos.getX() + 0.5D, this.postPos.getY(), this.postPos.getZ() + 0.5D);
+            int limit = isMobInForbiddenWater() ? 20 : 60;
+            if (this.outsideStuckTicks >= limit) {
+                BlockPos safeTp = findSafeTeleportTarget();
+                this.mob.teleportTo(safeTp.getX() + 0.5D, safeTp.getY(), safeTp.getZ() + 0.5D);
                 this.mob.getNavigation().stop();
                 this.outsideStuckTicks = 0;
                 this.isRetreating = false;
@@ -225,12 +253,67 @@ public class TrenchGarrisonLeashGoal extends Goal {
         }
     }
 
+    private BlockPos findSafeTeleportTarget() {
+        net.minecraft.world.level.Level lvl = this.mob.level();
+        if (isSafeStandPos(lvl, this.postPos)) {
+            return this.postPos;
+        }
+        BlockPos best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (int r = 1; r <= 6; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    for (int dy = -2; dy <= 2; dy++) {
+                        BlockPos cand = this.postPos.offset(dx, dy, dz);
+                        boolean inAllowed = false;
+                        for (BoundingBox box : this.allowedBoxes) {
+                            if (box.isInside(cand)) {
+                                inAllowed = true;
+                                break;
+                            }
+                        }
+                        if (!inAllowed || !isSafeStandPos(lvl, cand)) continue;
+                        double dSq = dx * dx + dy * dy + dz * dz;
+                        if (dSq < bestDistSq) {
+                            bestDistSq = dSq;
+                            best = cand;
+                        }
+                    }
+                }
+            }
+            if (best != null) return best;
+        }
+        return this.postPos;
+    }
+
+    private static boolean isSafeStandPos(net.minecraft.world.level.Level lvl, BlockPos p) {
+        if (lvl == null || p == null || !lvl.hasChunkAt(p)) return false;
+        net.minecraft.world.level.block.state.BlockState below = lvl.getBlockState(p.below());
+        net.minecraft.world.level.block.state.BlockState feet = lvl.getBlockState(p);
+        net.minecraft.world.level.block.state.BlockState head = lvl.getBlockState(p.above());
+        return below.blocksMotion()
+                && !below.liquid()
+                && !feet.blocksMotion() && feet.getFluidState().isEmpty()
+                && !head.blocksMotion() && head.getFluidState().isEmpty();
+    }
+
     public static void attach(
             Mob mob,
             BlockPos postPos,
             double maxLeashDistance,
             List<BoundingBox> allowedBoxes,
             double returnSpeed
+    ) {
+        attach(mob, postPos, maxLeashDistance, allowedBoxes, returnSpeed, false);
+    }
+
+    public static void attach(
+            Mob mob,
+            BlockPos postPos,
+            double maxLeashDistance,
+            List<BoundingBox> allowedBoxes,
+            double returnSpeed,
+            boolean forbidWater
     ) {
         if (mob == null || postPos == null) {
             return;
@@ -240,6 +323,6 @@ public class TrenchGarrisonLeashGoal extends Goal {
                         || w.getGoal() instanceof NavFenceGoal
                         || w.getGoal() instanceof MissionPostGuardGoal);
         mob.goalSelector.addGoal(0, new NavFenceGoal(mob, postPos, maxLeashDistance, allowedBoxes));
-        mob.goalSelector.addGoal(0, new TrenchGarrisonLeashGoal(mob, postPos, maxLeashDistance, allowedBoxes, returnSpeed));
+        mob.goalSelector.addGoal(0, new TrenchGarrisonLeashGoal(mob, postPos, maxLeashDistance, allowedBoxes, returnSpeed, forbidWater));
     }
 }

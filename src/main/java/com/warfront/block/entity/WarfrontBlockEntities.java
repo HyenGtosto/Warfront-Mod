@@ -32,6 +32,12 @@ public final class WarfrontBlockEntities {
             BLOCK_ENTITIES.register("friendly_ballista", () ->
                     BlockEntityType.Builder.of(FriendlyBallistaBlockEntity::new, WarfrontBlocks.FRIENDLY_BALLISTA.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LandmineBlockEntity>> LANDMINE =
+            BLOCK_ENTITIES.register("landmine", () ->
+                    BlockEntityType.Builder.of(LandmineBlockEntity::new,
+                            WarfrontBlocks.LANDMINE.get(),
+                            WarfrontBlocks.PILLAGER_LANDMINE.get()).build(null));
+
     private WarfrontBlockEntities() {
     }
 }

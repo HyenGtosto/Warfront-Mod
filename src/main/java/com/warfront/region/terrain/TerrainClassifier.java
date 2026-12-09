@@ -148,6 +148,11 @@ public final class TerrainClassifier {
         int[] counts = countSubRegionTerrainQuarts(tile, sx, sz);
         TerrainType[] types = TerrainType.values();
         int totalQuarts = 256;
+        if (counts[TerrainType.RIVER.ordinal()] * 100 > totalQuarts * 50) {
+            SubRegionMissionProfile riverProfile = new SubRegionMissionProfile(TerrainType.RIVER, null, 100);
+            SUBREGION_MISSION_PROFILE_CACHE.put(subKey, riverProfile);
+            return riverProfile;
+        }
         int aquaticTotal = counts[TerrainType.RIVER.ordinal()] + counts[TerrainType.OCEAN.ordinal()];
         int landTotal = totalQuarts - aquaticTotal;
         boolean lockPrimaryToLand = (landTotal * 100) >= (totalQuarts * REGION_LAND_LOCK_PCT);

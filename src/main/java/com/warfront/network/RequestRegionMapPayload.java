@@ -106,10 +106,7 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
     public static void sendSnapshot(ServerPlayer player, MapViewType viewType, boolean isExplicitRequest) {
         setActiveSession(player, viewType);
         if (player.serverLevel().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
-            ServerLevel overworld = player.server.overworld();
-            List<net.minecraft.network.chat.Component> logMessages = (overworld != null)
-                    ? RegionData.get(overworld).getWarfrontLogs()
-                    : java.util.Collections.emptyList();
+            List<net.minecraft.network.chat.Component> logMessages = java.util.Collections.emptyList();
 
             int diameter = viewType.chunkDiameter();
             int centerX = player.chunkPosition().x;
@@ -252,7 +249,8 @@ public record RequestRegionMapPayload(MapViewType viewType) implements CustomPac
             }
         }
 
-        List<net.minecraft.network.chat.Component> logMessages = regions.getWarfrontLogs();
+        List<net.minecraft.network.chat.Component> logMessages =
+                regions.getWarfrontLogsForPlayer(level, playerId, viewType.hasFogOfWar());
 
         long elapsedMs = (System.nanoTime() - startNano) / 1_000_000L;
         Warfront.LOGGER.info("Map Snapshot ({}) built in {} ms: {} total regions ({} saved, {} procedural), {} new terrain tiles",

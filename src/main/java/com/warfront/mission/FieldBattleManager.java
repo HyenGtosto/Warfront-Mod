@@ -145,7 +145,7 @@ public final class FieldBattleManager {
                 // Transfer region and subregions to Attacking Faction
                 regions.setRegion(level, rx, rz, Faction.HUMANITY, 20.0F, 20.0F, com.warfront.region.BaseTier.BASE_TIER_0, 0L, null, attackerPfId);
 
-                regions.addLog(level, Component.translatable("log.warfront.field_battle_won",
+                regions.addLog(level, rx, rz, Component.translatable("log.warfront.field_battle_won",
                         rx, rz, attackerName, defenderName));
                 regions.broadcastTitle(level,
                         Component.translatable("title.warfront.field_battle_won"),
@@ -162,7 +162,7 @@ public final class FieldBattleManager {
                 regions.setRegionSiege(rx, rz, false);
                 regions.setDirty();
 
-                regions.addLog(level, Component.translatable("log.warfront.field_battle_defended",
+                regions.addLog(level, rx, rz, Component.translatable("log.warfront.field_battle_defended",
                         rx, rz, defenderName, attackerName));
                 regions.broadcastTitle(level,
                         Component.translatable("title.warfront.field_battle_defended"),

@@ -247,19 +247,40 @@ public final class WeightedMissionSelector {
             eligible.add(fallbackDefinition);
         }
 
-        // 2. Filter out biome-forbidden (weight <= 0.0) missions and calculate cumulative weights
-        List<MissionDefinition> weightedCandidates = new ArrayList<>(eligible.size());
-        double[] rawCumulativeWeights = new double[eligible.size()];
-        double totalWeight = 0.0;
-        for (int i = 0; i < eligible.size(); i++) {
-            MissionDefinition def = eligible.get(i);
+        // 2. Filter out biome-forbidden (weight <= 0.0) missions
+        List<MissionDefinition> positiveCandidates = new ArrayList<>(eligible.size());
+        for (MissionDefinition def : eligible) {
             double baseWeight = (terrainProfile != null)
                     ? def.calculateWeight(terrainProfile)
                     : def.calculateWeight(biomeCategory);
-            if (baseWeight <= 0.0) {
+            if (baseWeight > 0.0) {
+                positiveCandidates.add(def);
+            }
+        }
+
+        // On River subregions (2 missions per tier pool), prefer unseen distinct types before allowing 2x repeats
+        boolean preferUnseen = (terrainProfile != null && terrainProfile.primary() == TerrainType.RIVER && regionTypeCounts != null);
+        boolean hasUnseen = false;
+        if (preferUnseen) {
+            for (MissionDefinition def : positiveCandidates) {
+                if (regionTypeCounts.getOrDefault(def.type(), 0) == 0) {
+                    hasUnseen = true;
+                    break;
+                }
+            }
+        }
+
+        List<MissionDefinition> weightedCandidates = new ArrayList<>(positiveCandidates.size());
+        double[] rawCumulativeWeights = new double[Math.max(1, positiveCandidates.size())];
+        double totalWeight = 0.0;
+        for (MissionDefinition def : positiveCandidates) {
+            int count = (regionTypeCounts != null) ? regionTypeCounts.getOrDefault(def.type(), 0) : 0;
+            if (hasUnseen && count > 0) {
                 continue;
             }
-            int count = (regionTypeCounts != null) ? regionTypeCounts.getOrDefault(def.type(), 0) : 0;
+            double baseWeight = (terrainProfile != null)
+                    ? def.calculateWeight(terrainProfile)
+                    : def.calculateWeight(biomeCategory);
             double adjustedWeight = (count == 1) ? (baseWeight * REPEAT_DAMPENING_FACTOR) : baseWeight;
             if (adjustedWeight <= 0.0) {
                 continue;

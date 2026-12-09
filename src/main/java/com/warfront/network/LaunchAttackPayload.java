@@ -46,12 +46,17 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             return;
         }
 
-        if (!com.warfront.region.generator.ProceduralRegionGenerator.getInstance().biomeAvailableForExpansion(level, payload.regionX(), payload.regionZ())) {
-            return;
-        }
-
         RegionData.Region targetRegion = regions.regionAt(payload.regionX(), payload.regionZ());
         RegionData.SiegeCampaign existingSiege = regions.getSiege(payload.regionX(), payload.regionZ());
+
+        if (targetRegion.owner() == com.warfront.region.Faction.UNCLAIMED
+                && existingSiege == null
+                && !com.warfront.region.generator.ProceduralRegionGenerator.getInstance().biomeAvailableForExpansion(level, payload.regionX(), payload.regionZ())) {
+            Warfront.LOGGER.warn("Rejected attack/expansion on non-land unclaimed region ({}, {}) from {}.",
+                    payload.regionX(), payload.regionZ(), player.getName().getString());
+            player.sendSystemMessage(Component.translatable("chat.warfront.attack.invalid_expansion_biome"));
+            return;
+        }
 
         if (existingSiege != null && existingSiege.isFieldBattle()) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("chat.warfront.attack.field_battle_active"));
@@ -95,6 +100,9 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
 
             int requestedMask = payload.activeSubRegionsMask() & 0xF;
             if (requestedMask == 0) {
+                Warfront.LOGGER.warn("Rejected defense confirmation with empty mask on region ({}, {}) from {}.",
+                        payload.regionX(), payload.regionZ(), player.getName().getString());
+                player.sendSystemMessage(Component.translatable("chat.warfront.attack.no_subregions_selected"));
                 return;
             }
             int defendedMask = existingSiege.defendedSubRegionsMask() & 0xF;
@@ -131,7 +139,7 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             Warfront.LOGGER.info("Defense missions confirmed: {} ({}) → Region ({}, {}), active mask {}.",
                     player.getName().getString(), playerFaction.getName(), payload.regionX(), payload.regionZ(), finalMask);
             if (targetRegion.owner() == com.warfront.region.Faction.UNCLAIMED) {
-                regions.addLog(level, Component.translatable("log.warfront.wilderness_defense_launched",
+                regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.wilderness_defense_launched",
                         playerFaction.getName(), payload.regionX(), payload.regionZ(), existingSiege.attacker().displayName()));
             }
             RequestRegionMapPayload.notifyActiveMapTerminals(level);
@@ -144,6 +152,9 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         // Humanity vs Humanity War: Single King of the Hill Field Battle without subregions
         if (targetRegion.owner() == com.warfront.region.Faction.HUMANITY) {
             if (!isAuthorizedDebug && !regions.isRegionVisitedForPlayer(level, player.getUUID(), payload.regionX(), payload.regionZ())) {
+                Warfront.LOGGER.warn("Rejected unvisited PvP attack on region ({}, {}) from {}.",
+                        payload.regionX(), payload.regionZ(), player.getName().getString());
+                player.sendSystemMessage(Component.translatable("chat.warfront.attack.region_not_scouted"));
                 return;
             }
             if (!regions.isPlayerInUnlostFactionSubRegion(player.blockPosition(), playerFaction.getId())) {
@@ -199,13 +210,13 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
             String attackerName = playerFaction.getName();
 
             if (sources.size() > 1) {
-                regions.addLog(level, Component.translatable("log.warfront.flank_field_battle_launched",
+                regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.flank_field_battle_launched",
                         attackerName, sources.size(), payload.regionX(), payload.regionZ(), defenderComp));
                 regions.broadcastTitle(level,
                         Component.translatable("title.warfront.flank_assault"),
                         Component.translatable("subtitle.warfront.flank_assault", attackerName, defenderComp, sources.size(), payload.regionX(), payload.regionZ()));
             } else {
-                regions.addLog(level, Component.translatable("log.warfront.field_battle_launched",
+                regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.field_battle_launched",
                         attackerName, payload.regionX(), payload.regionZ(), defenderComp));
                 regions.broadcastTitle(level,
                         Component.translatable("title.warfront.field_battle"),
@@ -220,9 +231,15 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         }
 
         if (targetRegion.owner() == com.warfront.region.Faction.UNCLAIMED) {
+            Warfront.LOGGER.warn("Rejected attack on unclaimed region ({}, {}) from {}.",
+                    payload.regionX(), payload.regionZ(), player.getName().getString());
+            player.sendSystemMessage(Component.translatable("chat.warfront.attack.unclaimed_region"));
             return;
         }
         if (!isAuthorizedDebug && !regions.isRegionVisitedForPlayer(level, player.getUUID(), payload.regionX(), payload.regionZ())) {
+            Warfront.LOGGER.warn("Rejected unvisited attack on region ({}, {}) from {}.",
+                    payload.regionX(), payload.regionZ(), player.getName().getString());
+            player.sendSystemMessage(Component.translatable("chat.warfront.attack.region_not_scouted"));
             return;
         }
 
@@ -251,6 +268,9 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
         }
 
         if (validRequestedMask == 0) {
+            Warfront.LOGGER.warn("Rejected attack on region ({}, {}) with zero valid reachable subregions (reqMask={}) from {}.",
+                    payload.regionX(), payload.regionZ(), payload.activeSubRegionsMask(), player.getName().getString());
+            player.sendSystemMessage(Component.translatable("chat.warfront.attack.no_valid_subregions"));
             return;
         }
 
@@ -320,13 +340,13 @@ public record LaunchAttackPayload(int regionX, int regionZ, int subX, int subZ, 
 
         Component targetFactionComp = targetRegion.owner().displayName();
         if (sources.size() > 1) {
-            regions.addLog(level, Component.translatable("log.warfront.flank_attack_launched",
+            regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.flank_attack_launched",
                     playerFaction.getName(), sources.size(), payload.regionX(), payload.regionZ(), targetFactionComp));
             regions.broadcastTitle(level,
                     Component.translatable("title.warfront.flank_assault"),
                     Component.translatable("subtitle.warfront.player_flank_assault", playerFaction.getName(), payload.regionX(), payload.regionZ(), sources.size()));
         } else {
-            regions.addLog(level, Component.translatable("log.warfront.attack_launched",
+            regions.addLog(level, payload.regionX(), payload.regionZ(), Component.translatable("log.warfront.attack_launched",
                     playerFaction.getName(), payload.regionX(), payload.regionZ(), targetFactionComp));
             regions.broadcastTitle(level,
                     Component.translatable("title.warfront.attack_commenced"),

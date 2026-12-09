@@ -553,7 +553,7 @@ public final class SubregionPatrolManager {
                     maxSquads = 3;
                     cooldownTicks = 20L * 20L;
                 } else if (progress.missionType() == MissionType.MOUNTAIN_BEACON_BASTION
-                        && progress.secondaryCurrentProgress() < 1) {
+                        && progress.secondaryCurrentProgress() < Math.max(1, progress.secondaryTargetProgress())) {
                     maxSquads = 2;
                     cooldownTicks = 60L * 20L;
                 } else {

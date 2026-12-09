@@ -219,6 +219,10 @@ public final class RegionTriggerEvents {
                     int factionId = mob.getPersistentData().getInt("faction");
                     com.warfront.region.Faction faction = com.warfront.region.Faction.byId(factionId);
                     com.warfront.spawn.MissionEntityTracker.registerMissionEntity(mob, missionId, rx, rz, sx, sz, faction);
+                } else if (mob instanceof com.warfront.entity.PillagerRiflemanEntity rifleman
+                        && rifleman.isArcticHuntSniper()
+                        && !rifleman.hasArcticSniperGoal()) {
+                    com.warfront.mission.biome.TundraSniperHuntMissionHandler.configureArcticSniper(rifleman, rx, rz, sx, sz);
                 }
             } else if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
                 net.minecraft.nbt.CompoundTag mobData = mob.getPersistentData();

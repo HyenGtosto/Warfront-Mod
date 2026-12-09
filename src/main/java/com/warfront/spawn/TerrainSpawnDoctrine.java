@@ -247,6 +247,7 @@ public final class TerrainSpawnDoctrine {
                     case BADLANDS -> 2.0;
                     case SWAMP -> 0.3;
                     case JUNGLE -> 0.4;
+                    case RIVER -> 0.0;
                     default -> 1.0;
                 };
             }
@@ -257,6 +258,7 @@ public final class TerrainSpawnDoctrine {
                     case SAVANNA -> 1.4;
                     case JUNGLE -> 0.2; // Canopy interferes with shells
                     case SWAMP -> 0.5;
+                    case RIVER -> 0.0;
                     default -> 1.0;
                 };
             }
@@ -266,6 +268,7 @@ public final class TerrainSpawnDoctrine {
                     case JUNGLE -> 1.6;
                     case FOREST -> 1.3;
                     case PLAINS -> 0.8;
+                    case RIVER -> 0.0;
                     default -> 1.0;
                 };
             }
@@ -274,12 +277,12 @@ public final class TerrainSpawnDoctrine {
                     case PLAINS, SAVANNA -> 1.5;
                     case TAIGA, FOREST -> 1.4;
                     case MOUNTAIN -> 0.3;
-                    case OCEAN -> 0.0;
+                    case OCEAN, RIVER -> 0.0;
                     default -> 1.0;
                 };
             }
             case ELIMINATE_HOSTILES_EASY, ELIMINATE_HOSTILES_HARD -> {
-                terrainMult = 0.7;
+                terrainMult = (terrain == TerrainType.RIVER) ? 0.0 : 0.7;
             }
 
             // --- Biome-Specific Tactical Missions (Highlands, Woodlands, Wetlands, Arid, Plains, Arctic) ---
@@ -298,8 +301,11 @@ public final class TerrainSpawnDoctrine {
             case PLAINS_SCOUT_PADDOCK, PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE -> {
                 terrainMult = (terrain == TerrainType.PLAINS || terrain == TerrainType.SAVANNA) ? 2.5 : 0.0;
             }
-            case TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST, TUNDRA_HEATING_FURNACE, TUNDRA_GARRISON_REDOUBT -> {
+            case TUNDRA_SUPPLY_CACHE, TUNDRA_SNIPER_HUNT, TUNDRA_HEATING_FURNACE, TUNDRA_SNOW_MINEFIELD -> {
                 terrainMult = (terrain == TerrainType.TUNDRA) ? 2.5 : 0.0;
+            }
+            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_PRISON_BARGE, RIVER_SHIPYARD -> {
+                terrainMult = (terrain == TerrainType.RIVER) ? 2.5 : 0.0;
             }
             default -> {
             }
@@ -317,7 +323,7 @@ public final class TerrainSpawnDoctrine {
             return getMissionWeightMultiplier(type, TerrainType.PLAINS);
         }
         double primaryMult = getMissionWeightMultiplier(type, profile.primary());
-        if (profile.secondary() == null) {
+        if (profile.primary() == TerrainType.RIVER || profile.secondary() == null) {
             return primaryMult;
         }
         double secondaryMult = getMissionWeightMultiplier(type, profile.secondary());
@@ -343,8 +349,10 @@ public final class TerrainSpawnDoctrine {
                     EnumSet.of(TerrainType.DESERT, TerrainType.BADLANDS);
             case PLAINS_SCOUT_PADDOCK, PLAINS_TRENCH_REDOUBT, PLAINS_BALLISTA_LINE, SUPPLY_CONVOY ->
                     EnumSet.of(TerrainType.PLAINS, TerrainType.SAVANNA);
-            case TUNDRA_SUPPLY_CACHE, TUNDRA_FROZEN_WATCHPOST, TUNDRA_HEATING_FURNACE, TUNDRA_GARRISON_REDOUBT ->
+            case TUNDRA_SUPPLY_CACHE, TUNDRA_SNIPER_HUNT, TUNDRA_HEATING_FURNACE, TUNDRA_SNOW_MINEFIELD ->
                     EnumSet.of(TerrainType.TUNDRA);
+            case RIVER_FISHING_VESSEL, RIVER_CARGO_BARGE, RIVER_PRISON_BARGE, RIVER_SHIPYARD ->
+                    EnumSet.of(TerrainType.RIVER);
             default -> Set.of();
         };
     }
@@ -378,7 +386,7 @@ public final class TerrainSpawnDoctrine {
         }
 
         if (type == MissionType.MOUNTAIN_RIDGE_CAMP) {
-            return 8;
+            return 16;
         }
 
         if (type == MissionType.ARTILLERY_BATTERY) {
